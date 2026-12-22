@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-test-e2e:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: ESLint static analysis & unidirectional architecture lock
+        run: npm run lint
+
+      - name: Strict TypeScript check (noUncheckedIndexedAccess + tests/)
+        run: npm run typecheck
+
+      - name: Run unit + RTL component tests with V8 coverage
+        run: npm run test:coverage
+
+      - name: Build chunked production Vite bundle
+        run: npm run build
+
+      - name: Run 15 Playwright Electron E2E tests
+        env:
+          NETSKETCH_E2E: '1'
+        run: npm run test:e2e

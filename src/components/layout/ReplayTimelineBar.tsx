@@ -1,0 +1,157 @@
+import React from 'react';
+import { Play, Pause, SkipForward, RotateCcw, X, History, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { useSimRuntimeStore } from '../../store/simRuntimeStore';
+
+interface ReplayTimelineBarProps {
+  running: boolean;
+  onToggleRunning: () => void;
+  onStepOnce: () => void;
+  onResetDvr: () => void;
+  onClose: () => void;
+}
+
+export const ReplayTimelineBar: React.FC<ReplayTimelineBarProps> = ({
+  running,
+  onToggleRunning,
+  onStepOnce,
+  onResetDvr,
+  onClose,
+}) => {
+  const tick = useSimRuntimeStore((s) => s.tick);
+  const dvrEvents = useSimRuntimeStore((s) => s.dvrEvents);
+  const dvrTotalEvents = useSimRuntimeStore((s) => s.dvrTotalEvents);
+  const slaDeliveryRate = useSimRuntimeStore((s) => s.slaDeliveryRate);
+  const assertionResults = useSimRuntimeStore((s) => s.assertionResults);
+  const isReplaying = useSimRuntimeStore((s) => s.isReplaying);
+  const dvrCursorTick = useSimRuntimeStore((s) => s.dvrCursorTick);
+  const setReplayMode = useSimRuntimeStore((s) => s.setReplayMode);
+  const setDvrCursorTick = useSimRuntimeStore((s) => s.setDvrCursorTick);
+
+  const maxTick = Math.max(10, tick);
+  const cursor = isReplaying ? Math.min(dvrCursorTick, maxTick) : tick;
+  const visibleEvents = dvrEvents
+    .filter((e) => e.tick <= cursor)
+    .slice(-4)
+    .reverse();
+  const passedCount = assertionResults.filter((a) => a.passed).length;
+  const slaPct = Math.round(slaDeliveryRate * 100);
+
+  return (
+    <div
+      data-testid="dvr-timeline-bar"
+      style={{
+        background: '#FFFDF7',
+        borderTop: '2px solid var(--border-ink)',
+        padding: '6px 12px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 6,
+        flexShrink: 0,
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span
+            style={{ fontWeight: 900, fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+          >
+            <History size={14} /> DVR 增量时间轴
+          </span>
+          <span className="tag blue" style={{ fontFamily: 'var(--font-mono)' }}>
+            T+{cursor} / {tick}
+          </span>
+          <span className={`tag ${slaPct >= 90 ? 'teal' : slaPct >= 75 ? 'amber' : 'red'}`}>
+            SLA {slaPct}%
+          </span>
+          {assertionResults.length > 0 && (
+            <span
+              className={`tag ${passedCount === assertionResults.length ? 'teal' : 'red'}`}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}
+            >
+              {passedCount === assertionResults.length ? (
+                <CheckCircle2 size={11} />
+              ) : (
+                <AlertTriangle size={11} />
+              )}
+              断言 {passedCount}/{assertionResults.length}
+            </span>
+          )}
+          <span className="tag gray">已录事件 {dvrTotalEvents}</span>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+          {isReplaying && (
+            <button
+              className="sketch-btn sm teal"
+              onClick={() => setReplayMode(false)}
+              title="回到实时仿真进度"
+            >
+              回到实时
+            </button>
+          )}
+          <button className="sketch-btn sm" onClick={onToggleRunning} title="暂停/继续离散时钟">
+            {running ? <Pause size={12} /> : <Play size={12} />} {running ? '暂停' : '继续'}
+          </button>
+          <button className="sketch-btn sm" onClick={onStepOnce} title="单步推进 1 Tick">
+            <SkipForward size={12} /> 单步
+          </button>
+          <button className="sketch-btn sm" onClick={onResetDvr} title="清空 DVR 录像并重置时钟">
+            <RotateCcw size={12} /> 重置
+          </button>
+          <button className="sketch-btn sm" onClick={onClose} title="收起 DVR 时间轴">
+            <X size={12} />
+          </button>
+        </div>
+      </div>
+
+      {/* Scrubbing Bar with Event Markers */}
+      <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 8 }}>
+        <input
+          type="range"
+          min={0}
+          max={maxTick}
+          value={cursor}
+          onChange={(e) => {
+            const v = Number(e.target.value);
+            setReplayMode(v < tick, v);
+            setDvrCursorTick(v);
+          }}
+          style={{ flex: 1, accentColor: '#2563EB', cursor: 'pointer' }}
+        />
+      </div>
+
+      {/* Latest DVR Events up to Cursor */}
+      {visibleEvents.length > 0 ? (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', fontSize: 11 }}>
+          {visibleEvents.map((ev) => (
+            <button
+              key={ev.id}
+              onClick={() => setReplayMode(true, ev.tick)}
+              style={{
+                background:
+                  ev.kind === 'flow_congestion' || ev.kind === 'cert_revoked'
+                    ? '#FDEAEA'
+                    : ev.kind === 'bgp_announce' || ev.kind === 'trigger_fired'
+                      ? '#FEF4E2'
+                      : '#EEF5FF',
+                border: '1.3px solid var(--border-ink)',
+                borderRadius: 6,
+                padding: '2px 7px',
+                cursor: 'pointer',
+                fontSize: 10.5,
+                fontFamily: 'var(--font-mono)',
+              }}
+              title="点击跳转到该事件时刻"
+            >
+              <b>T+{ev.tick}</b> {ev.summary}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+          尚无 DVR 增量事件（可加载「BGP 路由泄漏 + RTBH 清洗」或在「⚡ v5 工坊」注入持续流量流 /
+          混沌触发器）。
+        </div>
+      )}
+    </div>
+  );
+};

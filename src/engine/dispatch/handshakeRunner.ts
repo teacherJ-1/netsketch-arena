@@ -1,0 +1,297 @@
+import { MAX_TCP_SESSIONS } from '../../config/constants';
+import {
+  AppProtocol,
+  BattleEvent,
+  CryptoAlgorithm,
+  HashAlgo,
+  HostNode,
+  MediumType,
+  MitmSession,
+  NetworkLink,
+  NodeCallout,
+  RfWall,
+  ScoreState,
+  SignatureMode,
+  TcpSession,
+  VpnTunnel,
+} from '../types';
+import { allocateNextIp } from '../subnet';
+import { planPacketRoute } from '../routerEngine';
+import { buildHierarchicalDnsPlan } from '../cloudInfraEngine';
+import { buildDhcpDoraSequence, buildTcpTlsSequence } from '../protocolStateEngine';
+import { PacketDispatchOutcome, SendPacketRequest } from './packetDispatchCore';
+
+export interface HandshakeSequenceRequest {
+  sourceId: string;
+  targetId: string;
+  protocol: AppProtocol;
+  dstPort: number;
+  payload: string;
+  crypto: CryptoAlgorithm;
+  signatureMode: SignatureMode;
+  hashAlgo: HashAlgo;
+  preferredMedium?: MediumType;
+  includeArp: boolean;
+  includeTls: boolean;
+  includeTeardown: boolean;
+  forceDropOnce: boolean;
+}
+
+export interface ProtocolRunnerRuntime {
+  isCancelled?: () => boolean;
+  getNodes: () => HostNode[];
+  getLinks: () => NetworkLink[];
+  getWalls: () => RfWall[];
+  getVpnTunnels: () => VpnTunnel[];
+  getMitmSessions: () => MitmSession[];
+  getDnsPoisonActive: () => boolean;
+  getSpeed: () => number;
+  setNodes: (updater: HostNode[] | ((prev: HostNode[]) => HostNode[])) => void;
+  setTcpSessions: (updater: TcpSession[] | ((prev: TcpSession[]) => TcpSession[])) => void;
+  setScores: (updater: ScoreState | ((prev: ScoreState) => ScoreState)) => void;
+  markTopologyDirty: () => void;
+  sendPacket: (req: SendPacketRequest) => Promise<PacketDispatchOutcome>;
+  pushCallout: (nodeId: string, text: string, tone: NodeCallout['tone']) => void;
+  pushEvent: (
+    side: BattleEvent['side'],
+    severity: BattleEvent['severity'],
+    title: string,
+    detail: string,
+    nodeId?: string
+  ) => void;
+}
+
+export async function runHandshakeSequence(
+  req: HandshakeSequenceRequest,
+  runtime: ProtocolRunnerRuntime
+): Promise<void> {
+  if (runtime.isCancelled?.()) return;
+  const nodes = runtime.getNodes();
+  const source = nodes.find((n) => n.id === req.sourceId);
+  const target = nodes.find((n) => n.id === req.targetId);
+  if (!source || !target) return;
+
+  const plan = planPacketRoute({
+    source,
+    target,
+    nodes,
+    links: runtime.getLinks(),
+    walls: runtime.getWalls(),
+    vpnTunnels: runtime.getVpnTunnels(),
+    mitmSessions: runtime.getMitmSessions(),
+    protocol: req.protocol,
+    dstPort: req.dstPort,
+    preferredMedium: req.preferredMedium,
+  });
+  if (!plan.reachable) {
+    runtime.pushEvent('system', 'warning', '分步握手终止：路由不可达', plan.reason || '', source.id);
+    runtime.pushCallout(source.id, '❌ 路由不可达', 'red');
+    return;
+  }
+
+  const srcPort = 42000 + Math.floor(Math.random() * 15000);
+  const { frames, initialSession } = buildTcpTlsSequence({
+    source,
+    target,
+    protocol: req.protocol,
+    srcPort,
+    dstPort: req.dstPort,
+    payload: req.payload,
+    crypto: req.crypto,
+    includeArp: req.includeArp,
+    includeTls: req.includeTls && req.crypto !== 'none',
+    includeTeardown: req.includeTeardown,
+    linkLossRate: plan.maxLinkLossRate,
+    forceDropOnce: req.forceDropOnce,
+  });
+
+  runtime.setTcpSessions((prev) => [initialSession, ...prev.slice(0, MAX_TCP_SESSIONS - 1)]);
+  runtime.pushEvent(
+    'system',
+    'info',
+    `启动滑动窗口握手 (${source.name} ↔ ${target.name})`,
+    `共 ${frames.length} 步`
+  );
+
+  let i = 0;
+  while (i < frames.length) {
+    const curStep = frames[i];
+    if (!curStep) break;
+    const batch: typeof frames = [curStep];
+    while (
+      curStep.windowBatchId !== undefined &&
+      i + 1 < frames.length &&
+      frames[i + 1]?.windowBatchId === curStep.windowBatchId
+    ) {
+      i += 1;
+      const nextFrame = frames[i];
+      if (nextFrame) batch.push(nextFrame);
+    }
+
+    const results = await Promise.all(
+      batch.map((step) =>
+        runtime.sendPacket({
+          sourceId: step.direction === 'forward' ? source.id : target.id,
+          targetId: step.direction === 'forward' ? target.id : source.id,
+          protocol: step.protocol,
+          srcPort: step.direction === 'forward' ? srcPort : req.dstPort,
+          dstPort: step.direction === 'forward' ? req.dstPort : srcPort,
+          payload: step.payload,
+          crypto: step.useCrypto,
+          signatureMode: step.useCrypto !== 'none' ? req.signatureMode : 'none',
+          hashAlgo: req.hashAlgo,
+          preferredMedium: req.preferredMedium,
+          phaseLabel: step.phaseLabel,
+          tcpFlags: step.tcpFlags,
+          seqNum: step.seqNum,
+          ackNum: step.ackNum,
+          windowSize: step.windowSize,
+          simulatedDrop: step.simulatedDrop,
+          quietLog: !step.simulatedDrop && !step.isRetransmit && !step.phaseLabel.startsWith('WIN#'),
+        })
+      )
+    );
+
+    const fatalIdx = results.findIndex((r, idx) => !r.ok && !batch[idx]?.simulatedDrop);
+    if (fatalIdx >= 0) {
+      const fatalStep = batch[fatalIdx];
+      const fatalRes = results[fatalIdx];
+      runtime.setTcpSessions((prev) =>
+        prev.map((s) => (s.id === initialSession.id ? { ...s, state: 'CLOSED', updatedAt: Date.now() } : s))
+      );
+      runtime.pushEvent(
+        'system',
+        'critical',
+        'TCP 会话异常中止 (RST/TIMEOUT)',
+        `步骤「${fatalStep?.phaseLabel ?? ''}」受阻：${fatalRes?.summary ?? ''}`,
+        source.id
+      );
+      runtime.pushCallout(source.id, '⛔ TCP RST 中断', 'red');
+      return;
+    }
+
+    const lastSnap = batch[batch.length - 1]?.sessionSnapshot;
+    if (lastSnap) {
+      runtime.setTcpSessions((prev) =>
+        prev.map((s) => (s.id === initialSession.id ? { ...s, ...lastSnap, updatedAt: Date.now() } : s))
+      );
+    }
+
+    await new Promise((r) => setTimeout(r, Math.max(240, Math.round(480 / runtime.getSpeed()))));
+    if (runtime.isCancelled?.()) return;
+    i += 1;
+  }
+
+  runtime.pushCallout(target.id, '✅ TCP/TLS 会话完成', 'teal');
+}
+
+export async function runDhcpDoraSequence(clientId: string, runtime: ProtocolRunnerRuntime): Promise<void> {
+  if (runtime.isCancelled?.()) return;
+  const nodes = runtime.getNodes();
+  const client = nodes.find((n) => n.id === clientId);
+  const servers = nodes.filter((n) => (n.type === 'router' || n.type === 'server') && n.id !== clientId);
+  const dhcpSrv = servers.find(n => n.cidr === client?.cidr) ?? servers[0];
+  if (!client || !dhcpSrv) return;
+
+  const newIp = allocateNextIp(
+    client.cidr,
+    nodes.filter((n) => n.id !== client.id).map((n) => n.ip)
+  );
+  const frames = buildDhcpDoraSequence(client, dhcpSrv, newIp);
+  for (const f of frames) {
+    const res = await runtime.sendPacket({
+      sourceId: f.direction === 'forward' ? client.id : dhcpSrv.id,
+      targetId: f.direction === 'forward' ? dhcpSrv.id : client.id,
+      protocol: 'DHCP',
+      dstPort: 67,
+      payload: f.payload,
+      crypto: 'none',
+      phaseLabel: f.phaseLabel,
+      quietLog: true,
+    });
+    if (!res.ok) {
+      runtime.pushEvent(
+        'system',
+        'warning',
+        `DHCP DORA 失败 (${f.phaseLabel})`,
+        `租约申请中止：${res.summary}`,
+        client.id
+      );
+      runtime.pushCallout(client.id, '❌ DHCP 超时', 'red');
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 380));
+    if (runtime.isCancelled?.()) return;
+  }
+
+  runtime.setNodes((prev) => prev.map((n) => (n.id === client.id ? { ...n, ip: newIp, interfaces: n.interfaces?.map((nic, i) => i ? nic : { ...nic, ip: newIp }) } : n)));
+  runtime.markTopologyDirty();
+  runtime.pushCallout(client.id, `DHCP 获 IP: ${newIp}`, 'teal');
+  runtime.pushEvent('system', 'success', 'DHCP ACK 租约生效', `${client.name} 已获得动态 IP: ${newIp}`);
+}
+
+export async function runDnsQuerySequence(
+  clientId: string,
+  domain: string,
+  runtime: ProtocolRunnerRuntime
+): Promise<string> {
+  if (runtime.isCancelled?.()) return '';
+  const nodes = runtime.getNodes();
+  const client = nodes.find((n) => n.id === clientId);
+  if (!client) return '客户端不存在';
+  const dnsPoisonActive = runtime.getDnsPoisonActive();
+  const plan = buildHierarchicalDnsPlan(domain, nodes, dnsPoisonActive);
+  if (plan.steps.length === 0) return '拓扑中不存在 DNS 服务器';
+
+  for (const st of plan.steps) {
+    const res = await runtime.sendPacket({
+      sourceId: client.id,
+      targetId: st.serverId,
+      protocol: 'DNS',
+      dstPort: 53,
+      payload: st.detail,
+      crypto: 'none',
+      phaseLabel: st.label,
+      quietLog: true,
+    });
+    if (!res.ok) {
+      runtime.pushEvent(
+        'system',
+        'warning',
+        `DNS 解析失败 (${domain})`,
+        `无法到达 ${st.serverName}: ${res.summary}`,
+        client.id
+      );
+      runtime.pushCallout(client.id, '❌ DNS SERVFAIL', 'red');
+      return `;; connection timed out; ${st.serverName} unreachable (${res.summary})`;
+    }
+    await new Promise((r) => setTimeout(r, 400));
+    if (runtime.isCancelled?.()) return '';
+  }
+
+  if (plan.dnssecBlocked) {
+    runtime.pushCallout(client.id, '🛡️ DNSSEC 防投毒', 'blue');
+    runtime.pushEvent(
+      'blue',
+      'success',
+      'DNSSEC 拦截 DNS 缓存投毒',
+      `正确解析 ${domain} → ${plan.resolvedIp} (+20 蓝队)`
+    );
+    runtime.setScores((s) => ({ ...s, blueScore: s.blueScore + 20, attacksBlocked: s.attacksBlocked + 1 }));
+    return `Server: DNSSEC-Verified\nName:   ${domain}\nAddress: ${plan.resolvedIp} (DNSSEC 拦截投毒)`;
+  }
+  if (dnsPoisonActive) {
+    runtime.pushCallout(client.id, `☠️ DNS 被投毒→${plan.resolvedIp}`, 'red');
+    runtime.pushEvent(
+      'red',
+      'critical',
+      'DNS 缓存投毒生效',
+      `目标域名 ${domain} 被错误指向 ${plan.resolvedIp} (+25 红队)`
+    );
+    runtime.setScores((s) => ({ ...s, redScore: s.redScore + 25 }));
+    return `Server: Poisoned-DNS\nName:   ${domain}\nAddress: ${plan.resolvedIp} [POISONED]`;
+  }
+  runtime.pushCallout(client.id, `DNS: ${plan.resolvedIp}`, 'blue');
+  runtime.pushEvent('system', 'info', `多级 DNS 解析完成：${domain}`, `返回 IP ${plan.resolvedIp}`);
+  return `Name:    ${domain}\nAddress: ${plan.resolvedIp}`;
+}

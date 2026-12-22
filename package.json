@@ -1,0 +1,75 @@
+{
+  "name": "netsketch-arena",
+  "version": "1.0.0",
+  "author": "teacherJ-1",
+  "description": "Sketchbook-styled interactive desktop sandbox for network protocols, real cryptography (OpenSSL/BoringSSL + GB/T SM2/SM3/SM4), Red vs Blue exercises, and standard Wireshark .pcap export.",
+  "main": "electron/main.cjs",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/teacherJ-1/netsketch-arena.git"
+  },
+  "scripts": {
+    "dev:web": "vite",
+    "build": "vite build",
+    "start": "electron .",
+    "lint": "eslint src tests electron",
+    "format": "prettier --write src tests electron",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "check": "npm run lint && npm run typecheck && npm test",
+    "test:e2e": "node tests/e2e/e2e.electron.mjs",
+    "pack:portable": "node scripts/build_standalone_exe.mjs",
+    "prepare": "husky"
+  },
+  "lint-staged": {
+    "src/**/*.{ts,tsx}": [
+      "eslint --max-warnings=0",
+      "prettier --write"
+    ],
+    "tests/**/*.{ts,tsx}": [
+      "eslint --max-warnings=0",
+      "prettier --write"
+    ],
+    "electron/**/*.cjs": [
+      "eslint --max-warnings=0",
+      "prettier --write"
+    ]
+  },
+  "dependencies": {
+    "@noble/ciphers": "^2.5.0",
+    "@noble/curves": "^2.5.1",
+    "@noble/hashes": "^2.5.1",
+    "lucide-react": "^0.469.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "sm-crypto": "^0.5.9",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^22.10.2",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "@vitest/coverage-v8": "^2.1.9",
+    "electron": "^34.2.0",
+    "esbuild": "^0.25.12",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "husky": "^9.1.7",
+    "jsdom": "^25.0.1",
+    "lint-staged": "^17.7.1",
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3",
+    "rcedit": "^5.0.2",
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.76.0",
+    "vite": "^6.0.7",
+    "vitest": "^2.1.8"
+  }
+}

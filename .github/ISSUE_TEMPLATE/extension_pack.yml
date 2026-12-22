@@ -1,0 +1,30 @@
+name: Extension Pack / Scenario Submission
+description: Share a zero-code `netsketch-pack/v1` device pack or incident scenario
+title: "[Pack]: "
+labels: ["extension-pack"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Validate your JSON locally against [`schemas/netsketch-pack.v1.schema.json`](../../schemas/netsketch-pack.v1.schema.json) before submitting.
+  - type: input
+    id: pack_name
+    attributes:
+      label: Pack / Scenario Name
+      placeholder: "e.g. Cloud WAF & SCADA Guard Pack"
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Architecture & Teaching Goal
+      description: Describe the real-world network architecture, attack chain, or protocol concept this pack demonstrates.
+    validations:
+      required: true
+  - type: textarea
+    id: json_payload
+    attributes:
+      label: Pack JSON (`netsketch-pack/v1`)
+      render: json
+    validations:
+      required: true

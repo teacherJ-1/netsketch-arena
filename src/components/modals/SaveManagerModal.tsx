@@ -1,0 +1,220 @@
+import React, { useEffect, useState } from 'react';
+import { Save, FolderOpen, Trash2, X, CheckCircle2, RefreshCw, HardDrive } from 'lucide-react';
+import { SavedScenarioSlot } from '../../engine/types';
+import { getSavesFolderPath } from '../../engine/saveStorage';
+
+interface SaveManagerModalProps {
+  open: boolean;
+  onClose: () => void;
+  saves: SavedScenarioSlot[];
+  activeSaveId: string | null;
+  currentNodeCount: number;
+  currentSubnetCount: number;
+  currentLinkCount: number;
+  currentWallCount: number;
+  onSaveAsNew: (name: string, description: string) => Promise<void>;
+  onOverwriteSave: (slot: SavedScenarioSlot) => Promise<void>;
+  onLoadSave: (slot: SavedScenarioSlot) => void;
+  onDeleteSave: (id: string) => Promise<void>;
+}
+
+export const SaveManagerModal: React.FC<SaveManagerModalProps> = ({
+  open,
+  onClose,
+  saves,
+  activeSaveId,
+  currentNodeCount,
+  currentSubnetCount,
+  currentLinkCount,
+  currentWallCount,
+  onSaveAsNew,
+  onOverwriteSave,
+  onLoadSave,
+  onDeleteSave,
+}) => {
+  const [name, setName] = useState('');
+  const [desc, setDesc] = useState('');
+  const [savesDir, setSavesDir] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      const now = new Date();
+      const stamp = `${now.getMonth() + 1}月${now.getDate()}日_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+      setName(`我的自定义拓扑_${stamp}`);
+      setDesc(`含 ${currentNodeCount} 台主机、${currentSubnetCount} 个子网、${currentLinkCount} 条链路`);
+      void getSavesFolderPath().then(setSavesDir);
+    }
+  }, [open, currentNodeCount, currentSubnetCount, currentLinkCount]);
+
+  if (!open) return null;
+
+  const activeSlot = saves.find((s) => s.id === activeSaveId) || null;
+
+  const handleSaveNew = async () => {
+    if (!name.trim()) return;
+    setBusy(true);
+    try {
+      await onSaveAsNew(name.trim(), desc.trim());
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-card" style={{ width: 'min(740px, 94vw)' }} onClick={(e) => e.stopPropagation()}>
+        <div
+          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}
+        >
+          <div>
+            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 900 }}>💾 本地存档与自定义场景库</h2>
+            <div style={{ fontSize: 11.5, color: 'var(--ink-muted)', marginTop: 2 }}>
+              <HardDrive size={11} style={{ verticalAlign: -1 }} /> 磁盘持久化路径:{' '}
+              <code>{savesDir || 'saves/'}</code>（同时已开启退出自动暂存，下次打开自动续接）
+            </div>
+          </div>
+          <button className="sketch-btn sm" onClick={onClose}>
+            <X size={14} /> 关闭
+          </button>
+        </div>
+
+        {/* Save Current Canvas Card */}
+        <div className="sketch-card teal-tint" style={{ marginBottom: 14 }}>
+          <div className="section-label">
+            <span>保存当前画布到存档库 (Ctrl+S)</span>
+            <span className="tag teal">
+              当前: {currentNodeCount} 主机 · {currentLinkCount} 链路 · {currentSubnetCount} 子网 ·{' '}
+              {currentWallCount} 墙体
+            </span>
+          </div>
+
+          <div className="grid-2" style={{ marginBottom: 8 }}>
+            <div className="field-row">
+              <label>存档名称</label>
+              <input
+                className="sketch-input"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="例如：校园网多子网防ARP演练"
+              />
+            </div>
+            <div className="field-row">
+              <label>场景备注 (可选)</label>
+              <input
+                className="sketch-input"
+                value={desc}
+                onChange={(e) => setDesc(e.target.value)}
+                placeholder="记录本拓扑的用途、子网规划或攻防目标..."
+              />
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="sketch-btn primary" disabled={busy || !name.trim()} onClick={handleSaveNew}>
+              <Save size={14} /> 存为新存档
+            </button>
+            {activeSlot && (
+              <button
+                className="sketch-btn amber"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    await onOverwriteSave(activeSlot);
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                <RefreshCw size={14} /> 覆盖更新当前存档「{activeSlot.name}」
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Saved Slots List */}
+        <div className="section-label">
+          <span>已保存的自定义场景 ({saves.length}) — 也可直接从顶部下拉菜单一键切换</span>
+        </div>
+
+        {saves.length === 0 ? (
+          <div className="sketch-card amber-tint" style={{ textAlign: 'center', padding: 20 }}>
+            <b>还没有手动命名的存档</b>
+            <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 4 }}>
+              你可以自由在画布部署主机、子网、墙体和防火墙规则，然后点击上方「存为新存档」永久保存到本地硬盘！
+            </div>
+          </div>
+        ) : (
+          <div
+            style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 320, overflowY: 'auto' }}
+          >
+            {saves.map((s) => {
+              const isCurrent = s.id === activeSaveId;
+              return (
+                <div
+                  key={s.id}
+                  className={`sketch-card ${isCurrent ? 'blue-tint' : ''}`}
+                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}
+                >
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <b style={{ fontSize: 13.5 }}>{s.name}</b>
+                      {isCurrent && (
+                        <span className="tag blue">
+                          <CheckCircle2 size={11} /> 当前使用中
+                        </span>
+                      )}
+                    </div>
+                    {s.description && (
+                      <div style={{ fontSize: 11.5, color: 'var(--ink-muted)', marginTop: 2 }}>
+                        {s.description}
+                      </div>
+                    )}
+                    <div
+                      style={{
+                        fontSize: 11,
+                        fontFamily: 'var(--font-mono)',
+                        color: 'var(--ink-muted)',
+                        marginTop: 3,
+                      }}
+                    >
+                      {s.nodes.length} 主机 · {s.links.length} 链路 · {s.subnets.length} 子网 ·{' '}
+                      {(s.walls || []).length} 墙体 · 保存于 {new Date(s.updatedAt).toLocaleString('zh-CN')}
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
+                    <button
+                      className="sketch-btn sm primary"
+                      onClick={() => {
+                        onLoadSave(s);
+                        onClose();
+                      }}
+                    >
+                      <FolderOpen size={12} /> 载入继续
+                    </button>
+                    <button
+                      className="sketch-btn sm teal"
+                      title="用当前画布内容覆盖此存档"
+                      onClick={() => onOverwriteSave(s)}
+                    >
+                      <RefreshCw size={12} /> 覆盖
+                    </button>
+                    <button
+                      className="sketch-btn sm danger"
+                      title="删除此存档"
+                      onClick={() => onDeleteSave(s.id)}
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

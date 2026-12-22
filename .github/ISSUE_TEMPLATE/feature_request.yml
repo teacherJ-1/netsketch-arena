@@ -1,0 +1,27 @@
+name: Feature Request
+description: Suggest a new protocol, scenario, or usability improvement for NetSketch Arena
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Use Case / Problem
+      description: What teaching, lab, or security workflow would this improve?
+      placeholder: Describe the scenario or pain point...
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: How should this feature work in NetSketch Arena?
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Additional Context
+      description: Links, RFC references, screenshots, or sample topology details.
+    validations:
+      required: false

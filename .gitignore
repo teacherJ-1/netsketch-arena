@@ -1,0 +1,11 @@
+node_modules/
+dist/
+release/
+coverage/
+saves/
+logs/
+Microsoft/
+*.log
+*.lnk
+.DS_Store
+Thumbs.db

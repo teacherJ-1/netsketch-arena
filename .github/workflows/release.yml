@@ -1,0 +1,110 @@
+name: Cross-Platform Release Build
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - name: Pack standalone portable Windows archive & NSIS installer
+        shell: pwsh
+        env:
+          REL_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          npm run pack:portable
+          npx --yes electron-builder@25.1.8 --win nsis --publish never
+          $zipName = "NetSketch-Arena-$env:REL_TAG-win-x64-portable.zip"
+          New-Item -ItemType Directory -Path release/artifacts -Force | Out-Null
+          Set-Location release
+          Remove-Item -Path "NetSketch Arena\saves\*" -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item -Path "NetSketch Arena\logs" -Recurse -Force -ErrorAction SilentlyContinue
+          tar.exe -a -c -f "artifacts/$zipName" "NetSketch Arena"
+          Copy-Item "installers/*.exe" "artifacts/" -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: release/artifacts/*
+
+  build-macos:
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run build
+      - name: Build macOS DMG (Apple Silicon + Intel) with electron-builder
+        run: npx --yes electron-builder@25.1.8 --mac dmg --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: release/installers/*.dmg
+
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run build
+      - name: Build Linux AppImage with electron-builder
+        run: npx --yes electron-builder@25.1.8 --linux AppImage --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: release/installers/*.AppImage
+
+  publish-release:
+    needs: [build-windows, build-macos, build-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist-release
+          merge-multiple: true
+      - name: Compute unified SHA256SUMS.txt and publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REL_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          cd dist-release
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          if gh release view "$REL_TAG" >/dev/null 2>&1; then
+            gh release upload "$REL_TAG" * --clobber
+          else
+            gh release create "$REL_TAG" * \
+              --title "NetSketch Arena $REL_TAG — Open-Source Governance, Dark Sketch, i18n & Live Web Demo" \
+              --generate-notes
+          fi

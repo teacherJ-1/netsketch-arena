@@ -1,0 +1,29 @@
+{
+  "$schema": "./netsketch-pack.v1.schema.json",
+  "schema": "netsketch-pack/v1",
+  "id": "community-cloud-waf",
+  "name": "Cloud WAF & SCADA Guard Pack",
+  "version": "1.0.0",
+  "author": "NetSketch Community",
+  "description": "Adds a dedicated Cloud WAF appliance and an ICS/Modbus Guard gateway using NetSketch's 9-stage pipeline.",
+  "devices": [
+    {
+      "id": "cloud_waf_appliance",
+      "label": "Cloud WAF Gateway",
+      "shortLabel": "WAF",
+      "baseType": "blue_firewall",
+      "accentColor": "#168A76",
+      "description": "Stateful L4/L7 inspection gateway with WAF/IDS rules and SPAN mirroring.",
+      "stageIds": ["conntrack_acl", "lpm_routing", "ips_span", "link_queue"]
+    },
+    {
+      "id": "scada_modbus_guard",
+      "label": "SCADA Modbus Guard",
+      "shortLabel": "ICS",
+      "baseType": "blue_firewall",
+      "accentColor": "#D48215",
+      "description": "Industrial protocol filter backed by the sandboxed micro-script VM.",
+      "stageIds": ["l2_vlan_dai", "conntrack_acl", "custom_script", "link_queue"]
+    }
+  ]
+}

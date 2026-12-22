@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Live Web Demo
+    url: https://teacherj-1.github.io/netsketch-arena/
+    about: Try NetSketch Arena directly in your browser without downloading anything.
+  - name: Architecture & Fidelity Boundaries
+    url: https://github.com/teacherJ-1/netsketch-arena/blob/main/docs/ARCHITECTURE.md
+    about: Read module boundaries and real-primitive vs. simulation-abstraction notes.

@@ -1,0 +1,205 @@
+:root {
+  --paper-bg: #faf5e9;
+  --paper-card: #fffdf7;
+  --paper-warm: #f3ead6;
+  --ink: #1f2430;
+  --ink-muted: #5b6375;
+  --border-ink: #242936;
+  --red: #dc3f3f;
+  --red-soft: #fdeaea;
+  --blue: #2563eb;
+  --blue-soft: #e8f0fe;
+  --teal: #168a76;
+  --teal-soft: #e4f6f2;
+  --amber: #d48215;
+  --amber-soft: #fef4e2;
+  --plum: #7349a6;
+  --plum-soft: #f3ecfb;
+  --canvas-bg: #faf5e9;
+  --canvas-dot: #d1c6ad;
+  --canvas-card-bg: #fffdf7;
+  --canvas-card-red: #fdeaea;
+  --canvas-card-blue: #eff5ff;
+  --canvas-hud-bg: rgba(255, 253, 247, 0.94);
+  --shadow-ink: 3px 3px 0 #242936;
+  --shadow-sm: 2px 2px 0 #242936;
+  --shadow-md: 4px 4px 0 #242936;
+  --radius-sketch: 10px 13px 11px 12px / 12px 10px 13px 11px;
+  --font-ui: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', sans-serif;
+  --font-mono: 'Cascadia Code', 'JetBrains Mono', 'Consolas', monospace;
+}
+
+/* Dark Sketch Mode: deep chalkboard slate + warm chalk ink lines */
+[data-theme='dark'] {
+  --paper-bg: #161a22;
+  --paper-card: #1f2532;
+  --paper-warm: #272f40;
+  --ink: #ece7da;
+  --ink-muted: #9aa6bc;
+  --border-ink: #5c6a84;
+  --red: #f87171;
+  --red-soft: rgba(248, 113, 113, 0.16);
+  --blue: #60a5fa;
+  --blue-soft: rgba(96, 165, 250, 0.16);
+  --teal: #2dd4bf;
+  --teal-soft: rgba(45, 212, 191, 0.16);
+  --amber: #fbbf24;
+  --amber-soft: rgba(251, 191, 36, 0.16);
+  --plum: #c084fc;
+  --plum-soft: rgba(192, 132, 252, 0.16);
+  --canvas-bg: #141820;
+  --canvas-dot: #323c50;
+  --canvas-card-bg: #222938;
+  --canvas-card-red: #3b2229;
+  --canvas-card-blue: #1e2d45;
+  --canvas-hud-bg: rgba(31, 37, 50, 0.94);
+  --shadow-ink: 3px 3px 0 #090c11;
+  --shadow-sm: 2px 2px 0 #090c11;
+  --shadow-md: 4px 4px 0 #090c11;
+}
+
+[data-theme='dark'] .sketch-btn,
+[data-theme='dark'] .sketch-input,
+[data-theme='dark'] .sketch-select,
+[data-theme='dark'] .sketch-textarea,
+[data-theme='dark'] .device-tile,
+[data-theme='dark'] .topbar-cmd-trigger,
+[data-theme='dark'] .context-menu-card,
+[data-theme='dark'] .modal-card,
+[data-theme='dark'] .canvas-hud-pill,
+[data-theme='dark'] .canvas-breadcrumb,
+[data-theme='dark'] .canvas-node-quickbar,
+[data-theme='dark'] .canvas-minimap {
+  background: var(--paper-card);
+  color: var(--ink);
+}
+
+[data-theme='dark'] .sketch-btn.primary {
+  background: #2563eb;
+  color: #fff;
+}
+
+[data-theme='dark'] .sketch-btn.danger {
+  background: #dc2626;
+  color: #fff;
+}
+
+[data-theme='dark'] .sketch-btn.teal {
+  background: #0f766e;
+  color: #fff;
+}
+
+[data-theme='dark'] .sketch-btn.amber {
+  background: #b45309;
+  color: #fff;
+}
+
+[data-theme='dark'] .mono-box,
+[data-theme='dark'] .terminal-box {
+  background: #10141c;
+  color: #dce4f4;
+  border-color: var(--border-ink);
+}
+
+[data-theme='dark'] .packet-table th,
+[data-theme='dark'] .sketch-table th {
+  background: var(--paper-warm);
+  color: var(--ink);
+}
+
+[data-theme='dark'] .packet-detail-wrap,
+[data-theme='dark'] .packet-table-wrap {
+  background: var(--paper-card);
+  color: var(--ink);
+}
+
+[data-theme='dark'] .packet-table tr:hover,
+[data-theme='dark'] .sketch-table tr:hover {
+  background: rgba(96, 165, 250, 0.12);
+}
+
+[data-theme='dark'] .packet-table tr.selected,
+[data-theme='dark'] .sketch-table tr.selected {
+  background: rgba(96, 165, 250, 0.22);
+}
+
+[data-theme='dark'] .dock-content .sketch-card,
+[data-theme='dark'] .dock-content .sketch-btn,
+[data-theme='dark'] .dock-content .sketch-input,
+[data-theme='dark'] .dock-content .sketch-select,
+[data-theme='dark'] .dock-content .sketch-textarea,
+[data-theme='dark'] .left-rail .sketch-btn,
+[data-theme='dark'] .left-rail .sketch-select {
+  border-color: rgba(148, 163, 184, 0.34);
+}
+
+[data-theme='dark'] .tag.blue {
+  background: rgba(59, 130, 246, 0.24);
+  color: #93c5fd;
+  border-color: rgba(147, 197, 253, 0.45);
+}
+
+[data-theme='dark'] .tag.teal {
+  background: rgba(20, 184, 166, 0.24);
+  color: #5eead4;
+  border-color: rgba(94, 234, 212, 0.45);
+}
+
+[data-theme='dark'] .tag.amber {
+  background: rgba(245, 158, 11, 0.24);
+  color: #fcd34d;
+  border-color: rgba(252, 211, 77, 0.45);
+}
+
+[data-theme='dark'] .tag.red {
+  background: rgba(239, 68, 68, 0.24);
+  color: #fca5a5;
+  border-color: rgba(252, 165, 165, 0.45);
+}
+
+[data-theme='dark'] .tag.plum {
+  background: rgba(168, 85, 247, 0.24);
+  color: #d8b4fe;
+  border-color: rgba(216, 180, 254, 0.45);
+}
+
+[data-theme='dark'] .cmd-palette-card {
+  background: var(--paper-card);
+  color: var(--ink);
+}
+
+* {
+  box-sizing: border-box;
+  user-select: none;
+}
+
+input,
+textarea,
+select,
+pre,
+code,
+.selectable {
+  user-select: text;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--paper-bg);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 13px;
+}
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+  background: var(--paper-bg);
+}

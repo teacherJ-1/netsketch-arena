@@ -1,0 +1,154 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/teacherJ-1/netsketch-arena/main/schemas/netsketch-pack.v1.schema.json",
+  "title": "NetSketch Arena Extension Pack (v1)",
+  "description": "Zero-code declarative JSON schema for custom network devices and scenario presets in NetSketch Arena.",
+  "type": "object",
+  "required": ["schema", "id", "name", "version", "author", "description"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Optional JSON Schema reference for IDE autocompletion."
+    },
+    "schema": {
+      "const": "netsketch-pack/v1",
+      "description": "Format version identifier. Must be 'netsketch-pack/v1'."
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-_]{1,63}$",
+      "description": "Unique lowercase slug identifying this extension pack."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "description": "Human-readable display name of the extension pack."
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[a-zA-Z0-9.-]+)?$",
+      "description": "Semantic version (e.g. 1.0.0)."
+    },
+    "author": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "description": "Pack author or organization name."
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 400,
+      "description": "Short description of devices and scenarios included in the pack."
+    },
+    "devices": {
+      "type": "array",
+      "description": "Custom virtual devices composed from built-in packet pipeline stages.",
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "shortLabel", "baseType", "accentColor", "description", "stageIds"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{1,48}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "shortLabel": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16
+          },
+          "baseType": {
+            "type": "string",
+            "enum": [
+              "pc",
+              "server",
+              "router",
+              "switch",
+              "wifi_ap",
+              "cellular_5g",
+              "iot_hub",
+              "red_attacker",
+              "blue_firewall",
+              "load_balancer",
+              "cdn_edge",
+              "dns_root",
+              "vpn_gateway"
+            ]
+          },
+          "accentColor": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "iconDataUrl": {
+            "type": "string",
+            "pattern": "^data:image/(png|jpeg|webp|svg\\+xml);base64,[A-Za-z0-9+/=]+$",
+            "description": "Optional safe base64 image data URI (scripts/javascript: URLs are strictly rejected)."
+          },
+          "stageIds": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "l2_vlan_dai",
+                "conntrack_acl",
+                "lpm_routing",
+                "nat_pat",
+                "vpn_crypto",
+                "app_service",
+                "ips_span",
+                "link_queue",
+                "custom_script"
+              ]
+            },
+            "description": "Ordered list of built-in pipeline stages mounted on this device."
+          },
+          "defaultFirewallRules": {
+            "type": "array",
+            "items": { "type": "object" }
+          },
+          "defaultCrypto": {
+            "type": "string"
+          },
+          "defaultMicroScript": {
+            "type": "string",
+            "maxLength": 4096
+          }
+        }
+      }
+    },
+    "presets": {
+      "type": "array",
+      "description": "Optional custom topology scenarios bundled with the pack.",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "subnets", "nodes", "links"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "subtitle": { "type": "string" },
+          "description": { "type": "string" },
+          "subnets": { "type": "array" },
+          "nodes": { "type": "array" },
+          "links": { "type": "array" },
+          "walls": { "type": "array" },
+          "triggers": { "type": "array" },
+          "assertions": { "type": "array" },
+          "flows": { "type": "array" }
+        }
+      }
+    }
+  }
+}

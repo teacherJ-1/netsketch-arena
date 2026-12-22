@@ -1,0 +1,50 @@
+appId: com.netsketch.arena
+productName: NetSketch Arena
+copyright: Copyright © 2026 teacherJ-1
+
+directories:
+  output: release/installers
+  buildResources: public/assets
+
+files:
+  - electron/**/*
+  - dist/**/*
+  - package.json
+
+asar: true
+
+win:
+  icon: public/assets/app_icon.ico
+  target:
+    - target: nsis
+      arch: [x64]
+  signtoolOptions:
+    signingHashAlgorithms:
+      - sha256
+    rfc3161TimeStampServer: https://timestamp.digicert.com
+
+mac:
+  category: public.app-category.developer-tools
+  icon: public/assets/app_icon.png
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+  artifactName: NetSketch-Arena-${version}-mac-${arch}.${ext}
+
+linux:
+  category: Development
+  icon: public/assets/app_icon.png
+  target:
+    - target: AppImage
+      arch: [x64]
+  artifactName: NetSketch-Arena-${version}-linux-${arch}.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: true
+  allowToChangeInstallationDirectory: true
+  allowElevation: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: NetSketch Arena
+  artifactName: NetSketch-Arena-Setup-${version}-${arch}.${ext}
