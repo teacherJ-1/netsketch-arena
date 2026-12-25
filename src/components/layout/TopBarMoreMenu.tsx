@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Activity, BookOpen, Download, MoreHorizontal, RotateCcw, Save, Swords, Upload } from 'lucide-react';
 import { ScenarioPreset } from '../../engine/types';
-import { useT } from '../../i18n';
+import { useBi, useT } from '../../i18n';
 
 interface TopBarMoreMenuProps {
   savedCount: number;
@@ -41,6 +41,7 @@ export const TopBarMoreMenu: React.FC<TopBarMoreMenuProps> = ({
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement | null>(null);
   const t = useT();
+  const bi = useBi();
 
   useEffect(() => {
     if (!moreOpen) return;
@@ -66,11 +67,13 @@ export const TopBarMoreMenu: React.FC<TopBarMoreMenuProps> = ({
 
       {moreOpen && (
         <div
+          className="topbar-more-menu"
+          data-testid="topbar-more-menu"
           style={{
             position: 'absolute',
             right: 0,
             top: 'calc(100% + 6px)',
-            width: 214,
+            width: 224,
             background: 'var(--paper-card)',
             border: '2px solid var(--border-ink)',
             borderRadius: 10,
@@ -90,7 +93,7 @@ export const TopBarMoreMenu: React.FC<TopBarMoreMenuProps> = ({
               onOpenSaveManager();
             }}
           >
-            <Save size={13} /> 存档管理 ({savedCount}) · Ctrl+S
+            <Save size={13} /> {bi(`Save Manager (${savedCount}) · Ctrl+S`, `存档管理 (${savedCount}) · Ctrl+S`)}
           </button>
           <button
             className={`sketch-btn sm ${autoBattle ? 'danger' : ''}`}
@@ -100,7 +103,10 @@ export const TopBarMoreMenu: React.FC<TopBarMoreMenuProps> = ({
               onToggleAutoBattle();
             }}
           >
-            <Swords size={13} /> {autoBattle ? '停止自动红蓝对抗' : '开启自动红蓝对抗'}
+            <Swords size={13} />{' '}
+            {autoBattle
+              ? bi('Stop Auto Red-Blue Battle', '停止自动红蓝对抗')
+              : bi('Start Auto Red-Blue Battle', '开启自动红蓝对抗')}
           </button>
           <button
             className="sketch-btn sm"
@@ -120,7 +126,7 @@ export const TopBarMoreMenu: React.FC<TopBarMoreMenuProps> = ({
               onImportJson();
             }}
           >
-            <Upload size={13} /> 导入外部拓扑 JSON
+            <Upload size={13} /> {bi('Import Topology JSON', '导入外部拓扑 JSON')}
           </button>
           <button
             className="sketch-btn sm"
@@ -130,7 +136,7 @@ export const TopBarMoreMenu: React.FC<TopBarMoreMenuProps> = ({
               onOpenWelcome();
             }}
           >
-            <BookOpen size={13} /> 场景画册与使用指南
+            <BookOpen size={13} /> {bi('Scenario Gallery & Guide', '场景画册与使用指南')}
           </button>
           <button
             className="sketch-btn sm"
@@ -141,14 +147,14 @@ export const TopBarMoreMenu: React.FC<TopBarMoreMenuProps> = ({
               onOpenDiagnostics();
             }}
           >
-            <Activity size={13} /> 系统诊断日志与更新
+            <Activity size={13} /> {bi('System Diagnostics & Updates', '系统诊断日志与更新')}
           </button>
           <div style={{ display: 'flex', gap: 4 }}>
             <button className="sketch-btn sm" style={{ flex: 1 }} onClick={onToggleLeft}>
-              {leftCollapsed ? '展左栏' : '收左栏'}
+              {leftCollapsed ? bi('Show Left', '展左栏') : bi('Hide Left', '收左栏')}
             </button>
             <button className="sketch-btn sm" style={{ flex: 1 }} onClick={onToggleRight}>
-              {rightCollapsed ? '展右栏' : '收右栏'}
+              {rightCollapsed ? bi('Show Right', '展右栏') : bi('Hide Right', '收右栏')}
             </button>
           </div>
           <button
@@ -160,7 +166,7 @@ export const TopBarMoreMenu: React.FC<TopBarMoreMenuProps> = ({
               if (cur) onSelectPreset(cur);
             }}
           >
-            <RotateCcw size={13} /> 重置当前内置场景
+            <RotateCcw size={13} /> {bi('Reset Current Scenario', '重置当前内置场景')}
           </button>
         </div>
       )}

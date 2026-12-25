@@ -3,6 +3,8 @@ import { Plus, Trash2 } from 'lucide-react';
 import { ScenarioTrigger, TrafficFlowSpec } from '../../engine/types';
 import { useTopologyStore } from '../../store/topologyStore';
 import { useSimRuntimeStore } from '../../store/simRuntimeStore';
+import { useBi, useLocale } from '../../i18n';
+import { getLocalizedFlowName, getLocalizedTriggerName } from '../../i18n/scenarioLabels';
 
 interface StudioChaosTabProps {
   onUpsertFlow: (flow: TrafficFlowSpec) => void;
@@ -10,9 +12,15 @@ interface StudioChaosTabProps {
 }
 
 type TriggerKind =
-  'cut_link' | 'rtbh_blackhole' | 'soar_rtbh_on_util' | 'killchain_after_prev' | 'packet_match_callout';
+  | 'cut_link'
+  | 'rtbh_blackhole'
+  | 'soar_rtbh_on_util'
+  | 'killchain_after_prev'
+  | 'packet_match_callout';
 
 export const StudioChaosTab: React.FC<StudioChaosTabProps> = ({ onUpsertFlow, onRemoveFlow }) => {
+  const bi = useBi();
+  const locale = useLocale();
   const nodes = useTopologyStore((s) => s.nodes);
   const links = useTopologyStore((s) => s.manualLinks);
   const triggers = useTopologyStore((s) => s.triggers);
@@ -70,7 +78,7 @@ export const StudioChaosTab: React.FC<StudioChaosTabProps> = ({ onUpsertFlow, on
         ...prev,
         {
           id,
-          name: `T+${trgTick} 切断链路 ${firstLink}`,
+          name: bi(`T+${trgTick} Cut Link ${firstLink}`, `T+${trgTick} 切断链路 ${firstLink}`),
           once: true,
           enabled: true,
           when: { type: 'at_tick', tick: Math.max(1, Number(trgTick) || 30) },
@@ -82,7 +90,10 @@ export const StudioChaosTab: React.FC<StudioChaosTabProps> = ({ onUpsertFlow, on
         ...prev,
         {
           id,
-          name: `蓝队 SOAR：${firstLink} 负载 >90% 自动 RTBH 65535:666 黑洞清洗`,
+          name: bi(
+            `Blue SOAR: Auto RTBH 65535:666 when ${firstLink} util >90%`,
+            `蓝队 SOAR：${firstLink} 负载 >90% 自动 RTBH 65535:666 黑洞清洗`
+          ),
           once: true,
           enabled: true,
           when: { type: 'on_link_util_above', linkId: firstLink, threshold: 0.9 },
@@ -94,7 +105,12 @@ export const StudioChaosTab: React.FC<StudioChaosTabProps> = ({ onUpsertFlow, on
               asPath: [bgpSpeaker.asNumber || 65001],
               community: '65535:666',
             },
-            { type: 'callout', nodeId: bgpSpeaker.id, text: '🛡️ SOAR 自动 RTBH 清洗', tone: 'blue' },
+            {
+              type: 'callout',
+              nodeId: bgpSpeaker.id,
+              text: bi('🛡️ SOAR Auto RTBH', '🛡️ SOAR 自动 RTBH 清洗'),
+              tone: 'blue',
+            },
           ],
         },
       ]);
@@ -106,7 +122,10 @@ export const StudioChaosTab: React.FC<StudioChaosTabProps> = ({ onUpsertFlow, on
         ...prev,
         {
           id,
-          name: `Kill Chain：在「${prevTrig.name.slice(0, 12)}」后 +15 Tick 自动洪泛`,
+          name: bi(
+            `Kill Chain: Flood +15 Ticks after "${prevTrig.name.slice(0, 12)}"`,
+            `Kill Chain：在「${prevTrig.name.slice(0, 12)}」后 +15 Tick 自动洪泛`
+          ),
           once: true,
           enabled: true,
           when: { type: 'on_trigger_fired', triggerId: prevTrig.id, delayTicks: 15 },
@@ -120,7 +139,12 @@ export const StudioChaosTab: React.FC<StudioChaosTabProps> = ({ onUpsertFlow, on
               rateMbps: 850,
               attackKind: 'syn_flood',
             },
-            { type: 'callout', nodeId: red.id, text: '🦊 链式二阶段洪泛', tone: 'red' },
+            {
+              type: 'callout',
+              nodeId: red.id,
+              text: bi('🦊 Stage-2 Chained Flood', '🦊 链式二阶段洪泛'),
+              tone: 'red',
+            },
           ],
         },
       ]);
@@ -129,20 +153,31 @@ export const StudioChaosTab: React.FC<StudioChaosTabProps> = ({ onUpsertFlow, on
         ...prev,
         {
           id,
-          name: `报文命中 "${trgPayloadMatch}" 时自动吊销证书告警`,
+          name: bi(
+            `Revoke cert & alert when payload matches "${trgPayloadMatch}"`,
+            `报文命中 "${trgPayloadMatch}" 时自动吊销证书告警`
+          ),
           once: true,
           enabled: true,
           when: { type: 'on_packet_match', payloadContains: trgPayloadMatch.trim() || '/admin' },
           actions: [
             { type: 'revoke_cert', nodeId: victim.id },
-            { type: 'callout', nodeId: victim.id, text: `🚨 命中 ${trgPayloadMatch}`, tone: 'amber' },
+            {
+              type: 'callout',
+              nodeId: victim.id,
+              text: bi(`🚨 Match ${trgPayloadMatch}`, `🚨 命中 ${trgPayloadMatch}`),
+              tone: 'amber',
+            },
           ],
         },
       ]);
     } else if (bgpSpeaker && victim) {
       const t: ScenarioTrigger = {
         id,
-        name: `T+${trgTick} 注入 RTBH 65535:666 黑洞 (${victim.cidr})`,
+        name: bi(
+          `T+${trgTick} Inject RTBH 65535:666 (${victim.cidr})`,
+          `T+${trgTick} 注入 RTBH 65535:666 黑洞 (${victim.cidr})`
+        ),
         once: true,
         enabled: true,
         when: { type: 'at_tick', tick: Math.max(1, Number(trgTick) || 30) },
@@ -154,7 +189,12 @@ export const StudioChaosTab: React.FC<StudioChaosTabProps> = ({ onUpsertFlow, on
             asPath: [bgpSpeaker.asNumber || 65001],
             community: '65535:666',
           },
-          { type: 'callout', nodeId: bgpSpeaker.id, text: '🕳️ RTBH 65535:666 清洗', tone: 'blue' },
+          {
+            type: 'callout',
+            nodeId: bgpSpeaker.id,
+            text: bi('🕳️ RTBH 65535:666 Scrub', '🕳️ RTBH 65535:666 清洗'),
+            tone: 'blue',
+          },
         ],
       };
       setTriggers((prev) => [...prev, t]);
@@ -165,7 +205,12 @@ export const StudioChaosTab: React.FC<StudioChaosTabProps> = ({ onUpsertFlow, on
     <div className="stack-md">
       <div className="sketch-card blue-tint">
         <div className="section-label">
-          <span>持续带宽流量发生器（实时驱动链路拥塞与 TAIL_DROP）</span>
+          <span>
+            {bi(
+              'Continuous Bandwidth Flow Generator (Drives Link Congestion & TAIL_DROP)',
+              '持续带宽流量发生器（实时驱动链路拥塞与 TAIL_DROP）'
+            )}
+          </span>
         </div>
         <div className="row-wrap" style={{ marginBottom: 8 }}>
           <select
@@ -176,7 +221,7 @@ export const StudioChaosTab: React.FC<StudioChaosTabProps> = ({ onUpsertFlow, on
           >
             {nodes.map((n) => (
               <option key={n.id} value={n.id}>
-                源: {n.name}
+                {bi('Src:', '源:')} {n.name}
               </option>
             ))}
           </select>
@@ -188,7 +233,7 @@ export const StudioChaosTab: React.FC<StudioChaosTabProps> = ({ onUpsertFlow, on
           >
             {nodes.map((n) => (
               <option key={n.id} value={n.id}>
-                目标: {n.name}
+                {bi('Dst:', '目标:')} {n.name}
               </option>
             ))}
           </select>
@@ -201,17 +246,22 @@ export const StudioChaosTab: React.FC<StudioChaosTabProps> = ({ onUpsertFlow, on
             placeholder="Mbps"
           />
           <button className="sketch-btn sm primary" onClick={handleAddFlow}>
-            <Plus size={12} /> 注入流量
+            <Plus size={12} /> {bi('Inject Flow', '注入流量')}
           </button>
         </div>
         {displayFlows.length === 0 ? (
-          <div className="text-xs text-muted">当前无持续流量，添加高带宽流后链路将实时热力变色。</div>
+          <div className="text-xs text-muted">
+            {bi(
+              'No active continuous flows. Add a high-bandwidth flow to watch live link heatmaps.',
+              '当前无持续流量，添加高带宽流后链路将实时热力变色。'
+            )}
+          </div>
         ) : (
           <div className="stack-xs">
             {displayFlows.map((f) => (
               <div key={f.id} className="sub-row-card row-between">
                 <span>
-                  <b>{f.name}</b> · {f.rateMbps} Mbps
+                  <b>{getLocalizedFlowName(f.id, f.name, locale)}</b> · {f.rateMbps} Mbps
                 </span>
                 <button
                   className="sketch-btn sm danger"
@@ -230,7 +280,9 @@ export const StudioChaosTab: React.FC<StudioChaosTabProps> = ({ onUpsertFlow, on
 
       <div className="sketch-card amber-tint">
         <div className="section-label">
-          <span>声明式混沌触发器、Kill Chain 与蓝队 SOAR</span>
+          <span>
+            {bi('Declarative Chaos Triggers, Kill Chain & Blue SOAR', '声明式混沌触发器、Kill Chain 与蓝队 SOAR')}
+          </span>
         </div>
         <div className="row-wrap" style={{ marginBottom: 8 }}>
           <input
@@ -247,11 +299,19 @@ export const StudioChaosTab: React.FC<StudioChaosTabProps> = ({ onUpsertFlow, on
             value={trgKind}
             onChange={(e) => setTrgKind(e.target.value as TriggerKind)}
           >
-            <option value="cut_link">定时：切断指定链路</option>
-            <option value="rtbh_blackhole">定时：注入 BGP RTBH (65535:666) 黑洞</option>
-            <option value="soar_rtbh_on_util">蓝队 SOAR：链路负载 &gt;90% 自动 RTBH 黑洞</option>
-            <option value="killchain_after_prev">红队 Kill Chain：前置触发器后延迟洪泛</option>
-            <option value="packet_match_callout">报文内容命中触发（条件联动）</option>
+            <option value="cut_link">{bi('Timed: Cut Selected Link', '定时：切断指定链路')}</option>
+            <option value="rtbh_blackhole">
+              {bi('Timed: Inject BGP RTBH (65535:666)', '定时：注入 BGP RTBH (65535:666) 黑洞')}
+            </option>
+            <option value="soar_rtbh_on_util">
+              {bi('Blue SOAR: Auto RTBH when Link >90%', '蓝队 SOAR：链路负载 >90% 自动 RTBH 黑洞')}
+            </option>
+            <option value="killchain_after_prev">
+              {bi('Red Kill Chain: Delayed Flood after Prev Trigger', '红队 Kill Chain：前置触发器后延迟洪泛')}
+            </option>
+            <option value="packet_match_callout">
+              {bi('Packet Payload Match Trigger', '报文内容命中触发（条件联动）')}
+            </option>
           </select>
           {(trgKind === 'cut_link' || trgKind === 'soar_rtbh_on_util') && (
             <select
@@ -273,22 +333,22 @@ export const StudioChaosTab: React.FC<StudioChaosTabProps> = ({ onUpsertFlow, on
               style={{ width: 120 }}
               value={trgPayloadMatch}
               onChange={(e) => setTrgPayloadMatch(e.target.value)}
-              placeholder="匹配载荷关键词"
+              placeholder={bi('Payload keyword', '匹配载荷关键词')}
             />
           )}
           <button className="sketch-btn sm amber" onClick={handleAddTrigger}>
-            <Plus size={12} /> 添加触发器
+            <Plus size={12} /> {bi('Add Trigger', '添加触发器')}
           </button>
         </div>
         <div className="stack-xs">
           {triggers.map((t) => (
             <div key={t.id} className="sub-row-card row-between">
               <span>
-                <b>{t.name}</b>{' '}
+                <b>{getLocalizedTriggerName(t.id, t.name, locale)}</b>{' '}
                 {t.fired || firedTriggerIds.includes(t.id) ? (
-                  <span className="tag teal">已触发</span>
+                  <span className="tag teal">{bi('Fired', '已触发')}</span>
                 ) : (
-                  <span className="tag gray">待命</span>
+                  <span className="tag gray">{bi('Armed', '待命')}</span>
                 )}
               </span>
               <button

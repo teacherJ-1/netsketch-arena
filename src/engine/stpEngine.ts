@@ -17,7 +17,7 @@ export function computeStpTopology(
       links: links.map((l) => ({ ...l, stpState: 'forwarding' })),
       summary: {
         rootBridgeId: switches[0]?.id ?? null,
-        rootBridgeName: switches[0]?.name ?? '无交换机',
+        rootBridgeName: switches[0]?.name ?? 'No Switch',
         blockedLinkIds: [],
         loopDetected: false,
       },

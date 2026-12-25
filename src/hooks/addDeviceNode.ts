@@ -5,6 +5,8 @@ import { ensureNodeInterfaces } from '../engine/migrations';
 import { useTopologyStore } from '../store/topologyStore';
 import { useSessionStore } from '../store/sessionStore';
 import { useUiStore } from '../store/uiStore';
+import { bi } from '../i18n';
+import { getLocalizedDeviceShortLabel } from '../i18n/detectLocale';
 
 export function addDeviceNode(dtype: DeviceType, x: number, y: number) {
   const topo = useTopologyStore.getState();
@@ -23,7 +25,7 @@ export function addDeviceNode(dtype: DeviceType, x: number, y: number) {
   const idx = topo.nodes.filter((n) => n.type === dtype).length + 1;
   const newNode: HostNode = ensureNodeInterfaces({
     id,
-    name: `${meta.shortLabel.replace(/\s+/g, '')}-${idx}`,
+    name: `${getLocalizedDeviceShortLabel(dtype, meta.shortLabel, ui.locale).replace(/\s+/g, '')}-${idx}`,
     type: dtype,
     os: meta.defaultOs,
     team: meta.defaultTeam,
@@ -82,5 +84,11 @@ export function addDeviceNode(dtype: DeviceType, x: number, y: number) {
   ui.setSelectedNodeIds([id]);
   ui.setTool('select');
   topo.markDirty();
-  session.pushEvent('system', 'info', `新增设备：${newNode.name}`, `已自动分配 IP ${ip} (${cidr})`, id);
+  session.pushEvent(
+    'system',
+    'info',
+    bi(`Added device: ${newNode.name}`, `新增设备：${newNode.name}`),
+    bi(`Assigned IP ${ip} (${cidr})`, `已自动分配 IP ${ip} (${cidr})`),
+    id
+  );
 }

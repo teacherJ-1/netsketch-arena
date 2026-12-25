@@ -68,7 +68,128 @@ function parseTcpFlags(flagsStr?: string): number {
   return bits || 0x18; // default PSH+ACK
 }
 
-function buildWirePayload(pkt: SimPacket): Uint8Array {
+function encodeDnsQname(domain: string): Uint8Array {
+  const clean = domain.trim().replace(/\.$/, '') || 'example.internal';
+  const labels = clean.split('.').filter(Boolean);
+  const bytes: number[] = [];
+  for (const label of labels) {
+    const encoded = te.encode(label).subarray(0, 63);
+    bytes.push(encoded.length);
+    for (let i = 0; i < encoded.length; i++) bytes.push(encoded[i] ?? 0);
+  }
+  bytes.push(0);
+  return new Uint8Array(bytes);
+}
+
+const DNS_QTYPE_MAP: Record<string, number> = { A: 1, CNAME: 5, MX: 15, TXT: 16, AAAA: 28 };
+
+/** RFC 1035 DNS message builder (12-byte header + label-encoded QNAME + optional A Answer RR). */
+function buildDnsPayload(pkt: SimPacket, seqIndex: number): Uint8Array {
+  const phase = (pkt.phaseLabel || '').toUpperCase();
+  const isResp = Boolean(pkt.isReply) || phase.includes('RESP') || phase.includes('ANSWER') || /ADDRESS:|RESOLVED|->\s*\d+\.\d+\.\d+\.\d+/i.test(pkt.plaintext || '');
+  const qnameRaw =
+    pkt.wirePacket?.l7?.dns?.qname ||
+    pkt.plaintext.match(/\b((?:[a-z0-9-]+\.)+[a-z]{2,})\b/i)?.[1] ||
+    'api.corp.internal';
+  const qname = encodeDnsQname(qnameRaw);
+  const qtype = DNS_QTYPE_MAP[pkt.wirePacket?.l7?.dns?.qtype || 'A'] ?? 1;
+
+  const ansLen = isResp ? 16 : 0;
+  const msg = new Uint8Array(12 + qname.length + 4 + ansLen);
+  const dv = new DataView(msg.buffer);
+  dv.setUint16(0, (0x4e53 ^ seqIndex) & 0xffff);
+  dv.setUint16(2, isResp ? 0x8180 : 0x0100);
+  dv.setUint16(4, 1); // QDCOUNT
+  dv.setUint16(6, isResp ? 1 : 0); // ANCOUNT
+  msg.set(qname, 12);
+  const qOff = 12 + qname.length;
+  dv.setUint16(qOff, qtype);
+  dv.setUint16(qOff + 2, 1); // QCLASS = IN
+  if (isResp) {
+    const aOff = qOff + 4;
+    msg[aOff] = 0xc0;
+    msg[aOff + 1] = 0x0c; // Pointer to QNAME at offset 12
+    dv.setUint16(aOff + 2, 1); // TYPE = A
+    dv.setUint16(aOff + 4, 1); // CLASS = IN
+    dv.setUint32(aOff + 6, 300); // TTL
+    dv.setUint16(aOff + 10, 4); // RDLENGTH
+    const ipMatch = pkt.plaintext.match(/\b(\d{1,3}(?:\.\d{1,3}){3})\b/)?.[1] || pkt.srcIp;
+    msg.set(parseIpv4(ipMatch), aOff + 12);
+  }
+  return msg;
+}
+
+/** RFC 792 ICMP Type 11 (Time Exceeded) embedding original 20-byte IPv4 header + 8-byte L4 header. */
+function buildIcmpTimeExceeded(
+  origSrcIp: Uint8Array,
+  origDstIp: Uint8Array,
+  seqIndex: number
+): Uint8Array {
+  const origIp = new Uint8Array(20);
+  const ipDv = new DataView(origIp.buffer);
+  origIp[0] = 0x45;
+  ipDv.setUint16(2, 28);
+  ipDv.setUint16(4, (0x4e53 + seqIndex) & 0xffff);
+  origIp[8] = 1; // Expired TTL
+  origIp[9] = 1; // Original ICMP
+  origIp.set(origSrcIp, 12);
+  origIp.set(origDstIp, 16);
+  ipDv.setUint16(10, internetChecksum(origIp));
+
+  const origL4 = new Uint8Array(8);
+  const l4Dv = new DataView(origL4.buffer);
+  origL4[0] = 8; // Original Echo Request
+  l4Dv.setUint16(4, 0x1337);
+  l4Dv.setUint16(6, (seqIndex + 1) & 0xffff);
+  l4Dv.setUint16(2, internetChecksum(origL4));
+
+  const icmp = new Uint8Array(8 + 20 + 8);
+  const dv = new DataView(icmp.buffer);
+  icmp[0] = 11; // Time Exceeded
+  icmp[1] = 0; // TTL exceeded in transit
+  icmp.set(origIp, 8);
+  icmp.set(origL4, 28);
+  dv.setUint16(2, internetChecksum(icmp));
+  return icmp;
+}
+
+/** RFC 2328 OSPFv2 Hello (Type 1): 24-byte header + 20-byte Hello body + valid RFC 1071 checksum. */
+function buildOspfHello(routerIp: Uint8Array): Uint8Array {
+  const pkt = new Uint8Array(44);
+  const dv = new DataView(pkt.buffer);
+  pkt[0] = 2; // OSPFv2 Version
+  pkt[1] = 1; // Type = 1 (Hello)
+  dv.setUint16(2, 44);
+  pkt.set(routerIp, 4); // Router ID
+  // Area ID = 0.0.0.0 (8..11), AuType = 0 (14..15), Auth = 0 (16..23)
+  pkt.set([255, 255, 255, 0], 24); // Network Mask
+  dv.setUint16(28, 10); // HelloInterval = 10s
+  pkt[30] = 0x02; // Options: External routing capability (E-bit)
+  pkt[31] = 1; // Rtr Priority
+  dv.setUint32(32, 40); // RouterDeadInterval = 40s
+  pkt.set(routerIp, 36); // Designated Router
+  // Backup Designated Router = 0.0.0.0 (40..43)
+  dv.setUint16(12, internetChecksum(pkt));
+  return pkt;
+}
+
+/** Wraps encrypted wire bytes in a 5-byte TLS Application Data record header (RFC 8446 §5.1). */
+function wrapTlsAppDataRecord(wireBytes: Uint8Array): Uint8Array {
+  const frag = wireBytes.subarray(0, 1395);
+  const out = new Uint8Array(5 + frag.length);
+  out[0] = 0x17; // Application Data
+  out[1] = 0x03;
+  out[2] = 0x03; // Legacy TLS 1.2 record version
+  out[3] = (frag.length >> 8) & 0xff;
+  out[4] = frag.length & 0xff;
+  out.set(frag, 5);
+  return out;
+}
+
+function buildWirePayload(pkt: SimPacket, seqIndex: number): Uint8Array {
+  if (pkt.protocol === 'DNS' && pkt.crypto.algorithm === 'none') {
+    return buildDnsPayload(pkt, seqIndex);
+  }
   if (pkt.crypto.algorithm !== 'none' && pkt.crypto.ciphertextHex) {
     const iv = hexToBytes(pkt.crypto.ivHex || pkt.crypto.nonceHex || '');
     const ct = hexToBytes(pkt.crypto.ciphertextHex);
@@ -77,7 +198,7 @@ function buildWirePayload(pkt: SimPacket): Uint8Array {
     out.set(iv, 0);
     out.set(ct, iv.length);
     out.set(tag, iv.length + ct.length);
-    return out;
+    return pkt.protocol === 'HTTPS' ? wrapTlsAppDataRecord(out) : out;
   }
   return te.encode(pkt.plaintext || '');
 }
@@ -105,23 +226,28 @@ function buildEthernetHeader(
   return hdr;
 }
 
+const BROADCAST_MAC = new Uint8Array([0xff, 0xff, 0xff, 0xff, 0xff, 0xff]);
+const ZERO_MAC = new Uint8Array([0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
+
 function buildArpFrame(pkt: SimPacket): Uint8Array {
   const srcMac = parseMac(pkt.srcMac);
   const dstMac = parseMac(pkt.dstMac);
   const srcIp = parseIpv4(pkt.srcIp);
   const dstIp = parseIpv4(pkt.dstIp);
-  const eth = buildEthernetHeader(dstMac, srcMac, 0x0806, pkt.vlanTag);
+  const phase = pkt.phaseLabel?.toUpperCase() || '';
+  const isReply = phase.includes('REPLY') || phase.includes('IS-AT') || Boolean(pkt.isReply);
+  // RFC 826: ARP Request uses broadcast Ethernet destination and 00:00:00:00:00:00 target hardware address.
+  const eth = buildEthernetHeader(isReply ? dstMac : BROADCAST_MAC, srcMac, 0x0806, pkt.vlanTag);
   const arp = new Uint8Array(28);
   const dv = new DataView(arp.buffer);
   dv.setUint16(0, 1); // Ethernet
   dv.setUint16(2, 0x0800); // IPv4
   arp[4] = 6;
   arp[5] = 4;
-  const phase = pkt.phaseLabel?.toUpperCase() || '';
-  dv.setUint16(6, phase.includes('REPLY') || phase.includes('IS-AT') ? 2 : 1);
+  dv.setUint16(6, isReply ? 2 : 1);
   arp.set(srcMac, 8);
   arp.set(srcIp, 14);
-  arp.set(dstMac, 18);
+  arp.set(isReply ? dstMac : ZERO_MAC, 18);
   arp.set(dstIp, 24);
   const frame = new Uint8Array(eth.length + arp.length);
   frame.set(eth, 0);
@@ -150,7 +276,7 @@ function buildIpFrame(pkt: SimPacket, seqIndex: number): Uint8Array {
   const srcIp = parseIpv4(natEndpoint.ip);
   const effectiveSrcPort = natEndpoint.port;
   const dstIp = parseIpv4(pkt.dstIp);
-  const payload = buildWirePayload(pkt).subarray(0, 1400);
+  const payload = buildWirePayload(pkt, seqIndex).subarray(0, 1400);
 
   const isIcmp = pkt.protocol === 'ICMP';
   const isOspf = pkt.protocol === 'OSPF';
@@ -160,26 +286,23 @@ function buildIpFrame(pkt: SimPacket, seqIndex: number): Uint8Array {
 
   let l4: Uint8Array;
   if (isIcmp) {
-    l4 = new Uint8Array(8 + payload.length);
-    const dv = new DataView(l4.buffer);
-    const ttlExceeded = pkt.blockReason?.startsWith('TTL_EXCEEDED') || /TIME EXCEEDED|TTL/.test(pkt.phaseLabel?.toUpperCase() || '');
-    l4[0] = ttlExceeded ? 11 : pkt.isReply ? 0 : 8;
-    l4[1] = 0;
-    dv.setUint16(4, 0x1337);
-    dv.setUint16(6, (seqIndex + 1) & 0xffff);
-    l4.set(payload, 8);
-    dv.setUint16(2, internetChecksum(l4));
+    const ttlExceeded =
+      pkt.blockReason?.startsWith('TTL_EXCEEDED') ||
+      /TIME EXCEEDED|TTL/.test(pkt.phaseLabel?.toUpperCase() || '');
+    if (ttlExceeded) {
+      l4 = buildIcmpTimeExceeded(pkt.isReply ? dstIp : srcIp, pkt.isReply ? srcIp : dstIp, seqIndex);
+    } else {
+      l4 = new Uint8Array(8 + payload.length);
+      const dv = new DataView(l4.buffer);
+      l4[0] = pkt.isReply ? 0 : 8;
+      l4[1] = 0;
+      dv.setUint16(4, 0x1337);
+      dv.setUint16(6, (seqIndex + 1) & 0xffff);
+      l4.set(payload, 8);
+      dv.setUint16(2, internetChecksum(l4));
+    }
   } else if (isOspf) {
-    // Always construct a valid 24-byte RFC 2328 OSPFv2 Header regardless of payload length.
-    l4 = new Uint8Array(24 + payload.length);
-    const dv = new DataView(l4.buffer);
-    l4[0] = 2; // OSPFv2 Version = 2
-    l4[1] = 4; // Type = 4 (Link State Update)
-    dv.setUint16(2, l4.length); // Packet Length
-    l4.set(srcIp, 4); // Router ID (4 bytes)
-    // Area ID = 0.0.0.0 (bytes 8.11), AuType = 0 (bytes 14.15), Auth = 0 (bytes 16.23)
-    l4.set(payload, 24);
-    dv.setUint16(12, internetChecksum(l4));
+    l4 = buildOspfHello(srcIp);
   } else if (isUdp) {
     l4 = new Uint8Array(8 + payload.length);
     const dv = new DataView(l4.buffer);
@@ -190,7 +313,6 @@ function buildIpFrame(pkt: SimPacket, seqIndex: number): Uint8Array {
     const csum = internetChecksum(l4, pseudoHeaderSum(srcIp, dstIp, 17, l4.length));
     dv.setUint16(6, csum === 0 ? 0xffff : csum);
   } else {
-    // Real 20-byte TCP header + RFC 793 pseudo-header checksum (uses PAT port when NAT active.)
     l4 = new Uint8Array(20 + payload.length);
     const dv = new DataView(l4.buffer);
     dv.setUint16(0, effectiveSrcPort & 0xffff);
@@ -205,7 +327,6 @@ function buildIpFrame(pkt: SimPacket, seqIndex: number): Uint8Array {
     dv.setUint16(16, csum);
   }
 
-  // Real 20-byte IPv4 header + RFC 1071 header checksum
   const ipHdr = new Uint8Array(20);
   const ipDv = new DataView(ipHdr.buffer);
   ipHdr[0] = 0x45; // IPv4, IHL=5
@@ -227,20 +348,24 @@ function buildIpFrame(pkt: SimPacket, seqIndex: number): Uint8Array {
   return frame;
 }
 
+/** Builds a single Ethernet II wire frame (reused by both .pcap export and UI Hex/ASCII dump). */
+export function buildPacketWireFrame(pkt: SimPacket, seqIndex = 0): Uint8Array {
+  return pkt.protocol === 'ARP' ? buildArpFrame(pkt) : buildIpFrame(pkt, seqIndex);
+}
+
 /**
  * Exports captured NetSketch SimPackets into a standard Libpcap 2.4 binary (.pcap) file
  * directly readable by Wireshark, tcpdump, and tshark.
  */
 export function exportPacketsToPcap(packets: SimPacket[]): Uint8Array {
-  // Sort chronologically (oldest first, matching real Wireshark capture order)
   const ordered = [...packets].sort((a, b) => a.timestamp - b.timestamp);
   const records: { header: Uint8Array; frame: Uint8Array }[] = [];
-  let totalBytes = 24; // 24-byte Libpcap Global Header
+  let totalBytes = 24;
 
   for (let i = 0; i < ordered.length; i++) {
     const pkt = ordered[i];
     if (!pkt) continue;
-    const frame = pkt.protocol === 'ARP' ? buildArpFrame(pkt) : buildIpFrame(pkt, i);
+    const frame = buildPacketWireFrame(pkt, i);
     const recHdr = new Uint8Array(16);
     const dv = new DataView(recHdr.buffer);
     const tsSec = Math.floor(pkt.timestamp / 1000) >>> 0;

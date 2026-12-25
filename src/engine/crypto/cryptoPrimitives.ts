@@ -3,7 +3,12 @@ import { ed25519 } from '@noble/curves/ed25519.js';
 import { sha3_256 } from '@noble/hashes/sha3.js';
 import { blake2b } from '@noble/hashes/blake2.js';
 import { CryptoAlgorithm, CryptoResult, HashAlgo, SignatureMode } from '../types';
-import { MAX_LOCAL_CRYPTO_KEYS, MAX_LOCAL_NONCE_WINDOW } from '../../config/constants';
+import {
+  MAX_LOCAL_CRYPTO_KEYS,
+  MAX_LOCAL_NONCE_WINDOW,
+  MAX_LOCAL_PAIR_KEYS,
+  MAX_LOCAL_TRACKED_HOSTS,
+} from '../../config/constants';
 
 export const te = new TextEncoder();
 export const td = new TextDecoder();
@@ -124,84 +129,86 @@ const pairHmacKeys = new Map<string, CryptoKey>();
 const localKeyStore = new Map<string, LocalKeyRecord>();
 const localSeenNonces = new Map<string, Map<string, true>>();
 
-export function lruSetLocalKey(id: string, rec: LocalKeyRecord) {
-  if (localKeyStore.has(id)) localKeyStore.delete(id);
-  localKeyStore.set(id, rec);
-  while (localKeyStore.size > MAX_LOCAL_CRYPTO_KEYS) {
-    const oldest = localKeyStore.keys().next().value;
-    if (oldest) localKeyStore.delete(oldest);
+function lruTouchOrSet<K, V>(map: Map<K, V>, key: K, value: V, maxSize: number): V {
+  if (map.has(key)) map.delete(key);
+  map.set(key, value);
+  while (map.size > maxSize) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+    else break;
   }
+  return value;
 }
 
-export function lruGetLocalKey(id: string): LocalKeyRecord | null {
-  if (!localKeyStore.has(id)) return null;
-  const val = localKeyStore.get(id)!;
-  localKeyStore.delete(id);
-  localKeyStore.set(id, val);
+function lruGet<K, V>(map: Map<K, V>, key: K): V | undefined {
+  if (!map.has(key)) return undefined;
+  const val = map.get(key)!;
+  map.delete(key);
+  map.set(key, val);
   return val;
 }
 
+export function lruSetLocalKey(id: string, rec: LocalKeyRecord) {
+  lruTouchOrSet(localKeyStore, id, rec, MAX_LOCAL_CRYPTO_KEYS);
+}
+
+export function lruGetLocalKey(id: string): LocalKeyRecord | null {
+  return lruGet(localKeyStore, id) ?? null;
+}
+
 export function getLocalNonceWindow(receiverId: string): Map<string, true> {
-  let win = localSeenNonces.get(receiverId);
-  if (!win) {
-    win = new Map();
-    localSeenNonces.set(receiverId, win);
-  }
-  return win;
+  const existing = lruGet(localSeenNonces, receiverId);
+  if (existing) return existing;
+  return lruTouchOrSet(localSeenNonces, receiverId, new Map<string, true>(), MAX_LOCAL_TRACKED_HOSTS);
 }
 
 export function recordLocalSeenNonce(receiverId: string, nonceHex: string) {
   const win = getLocalNonceWindow(receiverId);
-  if (win.has(nonceHex)) win.delete(nonceHex);
-  win.set(nonceHex, true);
-  while (win.size > MAX_LOCAL_NONCE_WINDOW) {
-    const oldest = win.keys().next().value;
-    if (oldest) win.delete(oldest);
-  }
+  lruTouchOrSet(win, nonceHex, true, MAX_LOCAL_NONCE_WINDOW);
 }
 
 export function _evictLocalKeyForTest(envelopeId: string): void {
   localKeyStore.delete(envelopeId);
 }
 
+export function _getLocalCacheSizesForTest() {
+  return {
+    sm2Keys: sm2KeyCache.size,
+    ed25519Keys: ed25519KeyCache.size,
+    webKeys: webKeyCache.size,
+    pairHmacKeys: pairHmacKeys.size,
+    localKeys: localKeyStore.size,
+    nonceHosts: localSeenNonces.size,
+  };
+}
+
 export function getSm2KeyPair(hostId: string) {
-  let kp = sm2KeyCache.get(hostId);
-  if (!kp) {
-    kp = sm2.generateKeyPairHex();
-    sm2KeyCache.set(hostId, kp);
-  }
-  return kp;
+  const existing = lruGet(sm2KeyCache, hostId);
+  if (existing) return existing;
+  return lruTouchOrSet(sm2KeyCache, hostId, sm2.generateKeyPairHex(), MAX_LOCAL_TRACKED_HOSTS);
 }
 
 export function getEd25519KeyPair(hostId: string) {
-  let kp = ed25519KeyCache.get(hostId);
-  if (!kp) {
-    kp = ed25519.keygen();
-    ed25519KeyCache.set(hostId, kp);
-  }
-  return kp;
+  const existing = lruGet(ed25519KeyCache, hostId);
+  if (existing) return existing;
+  return lruTouchOrSet(ed25519KeyCache, hostId, ed25519.keygen(), MAX_LOCAL_TRACKED_HOSTS);
 }
 
 export async function getWebKeys(hostId: string) {
-  let entry = webKeyCache.get(hostId);
-  if (!entry) {
-    entry = {};
-    webKeyCache.set(hostId, entry);
-  }
-  return entry;
+  const existing = lruGet(webKeyCache, hostId);
+  if (existing) return existing;
+  return lruTouchOrSet(webKeyCache, hostId, {}, MAX_LOCAL_TRACKED_HOSTS);
 }
 
 async function getPairHmacKey(aId: string, bId: string): Promise<CryptoKey> {
   const key = [aId, bId].sort().join('::');
-  let k = pairHmacKeys.get(key);
-  if (!k) {
-    k = await globalThis.crypto.subtle.generateKey({ name: 'HMAC', hash: 'SHA-256' }, false, [
-      'sign',
-      'verify',
-    ]);
-    pairHmacKeys.set(key, k);
-  }
-  return k;
+  const existing = lruGet(pairHmacKeys, key);
+  if (existing) return existing;
+  const generated = await globalThis.crypto.subtle.generateKey({ name: 'HMAC', hash: 'SHA-256' }, false, [
+    'sign',
+    'verify',
+  ]);
+  return lruTouchOrSet(pairHmacKeys, key, generated, MAX_LOCAL_PAIR_KEYS);
 }
 
 /** Hash routing decoupled from cipher routing so mixing SM3 never downgrades OpenSSL ciphers. */

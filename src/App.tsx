@@ -24,8 +24,10 @@ import { PanelErrorBoundary } from './components/layout/PanelErrorBoundary';
 import { ReplayTimelineBar } from './components/layout/ReplayTimelineBar';
 import { RightDockPanel } from './components/layout/RightDockPanel';
 import { AppModals } from './components/modals/AppModals';
+import { useBi } from './i18n';
 
 export const App: React.FC = () => {
+  const bi = useBi();
   const defaultPreset = SCENARIO_PRESETS[0]!;
 
   const { topo, ui, session, running, speed, setSpeed } = useAppStores();
@@ -170,7 +172,7 @@ export const App: React.FC = () => {
         {!ui.leftCollapsed && (
           <>
             <PanelErrorBoundary
-              panelName="左侧设备库"
+              panelName={bi('Device Palette', '左侧设备库')}
               onExportDiagnostics={exportsOps.handleExportDiagnostics}
             >
               <DevicePalette
@@ -200,7 +202,7 @@ export const App: React.FC = () => {
             <div
               className={`pane-splitter-v ${draggingPane === 'left' ? 'dragging' : ''}`}
               data-testid="left-splitter"
-              title="左右拖拽调节左侧设备库宽度（双击恢复默认宽度）"
+              title={bi('Drag to resize left palette (double-click to reset)', '左右拖拽调节左侧设备库宽度（双击恢复默认宽度）')}
               onMouseDown={startResizeLeft}
               onDoubleClick={() => ui.setLeftRailWidth(LAYOUT_BOUNDS.left.defaultWidth)}
             />
@@ -209,7 +211,7 @@ export const App: React.FC = () => {
 
         <main className="center-stage">
           <PanelErrorBoundary
-            panelName="网络拓扑画布"
+            panelName={bi('Network Canvas', '网络拓扑画布')}
             onExportDiagnostics={exportsOps.handleExportDiagnostics}
           >
             <NetworkCanvas
@@ -272,7 +274,7 @@ export const App: React.FC = () => {
           )}
 
           <PanelErrorBoundary
-            panelName="实时抓包抽屉"
+            panelName={bi('Packet Drawer', '实时抓包抽屉')}
             onReset={session.clearPackets}
             onExportDiagnostics={exportsOps.handleExportDiagnostics}
           >
@@ -292,7 +294,7 @@ export const App: React.FC = () => {
             <div
               className={`pane-splitter-v ${draggingPane === 'right' ? 'dragging' : ''}`}
               data-testid="right-splitter"
-              title="左右拖拽调节右侧检查器宽度（双击恢复默认宽度）"
+              title={bi('Drag to resize right inspector (double-click to reset)', '左右拖拽调节右侧检查器宽度（双击恢复默认宽度）')}
               onMouseDown={startResizeRight}
               onDoubleClick={() => ui.setRightDockWidth(LAYOUT_BOUNDS.right.defaultWidth)}
             />

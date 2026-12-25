@@ -26,7 +26,7 @@ export function createAllProtocolPreset(): ScenarioPreset {
   const nodes: HostNode[] = [
     makeNode({
       id: 'iot-lock',
-      name: 'Zigbee-智能门锁',
+      name: 'Zigbee-SmartLock',
       type: 'iot_hub',
       x: 130,
       y: 195,
@@ -40,7 +40,7 @@ export function createAllProtocolPreset(): ScenarioPreset {
     }),
     makeNode({
       id: 'ble-watch',
-      name: 'BLE-穿戴手环',
+      name: 'BLE-Wearable',
       type: 'pc',
       os: 'BLE 5.3 WearOS',
       x: 140,
@@ -55,7 +55,7 @@ export function createAllProtocolPreset(): ScenarioPreset {
     }),
     makeNode({
       id: 'iot-gw',
-      name: 'IoT-多协议网关',
+      name: 'IoT-MultiProto-GW',
       type: 'iot_hub',
       x: 345,
       y: 305,
@@ -69,7 +69,7 @@ export function createAllProtocolPreset(): ScenarioPreset {
     }),
     makeNode({
       id: 'ap-home',
-      name: 'WiFi7-边缘热点',
+      name: 'WiFi7-Edge-AP',
       type: 'wifi_ap',
       x: 540,
       y: 170,
@@ -82,7 +82,7 @@ export function createAllProtocolPreset(): ScenarioPreset {
     }),
     makeNode({
       id: 'cell-5g',
-      name: '5G-NR 基站',
+      name: '5G-NR-gNodeB',
       type: 'cellular_5g',
       x: 690,
       y: 340,
@@ -120,7 +120,7 @@ export function createAllProtocolPreset(): ScenarioPreset {
     }),
     makeNode({
       id: 'red-rf',
-      name: 'RedFox-RF嗅探车',
+      name: 'RedFox-RF-Sniffer',
       type: 'red_attacker',
       x: 345,
       y: 525,
@@ -185,7 +185,7 @@ export function createCryptoLabPreset(): ScenarioPreset {
   const nodes: HostNode[] = [
     makeNode({
       id: 'alice',
-      name: 'Alice-发送端',
+      name: 'Alice-Sender',
       type: 'pc',
       x: 185,
       y: 310,
@@ -206,7 +206,7 @@ export function createCryptoLabPreset(): ScenarioPreset {
     }),
     makeNode({
       id: 'eve',
-      name: 'Eve-中间人(MITM)',
+      name: 'Eve-MITM',
       type: 'red_attacker',
       x: 520,
       y: 510,
@@ -217,7 +217,7 @@ export function createCryptoLabPreset(): ScenarioPreset {
     }),
     makeNode({
       id: 'bob',
-      name: 'Bob-接收服务器',
+      name: 'Bob-Server',
       type: 'server',
       x: 855,
       y: 310,
@@ -228,7 +228,7 @@ export function createCryptoLabPreset(): ScenarioPreset {
     }),
     makeNode({
       id: 'blue-audit',
-      name: 'Blue-IDS审计台',
+      name: 'Blue-IDS-SOC',
       type: 'blue_firewall',
       x: 520,
       y: 130,

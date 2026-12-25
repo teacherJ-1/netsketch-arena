@@ -174,7 +174,7 @@ export class PipelineRegistry {
       // On the source hop, only check egress interface UP/DOWN & egress link queue congestion
       if (hop === 0) {
         if (ctx.egressIf?.status === 'DOWN') {
-          ctx.dropReason = `INTERFACE_DOWN: ${hopNode.name}/${ctx.egressIf.id} 出站接口已关闭 (DOWN)`;
+          ctx.dropReason = `INTERFACE_DOWN: ${hopNode.name}/${ctx.egressIf.id} egress interface is DOWN`;
           ctx.droppedByNodeId = hopNode.id;
           return {
             outcome: 'drop',

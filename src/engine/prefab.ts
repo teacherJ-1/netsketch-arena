@@ -22,7 +22,7 @@ export function createPrefabFromSelection(params: {
   const selSet = new Set(params.selectedNodeIds);
   const pickedNodes = params.nodes.filter((n) => selSet.has(n.id));
   if (pickedNodes.length === 0) {
-    throw new Error('请选择至少 1 台设备后再封装蓝图');
+    throw new Error('Select at least 1 device before saving a prefab');
   }
 
   const cx = pickedNodes.reduce((s, n) => s + n.x, 0) / pickedNodes.length;
@@ -75,8 +75,8 @@ export function createPrefabFromSelection(params: {
   return {
     schema: 'netsketch-prefab/v1',
     id: `prefab-${Date.now().toString(36)}`,
-    name: params.name.trim() || '自定义架构蓝图',
-    description: params.description.trim() || `${relNodes.length} 节点可复用模块`,
+    name: params.name.trim() || 'Custom Architecture Prefab',
+    description: params.description.trim() || `${relNodes.length}-node reusable module`,
     createdAt: Date.now(),
     subnets: pickedSubnets,
     nodes: relNodes,

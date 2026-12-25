@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { createRequire } from 'node:module';
 import {
   _evictLocalKeyForTest,
+  _getLocalCacheSizesForTest,
   openAndVerifyWireFrame,
   runCryptoEngine,
   sealWireFrame,
   sm4EncryptRawBlock,
   tamperWireFrame,
 } from '../../src/engine/cryptoEngine';
-import { exportPacketsToPcap, internetChecksum } from '../../src/engine/pcapExporter';
+import { getEd25519KeyPair, getWebKeys, recordLocalSeenNonce } from '../../src/engine/crypto/cryptoPrimitives';
+import { buildPacketWireFrame, exportPacketsToPcap, internetChecksum } from '../../src/engine/pcapExporter';
 import { CryptoAlgorithm, SimPacket } from '../../src/engine/types';
 
 const req = createRequire(import.meta.url);
@@ -246,19 +248,26 @@ describe('Cryptographic Wire Protocol & Libpcap Export', () => {
     const rec1Len = dv.getUint32(24 + 8, true);
     expect(rec1Len).toBe(42);
     expect(dv.getUint16(24 + 16 + 12, false)).toBe(0x0806);
+    // RFC 826 ARP Request: broadcast Ethernet dst + zeroed target MAC
+    const arpFrame = pcap.subarray(24 + 16, 24 + 16 + rec1Len);
+    expect(Array.from(arpFrame.subarray(0, 6))).toEqual([0xff, 0xff, 0xff, 0xff, 0xff, 0xff]);
+    expect(Array.from(arpFrame.subarray(14 + 18, 14 + 24))).toEqual([0, 0, 0, 0, 0, 0]);
 
     const rec2Off = 24 + 16 + rec1Len;
     const rec2Len = dv.getUint32(rec2Off + 8, true);
-    expect(rec2Len).toBe(18 + 20 + 20 + 34);
+    // 18B Eth+802.1Q + 20B IPv4 + 20B TCP + 5B TLS App Data header + 34B wire cipher (12 IV + 6 CT + 16 Tag)
+    expect(rec2Len).toBe(18 + 20 + 20 + 5 + 34);
     const frame2 = pcap.subarray(rec2Off + 16, rec2Off + 16 + rec2Len);
     expect(((frame2[12] ?? 0) << 8) | (frame2[13] ?? 0)).toBe(0x8100);
     expect((((frame2[14] ?? 0) & 0x0f) << 8) | (frame2[15] ?? 0)).toBe(10);
     expect(((frame2[16] ?? 0) << 8) | (frame2[17] ?? 0)).toBe(0x0800);
     expect(internetChecksum(frame2.subarray(18, 38))).toBe(0);
     expect(frame2.subarray(38, 58)[13]).toBe(0x12);
+    // RFC 8446 TLS Application Data record header: 0x17 0x03 0x03 + uint16(34)
+    expect(Array.from(frame2.subarray(58, 63))).toEqual([0x17, 0x03, 0x03, 0x00, 34]);
   });
 
-  it('always writes valid 24B OSPFv2 header for >=24B payloads and applies PAT port in NAT TCP/UDP headers', () => {
+  it('emits Wireshark-valid RFC 2328 OSPFv2 Hello, RFC 1035 DNS, RFC 792 ICMP Time Exceeded, and PAT ports', () => {
     const emptyCrypto = {
       backend: 'webcrypto-ts' as const,
       actualPrimitive: 'Plaintext',
@@ -279,7 +288,7 @@ describe('Cryptographic Wire Protocol & Libpcap Export', () => {
       signatureValid: true,
       keyExchangeInfo: '',
     };
-    const longOspfPayload = 'OSPFv2 Type-1 LSA seq=1024 — extended router link state payload (>24B)';
+    const longOspfPayload = 'OSPFv2 Hello';
     const ospfPkt: SimPacket = {
       id: 'p-ospf',
       timestamp: 1700000001000,
@@ -325,6 +334,7 @@ describe('Cryptographic Wire Protocol & Libpcap Export', () => {
       protocol: 'DNS',
       dstPort: 53,
       natTranslatedIp: '203.0.113.1:50456',
+      plaintext: 'DNS Query A api.corp.internal',
     };
 
     const pcap = exportPacketsToPcap([ospfPkt, natTcpPkt, natUdpPkt]);
@@ -332,9 +342,12 @@ describe('Cryptographic Wire Protocol & Libpcap Export', () => {
 
     const len1 = dv.getUint32(24 + 8, true);
     const ospfL4 = pcap.subarray(24 + 16, 24 + 16 + len1).subarray(14 + 20);
-    expect(ospfL4[0]).toBe(2);
-    expect(ospfL4[1]).toBe(4);
-    expect(((ospfL4[2] ?? 0) << 8) | (ospfL4[3] ?? 0)).toBe(ospfL4.length);
+    expect(ospfL4.length).toBe(44);
+    expect(ospfL4[0]).toBe(2); // OSPFv2
+    expect(ospfL4[1]).toBe(1); // Type 1 Hello
+    expect(((ospfL4[2] ?? 0) << 8) | (ospfL4[3] ?? 0)).toBe(44);
+    expect(Array.from(ospfL4.subarray(24, 28))).toEqual([255, 255, 255, 0]);
+    expect(((ospfL4[28] ?? 0) << 8) | (ospfL4[29] ?? 0)).toBe(10); // HelloInterval
     expect(internetChecksum(ospfL4)).toBe(0);
 
     const off2 = 24 + 16 + len1;
@@ -347,5 +360,103 @@ describe('Cryptographic Wire Protocol & Libpcap Export', () => {
     const len3 = dv.getUint32(off3 + 8, true);
     const f3 = pcap.subarray(off3 + 16, off3 + 16 + len3);
     expect(((f3[14 + 20] ?? 0) << 8) | (f3[14 + 21] ?? 0)).toBe(50456);
+    // RFC 1035 DNS Query inside UDP payload: QDCOUNT=1, label "api" starts with length 3
+    const dnsBytes = f3.subarray(14 + 20 + 8);
+    expect(((dnsBytes[4] ?? 0) << 8) | (dnsBytes[5] ?? 0)).toBe(1);
+    expect(dnsBytes[12]).toBe(3); // "api" length
+    expect(String.fromCharCode(dnsBytes[13] ?? 0, dnsBytes[14] ?? 0, dnsBytes[15] ?? 0)).toBe('api');
+
+    // RFC 1035 DNS Answer RR for DNS reply
+    const dnsReplyFrame = buildPacketWireFrame(
+      { ...natUdpPkt, isReply: true, plaintext: 'DNS Response api.corp.internal -> 10.0.20.10' },
+      1
+    );
+    const dnsReply = dnsReplyFrame.subarray(14 + 20 + 8);
+    expect(((dnsReply[6] ?? 0) << 8) | (dnsReply[7] ?? 0)).toBe(1); // ANCOUNT=1
+    expect(Array.from(dnsReply.subarray(dnsReply.length - 4))).toEqual([10, 0, 20, 10]);
+
+    // RFC 792 ICMP Type 11 (Time Exceeded) embedding 20B IPv4 + 8B L4
+    const icmpTtlFrame = buildPacketWireFrame(
+      {
+        ...ospfPkt,
+        protocol: 'ICMP',
+        phaseLabel: 'ICMP TTL=0',
+        blockReason: 'TTL_EXCEEDED: loop',
+      },
+      2
+    );
+    const icmpL4 = icmpTtlFrame.subarray(14 + 20);
+    expect(icmpL4.length).toBe(36);
+    expect(icmpL4[0]).toBe(11);
+    expect(icmpL4[1]).toBe(0);
+    expect(internetChecksum(icmpL4)).toBe(0);
+    expect(internetChecksum(icmpL4.subarray(8, 28))).toBe(0);
+  });
+
+  it('reports AEAD_AUTH_FAILED (not SIGNATURE_INVALID: NONE) on IV/tag tamper and stays honest on Web fallbacks & bounded LRU', async () => {
+    const backend = createCryptoBackend();
+    const nativeSealed = backend.seal({
+      algorithm: 'aes-256-gcm',
+      plaintext: 'iv-tamper-native',
+      senderId: 'alice',
+      receiverId: 'bob',
+      signatureMode: 'none',
+      hashAlgo: 'sha256',
+    });
+    const nativeTampered = backend.open({
+      ...nativeSealed,
+      authTagHex: '00'.repeat(16),
+      checkReplay: false,
+    });
+    expect(nativeTampered.ok).toBe(false);
+    expect(nativeTampered.error).toContain('AEAD_AUTH_FAILED');
+    expect(nativeTampered.error).not.toContain('SIGNATURE_INVALID: NONE');
+
+    const webSealed = await sealWireFrame({
+      algorithm: 'aes-256-gcm',
+      plaintext: 'iv-tamper-web',
+      senderId: 'web-a',
+      receiverId: 'web-b',
+      signatureMode: 'none',
+      hashAlgo: 'sha256',
+    });
+    const webTampered = await openAndVerifyWireFrame(
+      { ...webSealed, authTagHex: '00'.repeat(16) },
+      false
+    );
+    expect(webTampered.ok).toBe(false);
+    expect(webTampered.error).toContain('AEAD_AUTH_FAILED');
+    expect(webTampered.error).not.toContain('SIGNATURE_INVALID: NONE');
+
+    const ccmWeb = await sealWireFrame({
+      algorithm: 'zigbee-ccm',
+      plaintext: 'sensor-reading',
+      senderId: 'iot-1',
+      receiverId: 'hub-1',
+      signatureMode: 'none',
+      hashAlgo: 'sha256',
+    });
+    expect(ccmWeb.actualPrimitive).toContain('AES-128-GCM');
+    expect(ccmWeb.actualPrimitive).toContain('Web Fallback');
+
+    const wgWeb = await sealWireFrame({
+      algorithm: 'wireguard-noise',
+      plaintext: 'tunnel-ping',
+      senderId: 'gw-1',
+      receiverId: 'gw-2',
+      signatureMode: 'none',
+      hashAlgo: 'sha256',
+    });
+    expect(wgWeb.actualPrimitive).toContain('no X25519 ECDH');
+
+    for (let i = 0; i < 290; i++) {
+      getEd25519KeyPair(`lru-host-${i}`);
+      await getWebKeys(`lru-host-${i}`);
+      recordLocalSeenNonce(`lru-host-${i}`, `nonce-${i}`);
+    }
+    const sizes = _getLocalCacheSizesForTest();
+    expect(sizes.ed25519Keys).toBeLessThanOrEqual(256);
+    expect(sizes.webKeys).toBeLessThanOrEqual(256);
+    expect(sizes.nonceHosts).toBeLessThanOrEqual(256);
   });
 });

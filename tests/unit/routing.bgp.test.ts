@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   allocateNextIp,
+  computeEcmpFiveTupleHash,
   deriveMoreSpecificPrefix,
   isIpInCidr,
   longestPrefixMatch,
@@ -46,7 +47,7 @@ describe('Routing, BGP, OSPF, STP, VLAN, VPN & RF Physics', () => {
     expect(allocateNextIp('192.168.10.0/24', ['192.168.10.1', '192.168.10.2'])).toBe('192.168.10.10');
   });
 
-  it('selects longest matching prefix first and applies Connected > Static > OSPF > BGP tie-breaking', () => {
+  it('selects longest matching prefix first and applies real Cisco/FRR AD (C > S > eBGP 20 > OSPF Intra 110 > OSPF Inter)', () => {
     const routes = [
       {
         destinationCidr: '0.0.0.0/0',
@@ -73,6 +74,51 @@ describe('Routing, BGP, OSPF, STP, VLAN, VPN & RF Physics', () => {
     expect(longestPrefixMatch('10.0.20.10', routes)?.destinationCidr).toBe('10.0.20.0/25');
     expect(longestPrefixMatch('10.0.20.200', routes)?.destinationCidr).toBe('10.0.20.0/24');
     expect(longestPrefixMatch('8.8.8.8', routes)?.destinationCidr).toBe('0.0.0.0/0');
+
+    // Equal-prefix AD tie-breaking: C(0) > S(1) > eBGP(20) > OSPF Intra(110) > OSPF Inter(110)
+    const equalPrefix = [
+      { destinationCidr: '10.50.0.0/24', nextHop: '10.0.0.5', interfaceName: 'oia0', metric: 1, proto: 'O IA' as const },
+      { destinationCidr: '10.50.0.0/24', nextHop: '10.0.0.4', interfaceName: 'ospf0', metric: 10, proto: 'O' as const },
+      { destinationCidr: '10.50.0.0/24', nextHop: '10.0.0.3', interfaceName: 'bgp0', metric: 5, proto: 'B' as const },
+    ];
+    expect(longestPrefixMatch('10.50.0.9', equalPrefix)?.proto).toBe('B');
+    expect(longestPrefixMatch('10.50.0.9', equalPrefix.slice(0, 2))?.proto).toBe('O');
+    expect(
+      longestPrefixMatch('10.50.0.9', [
+        ...equalPrefix,
+        { destinationCidr: '10.50.0.0/24', nextHop: '10.0.0.2', interfaceName: 'eth0', metric: 100, proto: 'S' as const },
+      ])?.proto
+    ).toBe('S');
+    expect(
+      longestPrefixMatch('10.50.0.9', [
+        ...equalPrefix,
+        { destinationCidr: '10.50.0.0/24', nextHop: '0.0.0.0', interfaceName: 'eth0', metric: 0, proto: 'C' as const },
+      ])?.proto
+    ).toBe('C');
+  });
+
+  it('uses numeric IPv4 BGP tie-breaker (10.0.0.2 < 10.0.0.10) and full 5-tuple FNV-1a ECMP hashing', () => {
+    const rDst = makeNode({ id: 'dst', name: 'Dst', type: 'router', ip: '10.99.0.1', cidr: '10.99.0.0/24', asNumber: 65300, bgpEnabled: true });
+    const rLow = makeNode({ id: 'r-low', name: 'R-Low', type: 'router', ip: '10.0.0.2', cidr: '10.0.0.0/24', asNumber: 65100, bgpEnabled: true });
+    const rHigh = makeNode({ id: 'r-high', name: 'R-High', type: 'router', ip: '10.0.0.10', cidr: '10.0.1.0/24', asNumber: 65200, bgpEnabled: true });
+    const rEdge = makeNode({ id: 'r-edge', name: 'R-Edge', type: 'router', ip: '10.0.2.1', cidr: '10.0.2.0/24', asNumber: 65001, bgpEnabled: true });
+    const mkLink = (id: string, a: string, b: string): NetworkLink => ({
+      id, sourceId: a, targetId: b, medium: 'fiber_wan', bandwidthMbps: 1000, latencyMs: 1, lossRate: 0, linkSecurity: 'none', active: true, jammed: false,
+    });
+    // Place rHigh before rLow so localeCompare("10.0.0.10" < "10.0.0.2") would fail if not numeric!
+    const bgp = convergeBgpInternet(
+      [rHigh, rLow, rDst, rEdge],
+      [mkLink('l1', 'r-high', 'dst'), mkLink('l2', 'r-low', 'dst'), mkLink('l3', 'r-high', 'r-edge'), mkLink('l4', 'r-low', 'r-edge')]
+    );
+    const edgeEntry = bgp.updatedNodes.find((n) => n.id === 'r-edge')?.bgpTable?.find((b) => b.prefix === '10.99.0.0/24');
+    expect(edgeEntry?.nextHopIp).toBe('10.0.0.2');
+
+    // Full 5-tuple hash changes when middle octets or protocol change (unlike last-char IP hack)
+    const h1 = computeEcmpFiveTupleHash('10.1.0.1', '10.2.0.1', 50000, 443, 'HTTPS');
+    const h2 = computeEcmpFiveTupleHash('10.9.0.1', '10.2.0.1', 50000, 443, 'HTTPS');
+    const h3 = computeEcmpFiveTupleHash('10.1.0.1', '10.2.0.1', 50000, 443, 'UDP');
+    expect(h1).not.toBe(h2);
+    expect(h1).not.toBe(h3);
   });
 
   it('matches RFC 1918 private blocks (172.16/12) and avoids PAT port collisions across hosts', () => {

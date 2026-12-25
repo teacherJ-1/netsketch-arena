@@ -1,4 +1,5 @@
 import { CryptoAlgorithm, HostNode, MitmSession, ScoreState, VpnTunnel } from '../types';
+import { bi } from '../../i18n';
 import { RoutePlan } from '../routerEngine';
 import { updateSwitchMacTable } from '../routingProtocolEngine';
 import { PacketContext } from '../pipeline/types';
@@ -213,7 +214,7 @@ export function applyDispatchScoreUpdate(
     plaintextLeaked: sc.plaintextLeaked + (attackerReadable ? 1 : 0),
     attacksBlocked: sc.attacksBlocked + (blockedBy ? 1 : 0),
     tamperCaught: sc.tamperCaught + (tamperCaught ? 1 : 0),
-    tcpRetransmits: sc.tcpRetransmits + (phaseLabel?.includes('重传') ? 1 : 0),
+    tcpRetransmits: sc.tcpRetransmits + (phaseLabel?.includes('重传') || phaseLabel?.includes('Retrans') ? 1 : 0),
     cdnHits: sc.cdnHits + (cdnHit ? 1 : 0),
     wallBlocks: sc.wallBlocks + (plan.wallBlockedSniffers.length > 0 ? 1 : 0),
   };
@@ -259,61 +260,61 @@ export function emitDispatchTelemetry(params: {
 
   const blockedSniffer = plan.wallBlockedSniffers[0];
   if (blockedSniffer) {
-    runtime.pushCallout(blockedSniffer, '🧱 墙体阻断窃听!', 'blue');
+    runtime.pushCallout(blockedSniffer, bi('🧱 Wall Blocked Tap!', '🧱 墙体阻断窃听!'), 'blue');
     runtime.pushEvent(
       'blue',
       'success',
-      '🧱 物理 RF 墙体阻断无线窃听',
-      '红狐狸的监听射线被高衰减墙体物理隔断 (+12 蓝队)。'
+      bi('🧱 RF Shield Wall Blocked Eavesdropping', '🧱 物理 RF 墙体阻断无线窃听'),
+      bi('High-attenuation wall physically blocked Red Team sniffing (+12 Blue).', '红狐狸的监听射线被高衰减墙体物理隔断 (+12 蓝队)。')
     );
   }
   if (req.simulatedDrop) {
     runtime.pushEvent(
       'system',
       'warning',
-      `💥 TCP 分段链路丢包`,
-      `${req.phaseLabel} 丢失，触发 cwnd 减半与自动重传`,
+      bi('💥 TCP Segment Dropped on Link', '💥 TCP 分段链路丢包'),
+      bi(`${req.phaseLabel} lost; halving cwnd and triggering retransmit`, `${req.phaseLabel} 丢失，触发 cwnd 减半与自动重传`),
       source.id
     );
-    runtime.pushCallout(source.id, '🔁 丢包触发重传!', 'amber');
+    runtime.pushCallout(source.id, bi('🔁 Loss → Retransmit!', '🔁 丢包触发重传!'), 'amber');
     return '';
   }
   if (blockedBy) {
     runtime.pushEvent(
       'blue',
       'success',
-      `蓝队/管线拦截报文 (${req.protocol})`,
-      blockReason || 'ACL/IPS/PKI/拥塞丢包',
+      bi(`Blue/Pipeline Blocked Packet (${req.protocol})`, `蓝队/管线拦截报文 (${req.protocol})`),
+      blockReason || bi('ACL/IPS/PKI/Congestion Drop', 'ACL/IPS/PKI/拥塞丢包'),
       blockedBy
     );
     runtime.pushCallout(
       blockedBy,
       blockReason?.includes('TAIL_DROP')
-        ? '🔥 拥塞尾丢包!'
+        ? bi('🔥 Tail Drop!', '🔥 拥塞尾丢包!')
         : blockReason?.includes('PKI_')
-          ? '📜 PKI 证书拒收!'
+          ? bi('📜 PKI Rejected!', '📜 PKI 证书拒收!')
           : ipsTriggeredNodeId
-            ? '⚡ IPS 自动封禁!'
-            : '🚫 策略拦截!',
+            ? bi('⚡ IPS Auto-Blocked!', '⚡ IPS 自动封禁!')
+            : bi('🚫 Policy Blocked!', '🚫 策略拦截!'),
       blockReason?.includes('TAIL_DROP') ? 'amber' : 'blue'
     );
-    return `被 ${blockReason} 拦截`;
+    return bi(`Blocked by ${blockReason}`, `被 ${blockReason} 拦截`);
   }
   if (tamperCaught) {
-    runtime.pushEvent('blue', 'critical', `🛡️ 接收端真实拒收篡改包`, blockReason || '', target.id);
-    runtime.pushCallout(target.id, '🛡️ 篡改被识破!', 'blue');
-    return '验签/AEAD 解密失败已拒收';
+    runtime.pushEvent('blue', 'critical', bi('🛡️ Receiver Rejected Tampered Packet', '🛡️ 接收端真实拒收篡改包'), blockReason || '', target.id);
+    runtime.pushCallout(target.id, bi('🛡️ Tamper Caught!', '🛡️ 篡改被识破!'), 'blue');
+    return bi('Rejected: signature/AEAD verification failed', '验签/AEAD 解密失败已拒收');
   }
   if (tamperedBy) {
     runtime.pushEvent(
       'red',
       'critical',
-      `🦊 明文载荷遭静默篡改`,
-      `接收端收到伪造载荷: ${deliveredText}`,
+      bi('🦊 Plaintext Payload Silently Tampered', '🦊 明文载荷遭静默篡改'),
+      bi(`Receiver got forged payload: ${deliveredText}`, `接收端收到伪造载荷: ${deliveredText}`),
       tamperedBy
     );
-    runtime.pushCallout(tamperedBy, '🦊 篡改得手!', 'red');
-    return '明文遭篡改';
+    runtime.pushCallout(tamperedBy, bi('🦊 Tampered!', '🦊 篡改得手!'), 'red');
+    return bi('Plaintext tampered', '明文遭篡改');
   }
   if (plan.interceptedBy.length > 0) {
     const snifferId = plan.interceptedBy[0] ?? target.id;
@@ -321,24 +322,24 @@ export function emitDispatchTelemetry(params: {
       runtime.pushEvent(
         'red',
         'warning',
-        `🦊 窃听到明文敏感数据`,
-        `载荷泄露: "${req.payload.slice(0, 42)}"`,
+        bi('🦊 Plaintext Secret Intercepted', '🦊 窃听到明文敏感数据'),
+        bi(`Leaked payload: "${req.payload.slice(0, 42)}"`, `载荷泄露: "${req.payload.slice(0, 42)}"`),
         snifferId
       );
-      runtime.pushCallout(snifferId, '🦊 截获明文!', 'red');
-      return `送达 ${target.name}，但被明文窃听`;
+      runtime.pushCallout(snifferId, bi('🦊 Plaintext Sniffed!', '🦊 截获明文!'), 'red');
+      return bi(`Delivered to ${target.name}, but plaintext was sniffed`, `送达 ${target.name}，但被明文窃听`);
     }
     runtime.pushEvent(
       'blue',
       'info',
-      `🔒 截获但密文安全 (${wireCryptoForSeal})`,
-      '红队捕获到帧，但无法解密密文。',
+      bi(`🔒 Tapped but Ciphertext Safe (${wireCryptoForSeal})`, `🔒 截获但密文安全 (${wireCryptoForSeal})`),
+      bi('Red Team captured the frame but cannot decrypt ciphertext.', '红队捕获到帧，但无法解密密文。'),
       snifferId
     );
-    runtime.pushCallout(snifferId, '🔒 密文看不懂…', 'teal');
-    return `经 ${plan.pathNodeIds.length - 1} 跳加密送达 ${target.name}`;
+    runtime.pushCallout(snifferId, bi('🔒 Unreadable Cipher', '🔒 密文看不懂…'), 'teal');
+    return bi(`Delivered encrypted to ${target.name} in ${plan.pathNodeIds.length - 1} hops`, `经 ${plan.pathNodeIds.length - 1} 跳加密送达 ${target.name}`);
   }
-  return `${lbNote ? `${lbNote} | ` : ''}${redirectedNote ? `${redirectedNote} | ` : ''}经 ${plan.pathNodeIds.length - 1} 跳送达 ${target.name} (${wireCryptoForSeal})${
-    extraLatencyMs > 0 ? ` +${extraLatencyMs}ms 排队延迟` : ''
+  return `${lbNote ? `${lbNote} | ` : ''}${redirectedNote ? `${redirectedNote} | ` : ''}${bi(`Delivered to ${target.name} in ${plan.pathNodeIds.length - 1} hops (${wireCryptoForSeal})`, `经 ${plan.pathNodeIds.length - 1} 跳送达 ${target.name} (${wireCryptoForSeal})`)}${
+    extraLatencyMs > 0 ? bi(` +${extraLatencyMs}ms queue`, ` +${extraLatencyMs}ms 排队延迟`) : ''
   }`;
 }

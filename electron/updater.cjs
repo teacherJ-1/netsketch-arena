@@ -104,7 +104,7 @@ function createEnterpriseUpdater({ configDir, currentVersion, logger, fetchImpl,
   function setFeedUrl(url) {
     const clean = String(url || '').trim();
     if (clean && !allowed(clean)) {
-      return { ok: false, error: '更新源必须以 http:// 或 https:// 开头' };
+      return { ok: false, error: 'Update feed URL must start with http:// or https://' };
     }
     state.feedUrl = clean;
     state.error = '';
@@ -118,13 +118,13 @@ function createEnterpriseUpdater({ configDir, currentVersion, logger, fetchImpl,
     const targetUrl = String(overrideFeedUrl !== undefined ? overrideFeedUrl : state.feedUrl).trim();
     if (!targetUrl) {
       state.status = 'disabled';
-      state.error = '未配置内网/企业更新源（离线隔离模式）';
+      state.error = 'No private/enterprise update feed configured (air-gapped offline mode)';
       state.lastCheckedAt = Date.now();
       return { ...state };
     }
     if (!allowed(targetUrl)) {
       state.status = 'error';
-      state.error = '无效更新源 URL（仅允许 HTTP/HTTPS）';
+      state.error = 'Invalid update feed URL (only HTTP/HTTPS allowed)';
       return { ...state };
     }
 
@@ -159,7 +159,7 @@ function createEnterpriseUpdater({ configDir, currentVersion, logger, fetchImpl,
 
       const latestVersion = String(manifest.version || '').trim();
       if (!latestVersion) {
-        throw new Error('更新清单缺少 version 字段');
+        throw new Error('Update manifest is missing required version field');
       }
 
       const rawDownloadUrl = String(manifest.url || manifest.downloadUrl || '').trim();
@@ -167,11 +167,11 @@ function createEnterpriseUpdater({ configDir, currentVersion, logger, fetchImpl,
       if (rawDownloadUrl) {
         // Reject explicit non-HTTP(S) schemes (e.g. file://, smb://, javascript:); allow safe relative paths against targetUrl
         if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(rawDownloadUrl) && !/^https?:\/\//i.test(rawDownloadUrl)) {
-          throw new Error(`更新清单包含非法下载协议（仅允许 HTTP/HTTPS）: ${rawDownloadUrl.split(':')[0]}:`);
+          throw new Error(`Update manifest uses unsupported download protocol (HTTP/HTTPS only): ${rawDownloadUrl.split(':')[0]}:`);
         }
         const resolved = new URL(rawDownloadUrl, targetUrl).toString();
         if (!allowed(resolved)) {
-          throw new Error('更新清单解析后的下载地址非 HTTP/HTTPS 协议');
+          throw new Error('Resolved download URL in update manifest must use HTTP or HTTPS');
         }
         safeDownloadUrl = resolved;
       }
@@ -193,7 +193,7 @@ function createEnterpriseUpdater({ configDir, currentVersion, logger, fetchImpl,
     } catch (err) {
       state.status = 'error';
       state.lastCheckedAt = Date.now();
-      state.error = `检查更新失败: ${err.message || String(err)}`;
+      state.error = `Update check failed: ${err.message || String(err)}`;
       logger?.warn('updater', 'Update check failed', { error: err.message });
       return { ...state };
     } finally {

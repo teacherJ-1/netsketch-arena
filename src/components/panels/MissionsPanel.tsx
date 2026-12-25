@@ -20,6 +20,13 @@ import {
 } from '../../engine/missions';
 import { SCENARIO_PRESETS } from '../../engine/presets';
 import { BgpHijackEvent, CustomMissionRule, CustomMissionSpec, ScenarioPreset } from '../../engine/types';
+import { useBi, useLocale } from '../../i18n';
+import {
+  localizeCustomRuleTemplate,
+  localizeDifficulty,
+  localizeMission,
+  localizeMissionObjective,
+} from '../../i18n/catalogLabels';
 
 interface MissionsPanelProps {
   ctx: MissionContext;
@@ -54,10 +61,18 @@ export const MissionsPanel: React.FC<MissionsPanelProps> = ({
   onAddCustomMission,
   onDeleteCustomMission,
 }) => {
+  const locale = useLocale();
+  const bi = useBi();
   const [editorOpen, setEditorOpen] = useState(false);
-  const [mTitle, setMTitle] = useState('自定义关卡：企业零泄露合规验收');
+  const [mTitle, setMTitle] = useState(
+    locale === 'en-US' ? 'Custom Lab: Zero-Leak Compliance Audit' : '自定义关卡：企业零泄露合规验收'
+  );
   const [mDiff, setMDiff] = useState<'入门' | '进阶' | '专家'>('进阶');
-  const [mBrief, setMBrief] = useState('确保全网加密率达标、零明文泄露，并部署物理或 RPKI 纵深防护。');
+  const [mBrief, setMBrief] = useState(
+    locale === 'en-US'
+      ? 'Achieve target encryption coverage, zero plaintext leaks, and active RF or RPKI defense-in-depth.'
+      : '确保全网加密率达标、零明文泄露，并部署物理或 RPKI 纵深防护。'
+  );
   const [selectedRuleTypes, setSelectedRuleTypes] = useState<CustomMissionRule['type'][]>([
     'enc_rate_min',
     'zero_plaintext_leak',
@@ -82,7 +97,7 @@ export const MissionsPanel: React.FC<MissionsPanelProps> = ({
         id: `cr-${Date.now()}-${i}`,
         type: t,
         threshold: tmpl.defaultThreshold,
-        label: tmpl.defaultLabel,
+        label: localizeCustomRuleTemplate(t, tmpl.defaultLabel, locale),
       };
     });
     onAddCustomMission({
@@ -101,45 +116,57 @@ export const MissionsPanel: React.FC<MissionsPanelProps> = ({
       <div className="sketch-card teal-tint">
         <div className="section-label">
           <span>
-            <Globe size={12} style={{ verticalAlign: -2 }} /> 互联网骨干路由与安全控制
+            <Globe size={12} style={{ verticalAlign: -2 }} />{' '}
+            {bi('Backbone Routing & Security Controls', '互联网骨干路由与安全控制')}
           </span>
           <span className="tag teal">BGP-4 + OSPF + STP</span>
         </div>
 
         <div className="mono-box" style={{ marginBottom: 8 }}>
-          STP 根桥: <b>{ctx.stp.rootBridgeName}</b> (阻塞 {ctx.stp.blockedLinkIds.length}) | MAC:{' '}
+          {bi('STP Root:', 'STP 根桥:')} <b>{ctx.stp.rootBridgeName}</b> (
+          {bi(`Blocked ${ctx.stp.blockedLinkIds.length}`, `阻塞 ${ctx.stp.blockedLinkIds.length}`)}) | MAC:{' '}
           <b>{totalMacCount}</b> | NAT: <b>{totalNatCount}</b>
           <br />
-          OSPF 收敛: <b>{ctx.scores.ospfConvergences}</b> | BGP 更新: <b>{ctx.scores.bgpUpdates}</b> | CDN
-          命中: <b>{ctx.scores.cdnHits}</b>
+          {bi('OSPF Conv:', 'OSPF 收敛:')} <b>{ctx.scores.ospfConvergences}</b> |{' '}
+          {bi('BGP Updates:', 'BGP 更新:')} <b>{ctx.scores.bgpUpdates}</b> | {bi('CDN Hits:', 'CDN 命中:')}{' '}
+          <b>{ctx.scores.cdnHits}</b>
           {hijackedCount > 0 && (
             <div style={{ color: 'var(--red)', fontWeight: 800 }}>
-              ⚠️ 警报：{hijackedCount} 台骨干路由器正遭受 BGP 前缀劫持！
+              {bi(
+                `⚠️ Alert: ${hijackedCount} backbone router(s) are under BGP prefix hijack!`,
+                `⚠️ 警报：${hijackedCount} 台骨干路由器正遭受 BGP 前缀劫持！`
+              )}
             </div>
           )}
         </div>
 
         <div className="grid-2" style={{ gap: 5, marginBottom: 5 }}>
           <button className="sketch-btn sm teal" onClick={onTriggerOspfConverge}>
-            <GitBranch size={12} /> OSPF LSA 收敛
+            <GitBranch size={12} /> {bi('OSPF LSA Converge', 'OSPF LSA 收敛')}
           </button>
           <button className="sketch-btn sm primary" onClick={onTriggerBgpConverge}>
-            <Globe size={12} /> BGP 跨 AS 收敛
+            <Globe size={12} /> {bi('BGP Inter-AS Converge', 'BGP 跨 AS 收敛')}
           </button>
           <button
             className={`sketch-btn sm ${bgpHijack?.active ? 'danger' : 'amber'}`}
             onClick={onToggleBgpHijack}
           >
-            <Skull size={12} /> {bgpHijack?.active ? '停止 BGP 劫持' : '发起 BGP 前缀劫持'}
+            <Skull size={12} />{' '}
+            {bgpHijack?.active
+              ? bi('Stop BGP Hijack', '停止 BGP 劫持')
+              : bi('Launch BGP Hijack', '发起 BGP 前缀劫持')}
           </button>
           <button className="sketch-btn sm primary" onClick={onEnableRpkiAll}>
-            <ShieldCheck size={12} /> 开启全网 RPKI 防劫持
+            <ShieldCheck size={12} /> {bi('Enable RPKI Everywhere', '开启全网 RPKI 防劫持')}
           </button>
           <button className={`sketch-btn sm ${dnsPoisonActive ? 'danger' : ''}`} onClick={onToggleDnsPoison}>
-            ☠️ {dnsPoisonActive ? '关闭 DNS 投毒' : '模拟 DNS 缓存投毒'}
+            ☠️{' '}
+            {dnsPoisonActive
+              ? bi('Stop DNS Poisoning', '关闭 DNS 投毒')
+              : bi('Simulate DNS Poisoning', '模拟 DNS 缓存投毒')}
           </button>
           <button className="sketch-btn sm amber" onClick={onExportAuditReport}>
-            <FileText size={12} /> 导出审计报告 (.md)
+            <FileText size={12} /> {bi('Export Audit (.md)', '导出审计报告 (.md)')}
           </button>
         </div>
       </div>
@@ -147,9 +174,11 @@ export const MissionsPanel: React.FC<MissionsPanelProps> = ({
       {/* UGC Custom Mission Editor */}
       <div className="sketch-card blue-tint">
         <div className="section-label">
-          <span>✏️ 自建闯关任务 (UGC 编辑器 · 随存档分享)</span>
+          <span>
+            {bi('✏️ Custom Mission Builder (Saved with Scenario)', '✏️ 自建闯关任务 (UGC 编辑器 · 随存档分享)')}
+          </span>
           <button className="sketch-btn sm primary" onClick={() => setEditorOpen((v) => !v)}>
-            <PlusCircle size={12} /> {editorOpen ? '收起' : '新建关卡'}
+            <PlusCircle size={12} /> {editorOpen ? bi('Hide', '收起') : bi('New Lab', '新建关卡')}
           </button>
         </div>
 
@@ -160,26 +189,29 @@ export const MissionsPanel: React.FC<MissionsPanelProps> = ({
                 className="sketch-input"
                 value={mTitle}
                 onChange={(e) => setMTitle(e.target.value)}
-                placeholder="任务名称"
+                placeholder={bi('Mission title', '任务名称')}
               />
               <select
                 className="sketch-select"
                 value={mDiff}
                 onChange={(e) => setMDiff(e.target.value as '入门' | '进阶' | '专家')}
               >
-                <option value="入门">难度：入门</option>
-                <option value="进阶">难度：进阶</option>
-                <option value="专家">难度：专家</option>
+                <option value="入门">{bi('Level: Starter', '难度：入门')}</option>
+                <option value="进阶">{bi('Level: Intermediate', '难度：进阶')}</option>
+                <option value="专家">{bi('Level: Expert', '难度：专家')}</option>
               </select>
             </div>
             <input
               className="sketch-input"
               value={mBrief}
               onChange={(e) => setMBrief(e.target.value)}
-              placeholder="简短任务背景说明..."
+              placeholder={bi('Brief mission description...', '简短任务背景说明...')}
             />
             <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--ink-muted)' }}>
-              勾选通关判定条件 ({selectedRuleTypes.length} 条):
+              {bi(
+                `Select completion rules (${selectedRuleTypes.length} selected):`,
+                `勾选通关判定条件 (${selectedRuleTypes.length} 条):`
+              )}
             </div>
             <div
               style={{ display: 'flex', flexDirection: 'column', gap: 3, maxHeight: 150, overflowY: 'auto' }}
@@ -194,7 +226,7 @@ export const MissionsPanel: React.FC<MissionsPanelProps> = ({
                     checked={selectedRuleTypes.includes(t.type)}
                     onChange={() => toggleRule(t.type)}
                   />
-                  {t.defaultLabel}
+                  {localizeCustomRuleTemplate(t.type, t.defaultLabel, locale)}
                 </label>
               ))}
             </div>
@@ -203,7 +235,7 @@ export const MissionsPanel: React.FC<MissionsPanelProps> = ({
               disabled={!mTitle.trim() || selectedRuleTypes.length === 0}
               onClick={handleCreateMission}
             >
-              保存自定义关卡到当前场景
+              {bi('Save Custom Lab to Scenario', '保存自定义关卡到当前场景')}
             </button>
           </div>
         )}
@@ -226,7 +258,7 @@ export const MissionsPanel: React.FC<MissionsPanelProps> = ({
                     <b style={{ fontSize: 12 }}>⭐ {cm.title}</b>
                     <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
                       <span className={`tag ${allDone ? 'teal' : 'blue'}`}>
-                        {allDone ? '已通关' : `${doneCount}/${objs.length}`}
+                        {allDone ? bi('Cleared', '已通关') : `${doneCount}/${objs.length}`}
                       </span>
                       <button
                         className="sketch-btn sm"
@@ -260,7 +292,8 @@ export const MissionsPanel: React.FC<MissionsPanelProps> = ({
       {/* Built-in Cyber Range Missions */}
       <div className="section-label">
         <span>
-          <Award size={12} style={{ verticalAlign: -2 }} /> 内置红蓝实战关卡 ({CYBER_MISSIONS.length})
+          <Award size={12} style={{ verticalAlign: -2 }} />{' '}
+          {bi('Built-in Red-Blue Cyber Labs', '内置红蓝实战关卡')} ({CYBER_MISSIONS.length})
         </span>
       </div>
 
@@ -269,6 +302,7 @@ export const MissionsPanel: React.FC<MissionsPanelProps> = ({
         const doneCount = objs.filter((o) => o.done).length;
         const allDone = doneCount === objs.length;
         const isCurrentPreset = activePresetId === m.presetId;
+        const localizedMission = localizeMission(m.id, { title: m.title, briefing: m.briefing }, locale);
 
         return (
           <div
@@ -276,37 +310,44 @@ export const MissionsPanel: React.FC<MissionsPanelProps> = ({
             className={`sketch-card ${allDone ? 'teal-tint' : isCurrentPreset ? 'amber-tint' : ''}`}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-              <div style={{ fontWeight: 900, fontSize: 12 }}>{m.title}</div>
+              <div style={{ fontWeight: 900, fontSize: 12 }}>{localizedMission.title}</div>
               <span className={`tag ${allDone ? 'teal' : m.difficulty === '专家' ? 'red' : 'blue'}`}>
-                {allDone ? '已通关' : `${doneCount}/${objs.length} · ${m.difficulty}`}
+                {allDone
+                  ? bi('Cleared', '已通关')
+                  : `${doneCount}/${objs.length} · ${localizeDifficulty(m.difficulty, locale)}`}
               </span>
             </div>
             <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 3, lineHeight: 1.38 }}>
-              {m.briefing}
+              {localizedMission.briefing}
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 6 }}>
-              {objs.map((o) => (
-                <div key={o.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 5, fontSize: 11 }}>
-                  {o.done ? (
-                    <CheckCircle2 size={13} style={{ flexShrink: 0, marginTop: 1, color: 'var(--teal)' }} />
-                  ) : (
-                    <Circle size={13} style={{ flexShrink: 0, marginTop: 1, color: '#9ca3af' }} />
-                  )}
-                  <div>
-                    <div
-                      style={{
-                        fontWeight: o.done ? 800 : 600,
-                        textDecoration: o.done ? 'line-through' : 'none',
-                      }}
-                    >
-                      {o.label}
-                    </div>
-                    {!o.done && (
-                      <div style={{ fontSize: 10.2, color: 'var(--ink-muted)' }}>提示: {o.hint}</div>
+              {objs.map((o) => {
+                const locObj = localizeMissionObjective(m.id, o.id, { label: o.label, hint: o.hint }, locale);
+                return (
+                  <div key={o.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 5, fontSize: 11 }}>
+                    {o.done ? (
+                      <CheckCircle2 size={13} style={{ flexShrink: 0, marginTop: 1, color: 'var(--teal)' }} />
+                    ) : (
+                      <Circle size={13} style={{ flexShrink: 0, marginTop: 1, color: '#9ca3af' }} />
                     )}
+                    <div>
+                      <div
+                        style={{
+                          fontWeight: o.done ? 800 : 600,
+                          textDecoration: o.done ? 'line-through' : 'none',
+                        }}
+                      >
+                        {locObj.label}
+                      </div>
+                      {!o.done && (
+                        <div style={{ fontSize: 10.2, color: 'var(--ink-muted)' }}>
+                          {bi('Hint:', '提示:')} {locObj.hint}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
             {!isCurrentPreset && (
               <button
@@ -317,7 +358,7 @@ export const MissionsPanel: React.FC<MissionsPanelProps> = ({
                   if (targetPreset) onSelectPreset(targetPreset);
                 }}
               >
-                <PlayCircle size={12} /> 载入本关卡推荐场景
+                <PlayCircle size={12} /> {bi('Load Recommended Scenario', '载入本关卡推荐场景')}
               </button>
             )}
           </div>

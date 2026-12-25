@@ -32,7 +32,7 @@ export function verifyTlsCertificate(params: {
     return {
       valid: false,
       code: 'REVOKED',
-      reason: `PKI_CERT_REVOKED: ${server.name} 证书 (${cert.subjectCn}) 已被吊销 (CRL/OCSP)`,
+      reason: `PKI_CERT_REVOKED: ${server.name} certificate (${cert.subjectCn}) has been revoked (CRL/OCSP)`,
     };
   }
 
@@ -40,7 +40,7 @@ export function verifyTlsCertificate(params: {
     return {
       valid: false,
       code: 'NOT_YET_VALID',
-      reason: `PKI_CERT_NOT_YET_VALID: ${server.name} 证书尚未生效 (tick ${currentTick} < ${cert.validFromTick})`,
+      reason: `PKI_CERT_NOT_YET_VALID: ${server.name} certificate not yet valid (tick ${currentTick} < ${cert.validFromTick})`,
     };
   }
 
@@ -48,7 +48,7 @@ export function verifyTlsCertificate(params: {
     return {
       valid: false,
       code: 'EXPIRED',
-      reason: `PKI_CERT_EXPIRED: ${server.name} 证书 (${cert.subjectCn}) 已过期 (tick ${currentTick} > ${cert.validToTick})`,
+      reason: `PKI_CERT_EXPIRED: ${server.name} certificate (${cert.subjectCn}) expired (tick ${currentTick} > ${cert.validToTick})`,
     };
   }
 
@@ -57,7 +57,7 @@ export function verifyTlsCertificate(params: {
     return {
       valid: false,
       code: 'UNTRUSTED_CA',
-      reason: `PKI_UNTRUSTED_CA: 签发机构 ${cert.issuerCaId} 不在 ${client.name} 信任根库中`,
+      reason: `PKI_UNTRUSTED_CA: Issuer ${cert.issuerCaId} is not in ${client.name}'s trusted root store`,
     };
   }
 
@@ -67,7 +67,7 @@ export function verifyTlsCertificate(params: {
     return {
       valid: false,
       code: 'PIN_MISMATCH',
-      reason: `PKI_PIN_MISMATCH: Certificate Pinning 拦截流氓 CA 伪造证书 (${cert.subjectCn})`,
+      reason: `PKI_PIN_MISMATCH: Certificate Pinning blocked forged CA certificate (${cert.subjectCn})`,
     };
   }
 

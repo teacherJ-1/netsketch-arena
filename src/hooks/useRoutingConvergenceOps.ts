@@ -6,6 +6,7 @@ import { convergeBgpInternet } from '../engine/bgpEngine';
 import { PacketDispatchOutcome, SendPacketRequest } from '../engine/dispatch/packetDispatchCore';
 import { useTopologyStore } from '../store/topologyStore';
 import { useSessionStore } from '../store/sessionStore';
+import { bi } from '../i18n';
 
 export function useRoutingConvergenceOps(
   sendPacketCore: (req: SendPacketRequest) => Promise<PacketDispatchOutcome>
@@ -37,8 +38,13 @@ export function useRoutingConvergenceOps(
         });
       }
     }
-    if (routers[0]) session.pushCallout(routers[0].id, '🗺️ OSPF 已收敛', 'teal');
-    session.pushEvent('system', 'success', 'OSPF 动态路由收敛完成', `共泛洪 ${res.lsasFlooded} 条 LSA。`);
+    if (routers[0]) session.pushCallout(routers[0].id, bi('🗺️ OSPF Converged', '🗺️ OSPF 已收敛'), 'teal');
+    session.pushEvent(
+      'system',
+      'success',
+      bi('OSPF Dynamic Routing Converged', 'OSPF 动态路由收敛完成'),
+      bi(`Flooded ${res.lsasFlooded} LSAs.`, `共泛洪 ${res.lsasFlooded} 条 LSA。`)
+    );
   }, [sendPacketCore]);
 
   const handleTriggerBgpConverge = useCallback(
@@ -70,8 +76,14 @@ export function useRoutingConvergenceOps(
         session.pushEvent(
           'blue',
           'success',
-          `RPKI ROV 拒收 ${res.rpkiRejectedCount} 条非法 BGP 通告`,
-          '未授权 AS 的子前缀宣告已被 ROA 验证拦截。'
+          bi(
+            `RPKI ROV rejected ${res.rpkiRejectedCount} invalid BGP announcement(s)`,
+            `RPKI ROV 拒收 ${res.rpkiRejectedCount} 条非法 BGP 通告`
+          ),
+          bi(
+            'Unauthorized sub-prefix announcements were blocked by ROA validation.',
+            '未授权 AS 的子前缀宣告已被 ROA 验证拦截。'
+          )
         );
         session.setScores((s) => ({
           ...s,
@@ -82,23 +94,35 @@ export function useRoutingConvergenceOps(
         session.pushEvent(
           'red',
           'warning',
-          `检测到 ${res.routeLeaksDetected} 条 Gao-Rexford 商业路由泄漏`,
-          '可在路由器检查器开启 Valley-Free 策略阻断跨 Provider 泄漏。'
+          bi(
+            `Detected ${res.routeLeaksDetected} Gao-Rexford BGP route leak(s)`,
+            `检测到 ${res.routeLeaksDetected} 条 Gao-Rexford 商业路由泄漏`
+          ),
+          bi(
+            'Enable Valley-Free policy in the router inspector to block provider leaks.',
+            '可在路由器检查器开启 Valley-Free 策略阻断跨 Provider 泄漏。'
+          )
         );
       } else if (res.hijackedRouters > 0) {
         session.pushEvent(
           'red',
           'critical',
-          'BGP 子前缀劫持生效',
-          `${res.hijackedRouters} 台路由器已按最长前缀匹配指向恶意 AS。`
+          bi('BGP Sub-Prefix Hijack Active', 'BGP 子前缀劫持生效'),
+          bi(
+            `${res.hijackedRouters} router(s) now route traffic to the rogue ASN via LPM.`,
+            `${res.hijackedRouters} 台路由器已按最长前缀匹配指向恶意 AS。`
+          )
         );
         session.setScores((s) => ({ ...s, redScore: s.redScore + 25 }));
       } else {
         session.pushEvent(
           'system',
           'success',
-          'BGP-4 跨 AS 路由收敛完成',
-          `在 ${res.peerPairs.length} 对邻居间交换 ${res.updatesExchanged} 条路由。`
+          bi('BGP-4 Inter-AS Convergence Complete', 'BGP-4 跨 AS 路由收敛完成'),
+          bi(
+            `Exchanged ${res.updatesExchanged} routes across ${res.peerPairs.length} peer pairs.`,
+            `在 ${res.peerPairs.length} 对邻居间交换 ${res.updatesExchanged} 条路由。`
+          )
         );
       }
     },
@@ -116,7 +140,12 @@ export function useRoutingConvergenceOps(
     const red = curNodes.find((n) => n.type === 'red_attacker');
     const victimServer = curNodes.find((n) => n.type === 'server' || n.type === 'load_balancer');
     if (!red || !victimServer) {
-      session.pushEvent('system', 'warning', '无法发起 BGP 劫持', '需要至少 1 台红队节点与 1 台目标服务器。');
+      session.pushEvent(
+        'system',
+        'warning',
+        bi('Cannot Launch BGP Hijack', '无法发起 BGP 劫持'),
+        bi('Requires at least 1 Red Team node and 1 target server.', '需要至少 1 台红队节点与 1 台目标服务器。')
+      );
       return;
     }
     const redWithAs = curNodes.map((n) =>
@@ -131,7 +160,7 @@ export function useRoutingConvergenceOps(
       active: true,
     };
     session.setBgpHijack(ev);
-    session.pushCallout(red.id, `🦊 宣告 ${subPrefix}`, 'red');
+    session.pushCallout(red.id, bi(`🦊 Announce ${subPrefix}`, `🦊 宣告 ${subPrefix}`), 'red');
     handleTriggerBgpConverge(ev, redWithAs);
   }, [handleTriggerBgpConverge]);
 

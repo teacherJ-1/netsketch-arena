@@ -8,7 +8,6 @@ import {
   ScoreState,
   SimPacket,
   StpSummary,
-  SubnetZone,
   TcpSession,
 } from './types';
 import { discoverVpnTunnels } from './cloudInfraEngine';
@@ -287,97 +286,9 @@ export function evaluateCustomMission(spec: CustomMissionSpec, ctx: MissionConte
       id: r.id,
       label: r.label,
       done,
-      hint: '用户自定义闯关目标（随存档 JSON 自动保存分享）',
+      hint: 'Custom mission objective (saved and shared with topology JSON)',
     };
   });
 }
 
-export function generateAuditReportMarkdown(params: {
-  presetName: string;
-  subnets: SubnetZone[];
-  ctx: MissionContext;
-}): string {
-  const { presetName, subnets, ctx } = params;
-  const hasTraffic = ctx.scores.packetsSent > 0;
-  const encRate = hasTraffic ? Math.round((ctx.scores.packetsEncrypted / ctx.scores.packetsSent) * 100) : 0;
-  const poisonedCount = ctx.nodes.reduce(
-    (acc, n) => acc + n.arpTable.filter((a) => a.type === 'poisoned').length,
-    0
-  );
-  const daiRatio = ctx.nodes.length
-    ? Math.round((ctx.nodes.filter((n) => n.daiEnabled).length / ctx.nodes.length) * 100)
-    : 0;
-
-  let scoreTotal = 0;
-  let grade = '待演练（尚未产生仿真流量）';
-  if (hasTraffic) {
-    scoreTotal = 50;
-    scoreTotal += Math.round(encRate * 0.25);
-    scoreTotal += poisonedCount === 0 ? 15 : -15;
-    scoreTotal += ctx.scores.plaintextLeaked === 0 ? 10 : -Math.min(20, ctx.scores.plaintextLeaked * 5);
-    scoreTotal = Math.max(0, Math.min(100, scoreTotal));
-    grade =
-      scoreTotal >= 90
-        ? 'S (企业卓越)'
-        : scoreTotal >= 75
-          ? 'A (安全稳健)'
-          : scoreTotal >= 60
-            ? 'B (存在风险)'
-            : 'C (高危预警)';
-  }
-
-  const missionLines = CYBER_MISSIONS.map((m) => {
-    const objs = m.evaluate(ctx);
-    const doneCount = objs.filter((o) => o.done).length;
-    return (
-      `- **${m.title}** (${doneCount}/${objs.length})\n` +
-      objs.map((o) => `  - [${o.done ? 'x' : ' '}] ${o.label}`).join('\n')
-    );
-  }).join('\n');
-
-  const natEntries = ctx.nodes.flatMap((n) =>
-    (n.natTable || []).map(
-      (e) => `| ${n.name} | ${e.insideLocal} | ${e.insideGlobal} | ${e.outsideDst} | ${e.protocol} |`
-    )
-  );
-
-  return `# NetSketch Arena 企业级网络安全与拓扑审计报告
-
-- **生成时间**：${new Date().toLocaleString('zh-CN')}
-- **演练场景**：${presetName}
-- **综合安全评级**：**${grade}（${scoreTotal} / 100 分）**
-
-## 1. 核心对抗与流量指标
-| 指标 | 数值 |
-| :--- | :--- |
-| 红队总得分 (RED FOX) | ${ctx.scores.redScore} |
-| 蓝队总得分 (BLUE OWL) | ${ctx.scores.blueScore} |
-| 累计发送报文 | ${ctx.scores.packetsSent} |
-| 加密传输占比 | ${encRate}% |
-| 明文泄露事件数 | ${ctx.scores.plaintextLeaked} |
-| 蓝队策略拦截 / 防篡改拒收 | ${ctx.scores.attacksBlocked} / ${ctx.scores.tamperCaught} |
-| TCP 丢包自动重传次数 | ${ctx.scores.tcpRetransmits} |
-| OSPF 动态收敛次数 | ${ctx.scores.ospfConvergences} |
-| DAI 防欺骗覆盖率 | ${daiRatio}% |
-
-## 2. 拓扑、二层 STP 与三层子网健康度
-- **节点总数**：${ctx.nodes.length} 台 | **活跃链路**：${ctx.links.length} 条 | **物理 RF 墙体**：${ctx.walls.length} 面
-- **STP 根桥**：${ctx.stp.rootBridgeName}（阻塞防环链路数：${ctx.stp.blockedLinkIds.length}）
-- **当前残留中毒 ARP 条目**：${poisonedCount} 条
-
-### 子网规划表
-| 子网名称 | CIDR | 网关 | VLAN |
-| :--- | :--- | :--- | :--- |
-${subnets.map((s) => `| ${s.name} | \`${s.cidr}\` | \`${s.gateway}\` | ${s.vlanId} |`).join('\n')}
-
-## 3. TCP 状态机与 NAT 地址转换记录
-- **已建立/完成 TCP 会话数**：${ctx.tcpSessions.length}
-${natEntries.length > 0 ? `\n| 边缘路由器 | 内网源地址 | NAT 公网映射 | 外部目标 | 协议 |\n| :--- | :--- | :--- | :--- | :--- |\n${natEntries.join('\n')}` : '- 暂无 NAT 转换记录（跨子网经 NAT 路由器发送流量后自动记录）。'}
-
-## 4. 靶场闯关任务完成度
-${missionLines}
-
-## 5. 蓝队加固建议
-${ctx.scores.plaintextLeaked > 0 ? '- **[高危]** 检测到明文载荷泄露，请立即全网切换至 `TLS 1.3 (AES-256-GCM)`、`ChaCha20-Poly1305` 或国密 `SM2/SM4` 并开启 `Ed25519` / `SM2` 签名。\n' : '- **[通过]** 本次演练未检测到明文敏感泄露。\n'}${poisonedCount > 0 ? '- **[高危]** 内网仍存在被 ARP 投毒的主机，请立即在交换机与终端启用 DAI。\n' : '- **[通过]** 全网 ARP 缓存状态正常。\n'}${ctx.walls.length === 0 ? '- **[建议]** 可在无线传感区与外部区域之间布设混凝土/法拉第金属屏蔽墙降低无线越界泄密风险。\n' : '- **[通过]** 已部署物理 RF 墙体衰减防护。\n'}
-`;
-}
+export { generateAuditReportMarkdown } from './auditReport';

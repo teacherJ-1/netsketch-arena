@@ -19,7 +19,7 @@ module.exports = function registerFiles({ipcMain, dialog, fs, path, atomicWriteT
   ipcMain.handle('file:openJson', async () => {
     try {
       const res = await dialog.showOpenDialog({
-        title: '导入网络拓扑配置',
+        title: 'Import Topology Configuration',
         properties: ['openFile'],
         filters: [{ name: 'NetSketch Topology JSON', extensions: ['json'] }],
       });
@@ -38,7 +38,7 @@ module.exports = function registerFiles({ipcMain, dialog, fs, path, atomicWriteT
   ipcMain.handle('file:saveReport', async (_evt, defaultName, content) => {
     try {
       const res = await dialog.showSaveDialog({
-        title: '导出网络与安全评估报告',
+        title: 'Export Network & Security Audit Report',
         defaultPath: defaultName || 'NetSketch-Audit-Report.md',
         filters: [{ name: 'Markdown Report', extensions: ['md'] }],
       });
@@ -64,7 +64,7 @@ module.exports = function registerFiles({ipcMain, dialog, fs, path, atomicWriteT
         return { canceled: false, filePath: outPath, bytes: buf.length };
       }
       const res = await dialog.showSaveDialog({
-        title: '导出 Wireshark 抓包文件',
+        title: 'Export Wireshark Packet Capture',
         defaultPath: defaultName || 'netsketch-capture.pcap',
         filters: [{ name: 'Wireshark / Libpcap Capture', extensions: ['pcap'] }],
       });

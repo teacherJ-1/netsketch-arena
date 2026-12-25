@@ -1,4 +1,5 @@
 import { MAX_TCP_SESSIONS } from '../../config/constants';
+import { bi } from '../../i18n';
 import {
   AppProtocol,
   BattleEvent,
@@ -84,8 +85,8 @@ export async function runHandshakeSequence(
     preferredMedium: req.preferredMedium,
   });
   if (!plan.reachable) {
-    runtime.pushEvent('system', 'warning', '分步握手终止：路由不可达', plan.reason || '', source.id);
-    runtime.pushCallout(source.id, '❌ 路由不可达', 'red');
+    runtime.pushEvent('system', 'warning', bi('Handshake aborted: route unreachable', '分步握手终止：路由不可达'), plan.reason || '', source.id);
+    runtime.pushCallout(source.id, bi('❌ Unreachable', '❌ 路由不可达'), 'red');
     return;
   }
 
@@ -109,8 +110,8 @@ export async function runHandshakeSequence(
   runtime.pushEvent(
     'system',
     'info',
-    `启动滑动窗口握手 (${source.name} ↔ ${target.name})`,
-    `共 ${frames.length} 步`
+    bi(`Started sliding-window handshake (${source.name} ↔ ${target.name})`, `启动滑动窗口握手 (${source.name} ↔ ${target.name})`),
+    bi(`${frames.length} steps total`, `共 ${frames.length} 步`)
   );
 
   let i = 0;
@@ -162,11 +163,11 @@ export async function runHandshakeSequence(
       runtime.pushEvent(
         'system',
         'critical',
-        'TCP 会话异常中止 (RST/TIMEOUT)',
-        `步骤「${fatalStep?.phaseLabel ?? ''}」受阻：${fatalRes?.summary ?? ''}`,
+        bi('TCP Session Aborted (RST/TIMEOUT)', 'TCP 会话异常中止 (RST/TIMEOUT)'),
+        bi(`Step "${fatalStep?.phaseLabel ?? ''}" blocked: ${fatalRes?.summary ?? ''}`, `步骤「${fatalStep?.phaseLabel ?? ''}」受阻：${fatalRes?.summary ?? ''}`),
         source.id
       );
-      runtime.pushCallout(source.id, '⛔ TCP RST 中断', 'red');
+      runtime.pushCallout(source.id, bi('⛔ TCP RST', '⛔ TCP RST 中断'), 'red');
       return;
     }
 
@@ -182,7 +183,7 @@ export async function runHandshakeSequence(
     i += 1;
   }
 
-  runtime.pushCallout(target.id, '✅ TCP/TLS 会话完成', 'teal');
+  runtime.pushCallout(target.id, bi('✅ TCP/TLS Complete', '✅ TCP/TLS 会话完成'), 'teal');
 }
 
 export async function runDhcpDoraSequence(clientId: string, runtime: ProtocolRunnerRuntime): Promise<void> {
@@ -213,11 +214,11 @@ export async function runDhcpDoraSequence(clientId: string, runtime: ProtocolRun
       runtime.pushEvent(
         'system',
         'warning',
-        `DHCP DORA 失败 (${f.phaseLabel})`,
-        `租约申请中止：${res.summary}`,
+        bi(`DHCP DORA failed (${f.phaseLabel})`, `DHCP DORA 失败 (${f.phaseLabel})`),
+        bi(`Lease request aborted: ${res.summary}`, `租约申请中止：${res.summary}`),
         client.id
       );
-      runtime.pushCallout(client.id, '❌ DHCP 超时', 'red');
+      runtime.pushCallout(client.id, bi('❌ DHCP Timeout', '❌ DHCP 超时'), 'red');
       return;
     }
     await new Promise((r) => setTimeout(r, 380));
@@ -226,8 +227,8 @@ export async function runDhcpDoraSequence(clientId: string, runtime: ProtocolRun
 
   runtime.setNodes((prev) => prev.map((n) => (n.id === client.id ? { ...n, ip: newIp, interfaces: n.interfaces?.map((nic, i) => i ? nic : { ...nic, ip: newIp }) } : n)));
   runtime.markTopologyDirty();
-  runtime.pushCallout(client.id, `DHCP 获 IP: ${newIp}`, 'teal');
-  runtime.pushEvent('system', 'success', 'DHCP ACK 租约生效', `${client.name} 已获得动态 IP: ${newIp}`);
+  runtime.pushCallout(client.id, bi(`DHCP IP: ${newIp}`, `DHCP 获 IP: ${newIp}`), 'teal');
+  runtime.pushEvent('system', 'success', bi('DHCP ACK Lease Active', 'DHCP ACK 租约生效'), bi(`${client.name} leased dynamic IP: ${newIp}`, `${client.name} 已获得动态 IP: ${newIp}`));
 }
 
 export async function runDnsQuerySequence(
@@ -238,10 +239,10 @@ export async function runDnsQuerySequence(
   if (runtime.isCancelled?.()) return '';
   const nodes = runtime.getNodes();
   const client = nodes.find((n) => n.id === clientId);
-  if (!client) return '客户端不存在';
+  if (!client) return bi('Client not found', '客户端不存在');
   const dnsPoisonActive = runtime.getDnsPoisonActive();
   const plan = buildHierarchicalDnsPlan(domain, nodes, dnsPoisonActive);
-  if (plan.steps.length === 0) return '拓扑中不存在 DNS 服务器';
+  if (plan.steps.length === 0) return bi('No DNS server in topology', '拓扑中不存在 DNS 服务器');
 
   for (const st of plan.steps) {
     const res = await runtime.sendPacket({
@@ -258,8 +259,8 @@ export async function runDnsQuerySequence(
       runtime.pushEvent(
         'system',
         'warning',
-        `DNS 解析失败 (${domain})`,
-        `无法到达 ${st.serverName}: ${res.summary}`,
+        bi(`DNS Lookup Failed (${domain})`, `DNS 解析失败 (${domain})`),
+        bi(`Could not reach ${st.serverName}: ${res.summary}`, `无法到达 ${st.serverName}: ${res.summary}`),
         client.id
       );
       runtime.pushCallout(client.id, '❌ DNS SERVFAIL', 'red');
@@ -270,28 +271,28 @@ export async function runDnsQuerySequence(
   }
 
   if (plan.dnssecBlocked) {
-    runtime.pushCallout(client.id, '🛡️ DNSSEC 防投毒', 'blue');
+    runtime.pushCallout(client.id, bi('🛡️ DNSSEC Protected', '🛡️ DNSSEC 防投毒'), 'blue');
     runtime.pushEvent(
       'blue',
       'success',
-      'DNSSEC 拦截 DNS 缓存投毒',
-      `正确解析 ${domain} → ${plan.resolvedIp} (+20 蓝队)`
+      bi('DNSSEC Blocked Cache Poisoning', 'DNSSEC 拦截 DNS 缓存投毒'),
+      bi(`Verified ${domain} → ${plan.resolvedIp} (+20 Blue)`, `正确解析 ${domain} → ${plan.resolvedIp} (+20 蓝队)`)
     );
     runtime.setScores((s) => ({ ...s, blueScore: s.blueScore + 20, attacksBlocked: s.attacksBlocked + 1 }));
-    return `Server: DNSSEC-Verified\nName:   ${domain}\nAddress: ${plan.resolvedIp} (DNSSEC 拦截投毒)`;
+    return bi(`Server: DNSSEC-Verified\nName:   ${domain}\nAddress: ${plan.resolvedIp} (DNSSEC blocked poison)`, `Server: DNSSEC-Verified\nName:   ${domain}\nAddress: ${plan.resolvedIp} (DNSSEC 拦截投毒)`);
   }
   if (dnsPoisonActive) {
-    runtime.pushCallout(client.id, `☠️ DNS 被投毒→${plan.resolvedIp}`, 'red');
+    runtime.pushCallout(client.id, bi(`☠️ DNS Poisoned→${plan.resolvedIp}`, `☠️ DNS 被投毒→${plan.resolvedIp}`), 'red');
     runtime.pushEvent(
       'red',
       'critical',
-      'DNS 缓存投毒生效',
-      `目标域名 ${domain} 被错误指向 ${plan.resolvedIp} (+25 红队)`
+      bi('DNS Cache Poisoning Succeeded', 'DNS 缓存投毒生效'),
+      bi(`Domain ${domain} redirected to ${plan.resolvedIp} (+25 Red)`, `目标域名 ${domain} 被错误指向 ${plan.resolvedIp} (+25 红队)`)
     );
     runtime.setScores((s) => ({ ...s, redScore: s.redScore + 25 }));
     return `Server: Poisoned-DNS\nName:   ${domain}\nAddress: ${plan.resolvedIp} [POISONED]`;
   }
   runtime.pushCallout(client.id, `DNS: ${plan.resolvedIp}`, 'blue');
-  runtime.pushEvent('system', 'info', `多级 DNS 解析完成：${domain}`, `返回 IP ${plan.resolvedIp}`);
+  runtime.pushEvent('system', 'info', bi(`Hierarchical DNS Resolved: ${domain}`, `多级 DNS 解析完成：${domain}`), bi(`Returned IP ${plan.resolvedIp}`, `返回 IP ${plan.resolvedIp}`));
   return `Name:    ${domain}\nAddress: ${plan.resolvedIp}`;
 }

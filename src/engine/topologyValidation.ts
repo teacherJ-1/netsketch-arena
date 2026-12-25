@@ -60,11 +60,11 @@ export function validateTopologyPayload(
   raw: unknown
 ): { ok: true; data: ValidatedTopologyPayload } | { ok: false; error: string } {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { ok: false, error: '顶层 JSON 必须是对象' };
+    return { ok: false, error: 'Top-level JSON must be an object' };
   }
   const obj = raw as Record<string, unknown>;
   if (!Array.isArray(obj.subnets) || !Array.isArray(obj.nodes) || !Array.isArray(obj.links)) {
-    return { ok: false, error: '缺少必需数组字段: subnets / nodes / links' };
+    return { ok: false, error: 'Missing required array fields: subnets / nodes / links' };
   }
 
   // 1. Subnets validation (ID uniqueness, valid CIDR, finite optional fields)
@@ -72,23 +72,23 @@ export function validateTopologyPayload(
   for (let i = 0; i < obj.subnets.length; i++) {
     const s = obj.subnets[i] as Partial<SubnetZone>;
     if (!s || typeof s !== 'object' || typeof s.id !== 'string' || !s.id.trim()) {
-      return { ok: false, error: `subnets[${i}] 缺少有效 id` };
+      return { ok: false, error: `subnets[${i}] is missing a valid id` };
     }
     if (subnetIds.has(s.id)) {
-      return { ok: false, error: `subnets 中存在重复 id: ${s.id}` };
+      return { ok: false, error: `Duplicate subnet id: ${s.id}` };
     }
     if (typeof s.cidr !== 'string' || !parseCidr(s.cidr)) {
-      return { ok: false, error: `子网 ${s.id} 的 CIDR 无效: ${String(s.cidr)}` };
+      return { ok: false, error: `Subnet ${s.id} has invalid CIDR: ${String(s.cidr)}` };
     }
     if (s.gateway !== undefined && s.gateway !== '' && !isValidIpv4(s.gateway)) {
-      return { ok: false, error: `子网 ${s.id} 的网关 IP 无效: ${String(s.gateway)}` };
+      return { ok: false, error: `Subnet ${s.id} has invalid gateway IP: ${String(s.gateway)}` };
     }
     if (s.vlanId !== undefined && (!isFiniteCoord(s.vlanId) || s.vlanId < 1 || s.vlanId > 4094)) {
-      return { ok: false, error: `子网 ${s.id} 的 VLAN ID 无效: ${String(s.vlanId)}` };
+      return { ok: false, error: `Subnet ${s.id} has invalid VLAN ID: ${String(s.vlanId)}` };
     }
     if ([s.x, s.y, s.width, s.height].some(v => v !== undefined) &&
         (![s.x, s.y, s.width, s.height].every(Number.isFinite) || !(Number(s.width) > 0 && Number(s.height) > 0))) {
-      return { ok: false, error: '无效子网坐标或尺寸' };
+      return { ok: false, error: 'Invalid subnet coordinates or dimensions' };
     }
     subnetIds.add(s.id);
   }
@@ -98,42 +98,42 @@ export function validateTopologyPayload(
   for (let i = 0; i < obj.nodes.length; i++) {
     const hn = obj.nodes[i] as Partial<HostNode>;
     if (!hn || typeof hn !== 'object') {
-      return { ok: false, error: `nodes[${i}] 必须是对象` };
+      return { ok: false, error: `nodes[${i}] must be an object` };
     }
     if (typeof hn.id !== 'string' || !hn.id.trim() || typeof hn.name !== 'string' || !hn.name.trim()) {
-      return { ok: false, error: `nodes[${i}] 缺少有效的 id 或 name` };
+      return { ok: false, error: `nodes[${i}] is missing a valid id or name` };
     }
     if (nodeIds.has(hn.id)) {
-      return { ok: false, error: `nodes 中存在重复设备 id: ${hn.id}` };
+      return { ok: false, error: `Duplicate device id: ${hn.id}` };
     }
     if (typeof hn.type !== 'string' || !VALID_DEVICE_TYPES.has(hn.type)) {
-      return { ok: false, error: `设备 ${hn.id} 的类型不受支持: ${String(hn.type)}` };
+      return { ok: false, error: `Device ${hn.id} has unsupported type: ${String(hn.type)}` };
     }
     if (!isFiniteCoord(hn.x) || !isFiniteCoord(hn.y)) {
-      return { ok: false, error: `设备 ${hn.id} 的坐标包含非有限数值 (NaN/Infinity)` };
+      return { ok: false, error: `Device ${hn.id} has non-finite coordinates (NaN/Infinity)` };
     }
     if (!isValidIpv4(hn.ip)) {
-      return { ok: false, error: `设备 ${hn.id} 的 IPv4 地址无效: ${String(hn.ip)}` };
+      return { ok: false, error: `Device ${hn.id} has invalid IPv4 address: ${String(hn.ip)}` };
     }
     if (hn.cidr !== undefined && (typeof hn.cidr !== 'string' || !parseCidr(hn.cidr))) {
-      return { ok: false, error: `设备 ${hn.id} 的 CIDR 无效: ${String(hn.cidr)}` };
+      return { ok: false, error: `Device ${hn.id} has invalid CIDR: ${String(hn.cidr)}` };
     }
     if (hn.gateway !== undefined && hn.gateway !== '' && !isValidIpv4(hn.gateway)) {
-      return { ok: false, error: `设备 ${hn.id} 的默认网关无效: ${String(hn.gateway)}` };
+      return { ok: false, error: `Device ${hn.id} has invalid default gateway: ${String(hn.gateway)}` };
     }
     const rawSubnetId = hn.subnetId;
     if (rawSubnetId !== undefined && (typeof rawSubnetId !== 'string' || !subnetIds.has(rawSubnetId))) {
-      return { ok: false, error: `设备 ${hn.id} 引用了无效 subnetId` };
+      return { ok: false, error: `Device ${hn.id} references an invalid subnetId` };
     }
     if (hn.wirelessRadius !== undefined && (!isFiniteCoord(hn.wirelessRadius) || hn.wirelessRadius < 0)) {
-      return { ok: false, error: `设备 ${hn.id} 的无线半径无效` };
+      return { ok: false, error: `Device ${hn.id} has invalid wirelessRadius` };
     }
     if (hn.vlanId !== undefined && (!isFiniteCoord(hn.vlanId) || hn.vlanId < 1 || hn.vlanId > 4094)) {
-      return { ok: false, error: `设备 ${hn.id} 的 VLAN ID 无效` };
+      return { ok: false, error: `Device ${hn.id} has invalid VLAN ID` };
     }
     if (hn.interfaces !== undefined) {
       if (!Array.isArray(hn.interfaces)) {
-        return { ok: false, error: `设备 ${hn.id} 的 interfaces 必须是数组` };
+        return { ok: false, error: `Device ${hn.id} interfaces must be an array` };
       }
       for (const nic of hn.interfaces) {
         if (
@@ -143,10 +143,10 @@ export function validateTopologyPayload(
           !isValidIpv4(nic.ip) ||
           !parseCidr(nic.cidr)
         ) {
-          return { ok: false, error: `设备 ${hn.id} 包含无效的多网卡接口配置` };
+          return { ok: false, error: `Device ${hn.id} has invalid multi-NIC interface configuration` };
         }
         if (nic.mtu !== undefined && (!isFiniteCoord(nic.mtu) || nic.mtu < 576 || nic.mtu > 9216)) {
-          return { ok: false, error: `设备 ${hn.id} 接口 ${nic.id} 的 MTU 越界` };
+          return { ok: false, error: `Device ${hn.id} interface ${nic.id} MTU is out of range` };
         }
       }
     }
@@ -158,31 +158,31 @@ export function validateTopologyPayload(
   for (let i = 0; i < obj.links.length; i++) {
     const lk = obj.links[i] as Partial<NetworkLink>;
     if (!lk || typeof lk !== 'object' || typeof lk.id !== 'string' || !lk.id.trim()) {
-      return { ok: false, error: `links[${i}] 缺少有效 id` };
+      return { ok: false, error: `links[${i}] is missing a valid id` };
     }
     if (linkIds.has(lk.id)) {
-      return { ok: false, error: `links 中存在重复链路 id: ${lk.id}` };
+      return { ok: false, error: `Duplicate link id: ${lk.id}` };
     }
     if (typeof lk.sourceId !== 'string' || typeof lk.targetId !== 'string') {
-      return { ok: false, error: `链路 ${lk.id} 缺少 sourceId 或 targetId` };
+      return { ok: false, error: `Link ${lk.id} is missing sourceId or targetId` };
     }
     if (!nodeIds.has(lk.sourceId) || !nodeIds.has(lk.targetId)) {
-      return { ok: false, error: `链路 ${lk.id} 引用了不存在的节点` };
+      return { ok: false, error: `Link ${lk.id} references a non-existent node` };
     }
     if (lk.sourceId === lk.targetId) {
-      return { ok: false, error: `链路 ${lk.id} 不能自环连接到同一节点` };
+      return { ok: false, error: `Link ${lk.id} cannot connect a node to itself` };
     }
     if (typeof lk.medium !== 'string' || !VALID_MEDIUM_TYPES.has(lk.medium)) {
-      return { ok: false, error: `链路 ${lk.id} 的介质类型不受支持: ${String(lk.medium)}` };
+      return { ok: false, error: `Link ${lk.id} has unsupported medium type: ${String(lk.medium)}` };
     }
     if (lk.bandwidthMbps !== undefined && (!isFiniteCoord(lk.bandwidthMbps) || lk.bandwidthMbps <= 0)) {
-      return { ok: false, error: `链路 ${lk.id} 的带宽数值无效` };
+      return { ok: false, error: `Link ${lk.id} has invalid bandwidthMbps` };
     }
     if (lk.latencyMs !== undefined && (!isFiniteCoord(lk.latencyMs) || lk.latencyMs < 0)) {
-      return { ok: false, error: `链路 ${lk.id} 的时延数值无效` };
+      return { ok: false, error: `Link ${lk.id} has invalid latencyMs` };
     }
     if (lk.lossRate !== undefined && (!isFiniteCoord(lk.lossRate) || lk.lossRate < 0 || lk.lossRate > 1)) {
-      return { ok: false, error: `链路 ${lk.id} 的丢包率须在 0~1 之间` };
+      return { ok: false, error: `Link ${lk.id} lossRate must be between 0 and 1` };
     }
     linkIds.add(lk.id);
   }
@@ -191,18 +191,18 @@ export function validateTopologyPayload(
   let walls: RfWall[] = [];
   if (obj.walls !== undefined) {
     if (!Array.isArray(obj.walls)) {
-      return { ok: false, error: 'walls 字段必须是数组' };
+      return { ok: false, error: 'walls field must be an array' };
     }
     for (let i = 0; i < obj.walls.length; i++) {
       const w = obj.walls[i] as Partial<RfWall>;
       if (!w || typeof w !== 'object' || typeof w.id !== 'string' || !w.id.trim()) {
-        return { ok: false, error: `walls[${i}] 缺少有效 id` };
+        return { ok: false, error: `walls[${i}] is missing a valid id` };
       }
       if (typeof w.material !== 'string' || !VALID_WALL_MATERIALS.has(w.material)) {
-        return { ok: false, error: `墙体 ${w.id} 的材质不受支持: ${String(w.material)}` };
+        return { ok: false, error: `Wall ${w.id} has unsupported material: ${String(w.material)}` };
       }
       if (!isFiniteCoord(w.x1) || !isFiniteCoord(w.y1) || !isFiniteCoord(w.x2) || !isFiniteCoord(w.y2)) {
-        return { ok: false, error: `墙体 ${w.id} 的坐标包含非有限数值 (NaN/Infinity)` };
+        return { ok: false, error: `Wall ${w.id} has non-finite coordinates (NaN/Infinity)` };
       }
     }
     walls = obj.walls as RfWall[];
@@ -212,12 +212,12 @@ export function validateTopologyPayload(
   let customMissions: CustomMissionSpec[] = [];
   if (obj.customMissions !== undefined) {
     if (!Array.isArray(obj.customMissions)) {
-      return { ok: false, error: 'customMissions 字段必须是数组' };
+      return { ok: false, error: 'customMissions field must be an array' };
     }
     for (let i = 0; i < obj.customMissions.length; i++) {
       const m = obj.customMissions[i] as Partial<CustomMissionSpec>;
       if (!m || typeof m !== 'object' || typeof m.id !== 'string' || !Array.isArray(m.rules)) {
-        return { ok: false, error: `customMissions[${i}] 结构无效` };
+        return { ok: false, error: `customMissions[${i}] has invalid structure` };
       }
     }
     customMissions = obj.customMissions as CustomMissionSpec[];
@@ -257,17 +257,17 @@ export function validateExtensionPack(
   raw: unknown
 ): { ok: true; data: ExtensionPack } | { ok: false; error: string } {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { ok: false, error: '扩展包 JSON 必须是对象' };
+    return { ok: false, error: 'Extension pack JSON must be an object' };
   }
   const p = raw as Partial<ExtensionPack>;
   if (p.schema !== 'netsketch-pack/v1') {
-    return { ok: false, error: '扩展包 schema 必须为 netsketch-pack/v1' };
+    return { ok: false, error: 'Extension pack schema must be netsketch-pack/v1' };
   }
   if (typeof p.id !== 'string' || !p.id.trim() || typeof p.name !== 'string' || !p.name.trim()) {
-    return { ok: false, error: '扩展包缺少有效的 id 或 name' };
+    return { ok: false, error: 'Extension pack is missing a valid id or name' };
   }
   if (p.devices !== undefined) {
-    if (!Array.isArray(p.devices)) return { ok: false, error: 'devices 必须是数组' };
+    if (!Array.isArray(p.devices)) return { ok: false, error: 'devices must be an array' };
     for (const d of p.devices) {
       if (
         !d ||
@@ -276,13 +276,13 @@ export function validateExtensionPack(
         !d.id.trim() ||
         typeof d.label !== 'string'
       ) {
-        return { ok: false, error: '扩展包包含无效的自定义设备定义' };
+        return { ok: false, error: 'Extension pack contains an invalid custom device definition' };
       }
       if (!VALID_DEVICE_TYPES.has(d.baseType)) {
-        return { ok: false, error: `自定义设备 ${d.id} 引用了未知 baseType: ${String(d.baseType)}` };
+        return { ok: false, error: `Custom device ${d.id} references unknown baseType: ${String(d.baseType)}` };
       }
       if (!Array.isArray(d.stageIds) || d.stageIds.some((sid) => !BUILTIN_PIPELINE_STAGE_IDS.has(sid))) {
-        return { ok: false, error: `自定义设备 ${d.id} 包含未在白名单中的管线阶段` };
+        return { ok: false, error: `Custom device ${d.id} contains a pipeline stage not in the allowlist` };
       }
       if (d.iconDataUrl !== undefined) {
         if (
@@ -291,18 +291,18 @@ export function validateExtensionPack(
         ) {
           return {
             ok: false,
-            error: `自定义设备 ${d.id} 图标必须是安全的 png/jpeg/webp Base64 DataURL（禁止 SVG 脚本与外链）`,
+            error: `Custom device ${d.id} icon must be a safe png/jpeg/webp Base64 DataURL (SVG scripts and external URLs are forbidden)`,
           };
         }
       }
     }
   }
   if (p.scenarios !== undefined) {
-    if (!Array.isArray(p.scenarios)) return { ok: false, error: 'scenarios 必须是数组' };
+    if (!Array.isArray(p.scenarios)) return { ok: false, error: 'scenarios must be an array' };
     const scenarios = [];
     for (const sc of p.scenarios) {
       const check = validateTopologyPayload(sc);
-      if (!check.ok) return { ok: false, error: `扩展包场景 ${String(sc?.id)} 校验失败: ${check.error}` };
+      if (!check.ok) return { ok: false, error: `Extension pack scenario ${String(sc?.id)} validation failed: ${check.error}` };
       scenarios.push({ id: sc.id, name: sc.name, subtitle: sc.subtitle, description: sc.description, ...check.data });
     }
     return { ok: true, data: { ...p, scenarios } as ExtensionPack };

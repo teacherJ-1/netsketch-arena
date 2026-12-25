@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { Send, Swords, Cpu, Network, KeyRound, Award } from 'lucide-react';
 import {
   HostNode,
@@ -14,7 +14,7 @@ import { HandshakeSequenceRequest } from '../../engine/dispatch/handshakeRunner'
 import { useTopologyStore } from '../../store/topologyStore';
 import { useSessionStore } from '../../store/sessionStore';
 import { useUiStore } from '../../store/uiStore';
-import { useT } from '../../i18n';
+import { useBi, useT } from '../../i18n';
 import { PanelErrorBoundary } from './PanelErrorBoundary';
 import { ComposePanel } from '../panels/ComposePanel';
 import { WarfarePanel } from '../panels/WarfarePanel';
@@ -95,6 +95,24 @@ export const RightDockPanel: React.FC<RightDockPanelProps> = ({
   const ui = useUiStore();
   const session = useSessionStore();
   const t = useT();
+  const bi = useBi();
+  const lastHistoryCoalesceRef = useRef<{ key: string; at: number } | null>(null);
+
+  const handleUpdateNode = (id: string, patch: Partial<HostNode>, opts?: { coalesceKey?: string }) => {
+    const now = Date.now();
+    if (opts?.coalesceKey) {
+      const prev = lastHistoryCoalesceRef.current;
+      if (!prev || prev.key !== opts.coalesceKey || now - prev.at > 1200) {
+        topo.pushHistory();
+      }
+      lastHistoryCoalesceRef.current = { key: opts.coalesceKey, at: now };
+    } else {
+      lastHistoryCoalesceRef.current = null;
+      topo.pushHistory();
+    }
+    topo.setNodes((p) => p.map((n) => (n.id === id ? { ...n, ...patch } : n)));
+    topo.markDirty();
+  };
 
   return (
     <aside className="right-dock" style={{ width: ui.rightDockWidth }}>
@@ -120,7 +138,7 @@ export const RightDockPanel: React.FC<RightDockPanelProps> = ({
       </div>
 
       <div className="dock-content">
-        <PanelErrorBoundary panelName="右侧控制台" onExportDiagnostics={onExportDiagnostics}>
+        <PanelErrorBoundary panelName={bi('Right Dock', '右侧控制台')} onExportDiagnostics={onExportDiagnostics}>
           {ui.dockTab === 'compose' && (
             <ComposePanel
               nodes={topo.nodes}
@@ -144,17 +162,17 @@ export const RightDockPanel: React.FC<RightDockPanelProps> = ({
                 topo.pushHistory();
                 topo.setNodes((p) => p.map((n) => (n.id === id ? { ...n, sniffing: enabled } : n)));
                 topo.markDirty();
-                session.pushEvent('red', 'info', `混杂嗅探已${enabled ? '开启' : '关闭'}`, '', id);
+                session.pushEvent('red', 'info', bi(`Promiscuous sniffing ${enabled ? 'enabled' : 'disabled'}`, `混杂嗅探已${enabled ? '开启' : '关闭'}`), '', id);
               }}
               onStartMitm={onStartMitm}
               onStopAllMitm={() => {
                 session.setMitmSessions([]);
-                session.pushEvent('system', 'info', '已停止全部 MITM 会话', '');
+                session.pushEvent('system', 'info', bi('Stopped all MITM sessions', '已停止全部 MITM 会话'), '');
               }}
               onStartBotnetFlow={(flow) => {
                 topo.setFlows((prev) => [...prev, flow]);
                 onUpsertFlow(flow);
-                session.pushEvent('red', 'critical', flow.name, `目标 ${flow.targetId}，已注入拥塞引擎。`);
+                session.pushEvent('red', 'critical', flow.name, bi(`Target ${flow.targetId} injected into congestion engine.`, `目标 ${flow.targetId}，已注入拥塞引擎。`));
               }}
               onPortScan={(a, tgt) => {
                 void onPortScan(a, tgt);
@@ -177,12 +195,9 @@ export const RightDockPanel: React.FC<RightDockPanelProps> = ({
               selectedLink={selectedLink}
               allNodes={topo.nodes}
               subnets={topo.subnets}
-              onUpdateNode={(id, patch) => {
-                topo.pushHistory();
-                topo.setNodes((p) => p.map((n) => (n.id === id ? { ...n, ...patch } : n)));
-                topo.markDirty();
-              }}
+              onUpdateNode={handleUpdateNode}
               onUpdateLink={(id, patch) => {
+                lastHistoryCoalesceRef.current = null;
                 topo.pushHistory();
                 topo.setManualLinks((p) => p.map((l) => (l.id === id ? { ...l, ...patch } : l)));
                 topo.markDirty();
@@ -191,6 +206,7 @@ export const RightDockPanel: React.FC<RightDockPanelProps> = ({
               onDeleteLink={onDeleteLinkById}
               onReconvergeBgp={onTriggerBgpConverge}
               terminalActions={{
+                allLinks: effectiveLinks,
                 onSendPacket: async (o) =>
                   (
                     await sendPacketCore({
@@ -222,7 +238,7 @@ export const RightDockPanel: React.FC<RightDockPanelProps> = ({
                 topo.setSubnets((p) => [...p, s]);
                 ui.setActiveSubnetId(s.id);
                 topo.markDirty();
-                session.pushEvent('system', 'success', `新增 CIDR 子网：${s.cidr}`, s.name);
+                session.pushEvent('system', 'success', bi(`Added CIDR subnet: ${s.cidr}`, `新增 CIDR 子网：${s.cidr}`), s.name);
               }}
               onDeleteSubnet={(id) => {
                 topo.pushHistory();
@@ -269,8 +285,8 @@ export const RightDockPanel: React.FC<RightDockPanelProps> = ({
                 session.pushEvent(
                   'system',
                   'info',
-                  'DHCP 重分配子网',
-                  `节点已划入 ${sub.cidr} (${newIp})`,
+                  bi('DHCP Subnet Reassignment', 'DHCP 重分配子网'),
+                  bi(`Node assigned to ${sub.cidr} (${newIp})`, `节点已划入 ${sub.cidr} (${newIp})`),
                   hostId
                 );
               }}

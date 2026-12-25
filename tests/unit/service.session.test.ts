@@ -15,6 +15,8 @@ import { buildServerServiceResponse } from '../../src/engine/pipeline/appService
 import { lpmRoutingStage } from '../../src/engine/pipeline/lpmRoutingStage';
 import { PacketContext } from '../../src/engine/pipeline/types';
 import { executeHostCommand } from '../../src/engine/terminalEngine';
+import { matchesPacketDisplayFilter } from '../../src/components/panels/packetFilter';
+import { formatHexAsciiRows } from '../../src/components/panels/PacketHexDump';
 import { generateAuditReportMarkdown } from '../../src/engine/missions';
 import {
   createEnterprisePreset,
@@ -372,7 +374,7 @@ describe('L4/L7 Services, Bidirectional Responses, Sessions, CLI & Audit Report'
       trace: [],
     };
     const hijacked = buildServerServiceResponse(srv, hijackCtx, world);
-    expect(hijacked?.phaseLabel).toContain('会话劫持');
+    expect(hijacked?.phaseLabel).toContain('Session Hijacked');
     expect(hijacked?.payload).toContain('TOP_SECRET_GLOBAL_KEYS');
     expect(hijackCtx.trace.some((t) => t.startsWith('SESSION_HIJACKED:'))).toBe(true);
   });
@@ -409,8 +411,8 @@ describe('L4/L7 Services, Bidirectional Responses, Sessions, CLI & Audit Report'
         stp: eff.stp,
       },
     });
-    expect(emptyMd).toContain('待演练');
-    expect(emptyMd).not.toContain('S (企业卓越)');
+    expect(emptyMd).toContain('Pending');
+    expect(emptyMd).not.toContain('S (Enterprise Grade)');
 
     const firstNode = bb.nodes[0]!;
     const cliOut = await executeHostCommand('ifconfig', {
@@ -424,5 +426,120 @@ describe('L4/L7 Services, Bidirectional Responses, Sessions, CLI & Audit Report'
       onDnsLookup: async () => '10.0.20.10',
     });
     expect(cliOut.join('\n')).toContain(firstNode.ip);
+  });
+
+  it('executes NetOps CLI commands (show bgp, show conntrack, show interfaces, traceroute) and packet display filter / hex dump', async () => {
+    const ent = createEnterprisePreset();
+    const eff = computeEffectiveLinks(ent.nodes, ent.links, []);
+    const alice = ent.nodes.find((n) => n.id === 'pc-alice')!;
+    const web = ent.nodes.find((n) => n.id === 'srv-web')!;
+    const routerWithState = {
+      ...ent.nodes.find((n) => n.id === 'rt-core')!,
+      asNumber: 65001,
+      rpkiEnabled: true,
+      bgpTable: [
+        {
+          prefix: '100.64.30.0/24',
+          originAs: 65300,
+          asPath: [65200, 65300],
+          nextHopIp: '203.0.113.1',
+          nextHopNodeId: 'isp',
+          localPref: 200,
+          rpkiStatus: 'VALID' as const,
+        },
+      ],
+      conntrack: [
+        {
+          fiveTuple: '192.168.10.11:51000->10.0.20.10:443/HTTPS',
+          state: 'ESTABLISHED' as const,
+          expiresAtTick: 400,
+          natMapped: { ip: '203.0.113.7', port: 56000 },
+        },
+      ],
+    };
+
+    const baseCtx = {
+      allNodes: ent.nodes,
+      allLinks: eff.links,
+      onSendPacket: async () => 'ok',
+      onPortScan: async () => 'open',
+      onStartArpSpoof: () => 'ok',
+      onToggleSniff: () => {},
+      onAddFirewallDeny: () => {},
+    };
+
+    const bgpOut = (await executeHostCommand('show bgp', { ...baseCtx, host: routerWithState })).join('\n');
+    expect(bgpOut).toContain('100.64.30.0/24');
+    expect(bgpOut).toContain('65200 65300');
+    expect(bgpOut).toContain('RPKI=ENFORCED');
+
+    const ctOut = (await executeHostCommand('show conntrack', { ...baseCtx, host: routerWithState })).join('\n');
+    expect(ctOut).toContain('ESTABLISHED');
+    expect(ctOut).toContain('203.0.113.7:56000');
+
+    const ifOut = (await executeHostCommand('show interfaces', { ...baseCtx, host: routerWithState })).join('\n');
+    expect(ifOut).toContain('eth0');
+    expect(ifOut).toContain(routerWithState.ip);
+
+    const traceOut = (
+      await executeHostCommand(`traceroute ${web.ip}`, { ...baseCtx, host: alice })
+    ).join('\n');
+    expect(traceOut).toContain(`traceroute to ${web.name}`);
+    expect(traceOut).toContain(web.ip);
+
+    // Display filter & Hex+ASCII dump helpers
+    const nodeMap = new Map(ent.nodes.map((n) => [n.id, n]));
+    const samplePkt = {
+      id: 'pkt-1',
+      timestamp: Date.now(),
+      sourceId: alice.id,
+      targetId: web.id,
+      srcIp: alice.ip,
+      dstIp: web.ip,
+      srcMac: alice.mac,
+      dstMac: web.mac,
+      srcPort: 54321,
+      dstPort: 443,
+      medium: 'ethernet' as const,
+      protocol: 'HTTPS' as const,
+      plaintext: 'GET /secret',
+      deliveredText: '',
+      crypto: {
+        backend: 'webcrypto-ts' as const,
+        actualPrimitive: 'AES-256-GCM',
+        envelopeId: 'e1',
+        algorithm: 'aes-256-gcm' as const,
+        keyBits: 256,
+        ivHex: '',
+        nonceHex: '',
+        authTagHex: '',
+        wrappedKeyHex: '',
+        ciphertextHex: '',
+        ciphertextBase64: '',
+        decryptedPreview: '',
+        hashAlgo: 'sha256' as const,
+        digestHex: '',
+        signatureMode: 'none' as const,
+        signatureHex: '',
+        signatureValid: true,
+        keyExchangeInfo: '',
+      },
+      pathNodeIds: [alice.id, web.id],
+      hopIndex: 0,
+      progress: 1,
+      status: 'blocked' as const,
+      blockReason: 'ACL_DENY',
+      interceptedBy: [],
+      attackerReadable: false,
+      attackKind: 'none' as const,
+      ttl: 63,
+      sizeBytes: 90,
+    };
+    expect(matchesPacketDisplayFilter(samplePkt, 'proto:https port:443 status:blocked', nodeMap)).toBe(true);
+    expect(matchesPacketDisplayFilter(samplePkt, 'proto:dns', nodeMap)).toBe(false);
+
+    const hexRows = formatHexAsciiRows(new Uint8Array([0x48, 0x65, 0x6c, 0x6c, 0x6f, 0x00]));
+    expect(hexRows[0]).toContain('0000  48 65 6c 6c 6f 00');
+    expect(hexRows[0]).toContain('|Hello.');
   });
 });

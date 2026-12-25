@@ -46,7 +46,7 @@ export const sandboxScriptStage: PipelineStage = {
       return 'redirect';
     }
     if (res.outcome === 'drop') {
-      ctx.dropReason = res.dropReason || `SCRIPT_DROP: ${node.name} 自定义微脚本拦截`;
+      ctx.dropReason = res.dropReason || `SCRIPT_DROP: ${node.name} custom micro-script dropped packet`;
       ctx.droppedByNodeId = node.id;
       ctx.trace.push(`SCRIPT_DROP:${node.name}`);
       return 'drop';

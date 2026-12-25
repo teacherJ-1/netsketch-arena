@@ -234,7 +234,7 @@ export function buildTcpTlsSequence(params: {
         direction: 'forward',
         protocol,
         phaseLabel: shouldDrop
-          ? `WIN#${batchId} [${segIdx + 1}/${segments.length}] 丢包!`
+          ? `WIN#${batchId} [${segIdx + 1}/${segments.length}] DROP!`
           : `WIN#${batchId} [${segIdx + 1}/${segments.length}]`,
         tcpFlags: 'PSH,ACK',
         seqNum: segSeq,
@@ -258,7 +258,7 @@ export function buildTcpTlsSequence(params: {
           stepIndex: frames.length,
           direction: 'forward',
           protocol,
-          phaseLabel: `TCP 重传 [${lost.segIdx + 1}/${segments.length}]`,
+          phaseLabel: `TCP Retrans [${lost.segIdx + 1}/${segments.length}]`,
           tcpFlags: 'PSH,ACK,RTX',
           seqNum: lost.seq,
           ackNum: seqS,

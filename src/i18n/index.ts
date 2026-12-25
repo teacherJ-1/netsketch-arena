@@ -14,6 +14,19 @@ export function getMessages(locale: Locale): I18nMessages {
   return DICTS[locale];
 }
 
+export function useLocale(): Locale {
+  return useUiStore((s) => s.locale);
+}
+
+export function bi(en: string, zh: string): string {
+  return useUiStore.getState().locale === 'en-US' ? en : zh;
+}
+
+export function useBi(): (en: string, zh: string) => string {
+  const locale = useUiStore((s) => s.locale);
+  return locale === 'en-US' ? (en) => en : (_en, zh) => zh;
+}
+
 export function useT(): I18nMessages {
   const locale = useUiStore((s) => s.locale);
   return DICTS[locale];

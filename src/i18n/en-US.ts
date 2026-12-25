@@ -36,7 +36,7 @@ export const enUS: I18nMessages = {
   themeDark: 'Dark Chalk',
   themeLight: 'Sketch Paper',
   themeToggleTitle: 'Toggle Light Sketch / Dark Chalkboard Theme',
-  localeToggleTitle: 'Switch Language / 切换中英文界面',
+  localeToggleTitle: 'Switch Language (English / Chinese)',
   statEncrypted: 'Enc',
   statIntercepted: 'Tap',
   statBlocked: 'Blk',

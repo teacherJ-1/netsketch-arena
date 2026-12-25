@@ -5,6 +5,9 @@ import { generateAuditReportMarkdown } from '../engine/missions';
 import { exportPacketsToPcap } from '../engine/pcapExporter';
 import { useTopologyStore } from '../store/topologyStore';
 import { useSessionStore } from '../store/sessionStore';
+import { useUiStore } from '../store/uiStore';
+import { bi } from '../i18n';
+import { getLocalizedPresetName } from '../i18n/detectLocale';
 
 export function useAuditReportExport() {
   const handleExportAuditReport = useCallback(async () => {
@@ -12,10 +15,15 @@ export function useAuditReportExport() {
       const topo = useTopologyStore.getState();
       const session = useSessionStore.getState();
       const allPresets = [...SCENARIO_PRESETS, ...topo.extraPresets];
-      const presetName = allPresets.find((p) => p.id === topo.activePresetId)?.name || '自定义沙盘';
+      const locale = useUiStore.getState().locale;
+      const rawPreset = allPresets.find((p) => p.id === topo.activePresetId);
+      const presetName = rawPreset
+        ? getLocalizedPresetName(rawPreset.id, rawPreset.name, locale)
+        : bi('Custom Sandbox', '自定义沙盘');
       const md = generateAuditReportMarkdown({
         presetName,
         subnets: topo.subnets,
+        locale,
         ctx: {
           nodes: topo.nodes,
           links: session.effectiveLinks,
@@ -27,12 +35,15 @@ export function useAuditReportExport() {
           stp: session.stp,
         },
       });
-      const filename = `NetSketch-安全审计报告-${topo.activePresetId}.md`;
+      const filename = bi(
+        `NetSketch-Security-Audit-${topo.activePresetId}.md`,
+        `NetSketch-安全审计报告-${topo.activePresetId}.md`
+      );
       if (window.netSketchBridge?.isElectron && window.netSketchBridge.saveTextReport) {
         const res = await window.netSketchBridge.saveTextReport(filename, md);
         if (!res.canceled) {
-          session.pushEvent('blue', 'success', '安全审计报告已导出', res.filePath || '');
-          session.showToast('安全审计报告已导出', 'success');
+          session.pushEvent('blue', 'success', bi('Security audit report exported', '安全审计报告已导出'), res.filePath || '');
+          session.showToast(bi('Security audit report exported', '安全审计报告已导出'), 'success');
         }
         return;
       }
@@ -43,11 +54,17 @@ export function useAuditReportExport() {
       a.download = filename;
       a.click();
       URL.revokeObjectURL(url);
-      session.showToast('安全审计报告已下载', 'success');
+      session.showToast(bi('Security audit report downloaded', '安全审计报告已下载'), 'success');
     } catch (err) {
       useSessionStore
         .getState()
-        .showToast(`审计报告导出失败: ${err instanceof Error ? err.message : String(err)}`, 'error');
+        .showToast(
+          bi(
+            `Audit report export failed: ${err instanceof Error ? err.message : String(err)}`,
+            `审计报告导出失败: ${err instanceof Error ? err.message : String(err)}`
+          ),
+          'error'
+        );
     }
   }, []);
 
@@ -66,8 +83,8 @@ export function useAuditReportExport() {
       if (window.netSketchBridge?.exportDiagnosticBundle) {
         const res = await window.netSketchBridge.exportDiagnosticBundle(snap);
         if (!res.canceled) {
-          session.pushEvent('system', 'success', '已导出脱敏诊断包', res.filePath || '');
-          session.showToast('已导出脱敏诊断包', 'success');
+          session.pushEvent('system', 'success', bi('Sanitized diagnostics exported', '已导出脱敏诊断包'), res.filePath || '');
+          session.showToast(bi('Sanitized diagnostics exported', '已导出脱敏诊断包'), 'success');
         }
         return;
       }
@@ -89,19 +106,30 @@ export function useAuditReportExport() {
       a.download = `netsketch-diagnostics-${Date.now()}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      session.showToast('诊断包已下载', 'success');
+      session.showToast(bi('Diagnostics downloaded', '诊断包已下载'), 'success');
     } catch (err) {
       useSessionStore
         .getState()
-        .showToast(`诊断包导出失败: ${err instanceof Error ? err.message : String(err)}`, 'error');
+        .showToast(
+          bi(
+            `Diagnostics export failed: ${err instanceof Error ? err.message : String(err)}`,
+            `诊断包导出失败: ${err instanceof Error ? err.message : String(err)}`
+          ),
+          'error'
+        );
     }
   }, []);
 
   const handleExportPcapQuick = useCallback(async () => {
     const session = useSessionStore.getState();
     if (session.packets.length === 0) {
-      session.pushEvent('system', 'warning', '暂无抓包可导出', '请先发送至少一个数据包后再导出 .pcap');
-      session.showToast('暂无抓包可导出', 'error');
+      session.pushEvent(
+        'system',
+        'warning',
+        bi('No captured packets to export', '暂无抓包可导出'),
+        bi('Send at least one packet before exporting .pcap', '请先发送至少一个数据包后再导出 .pcap')
+      );
+      session.showToast(bi('No captured packets to export', '暂无抓包可导出'), 'error');
       return;
     }
     try {
@@ -110,8 +138,8 @@ export function useAuditReportExport() {
       if (window.netSketchBridge?.savePcapBinary) {
         const res = await window.netSketchBridge.savePcapBinary(filename, bytes);
         if (!res.canceled) {
-          session.pushEvent('system', 'success', '已导出标准 .pcap', res.filePath || filename);
-          session.showToast(`已导出 ${bytes.length} B .pcap`, 'success');
+          session.pushEvent('system', 'success', bi('Exported standard .pcap', '已导出标准 .pcap'), res.filePath || filename);
+          session.showToast(bi(`Exported ${bytes.length} B .pcap`, `已导出 ${bytes.length} B .pcap`), 'success');
         }
         return;
       }
@@ -122,9 +150,15 @@ export function useAuditReportExport() {
       a.download = filename;
       a.click();
       URL.revokeObjectURL(url);
-      session.showToast(`已下载 ${bytes.length} B .pcap`, 'success');
+      session.showToast(bi(`Downloaded ${bytes.length} B .pcap`, `已下载 ${bytes.length} B .pcap`), 'success');
     } catch (err) {
-      session.showToast(`PCAP 导出失败: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      session.showToast(
+        bi(
+          `PCAP export failed: ${err instanceof Error ? err.message : String(err)}`,
+          `PCAP 导出失败: ${err instanceof Error ? err.message : String(err)}`
+        ),
+        'error'
+      );
     }
   }, []);
 

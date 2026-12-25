@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Plus, Shield } from 'lucide-react';
 import { AppProtocol, CustomIdsRule, HostNode } from '../../engine/types';
+import { useBi, useLocale } from '../../i18n';
 
 interface HostSecurityTabProps {
   node: HostNode;
@@ -9,13 +10,15 @@ interface HostSecurityTabProps {
 }
 
 export const HostSecurityTab: React.FC<HostSecurityTabProps> = ({ node, allNodes, onUpdateNode }) => {
+  const locale = useLocale();
+  const bi = useBi();
   const [newAclIp, setNewAclIp] = useState('192.168.10.66');
   const [newAclDstIp, setNewAclDstIp] = useState('ANY');
   const [newAclProto, setNewAclProto] = useState<AppProtocol | 'ANY'>('ANY');
   const [newAclAction, setNewAclAction] = useState<'DENY' | 'ALLOW' | 'RATE_LIMIT' | 'MIRROR_SPAN'>('DENY');
   const [newAclState, setNewAclState] = useState<'ANY' | 'NEW' | 'ESTABLISHED'>('ANY');
 
-  const [wafName, setWafName] = useState('拦截 SQLi / /admin');
+  const [wafName, setWafName] = useState(locale === 'en-US' ? 'Block SQLi / /admin' : '拦截 SQLi / /admin');
   const [wafPhase, setWafPhase] = useState<CustomIdsRule['matchPhase']>('any');
   const [wafPattern, setWafPattern] = useState('UNION SELECT|/admin');
   const [wafAction, setWafAction] = useState<CustomIdsRule['action']>('drop');
@@ -26,7 +29,7 @@ export const HostSecurityTab: React.FC<HostSecurityTabProps> = ({ node, allNodes
       {/* Defense toggles & active Conntrack */}
       <div className="sketch-card stack-xs">
         <div className="section-label">
-          <span>主机安全与抗攻击开关</span>
+          <span>{bi('Host Defense & Anti-Attack Toggles', '主机安全与抗攻击开关')}</span>
         </div>
         <div className="row-wrap text-xs">
           <label className="row-xs" style={{ cursor: 'pointer' }}>
@@ -35,7 +38,7 @@ export const HostSecurityTab: React.FC<HostSecurityTabProps> = ({ node, allNodes
               checked={node.daiEnabled}
               onChange={(e) => onUpdateNode(node.id, { daiEnabled: e.target.checked })}
             />
-            DAI 防 ARP 欺骗
+            {bi('DAI (Anti-ARP Spoof)', 'DAI 防 ARP 欺骗')}
           </label>
           <label className="row-xs" style={{ cursor: 'pointer' }}>
             <input
@@ -43,7 +46,7 @@ export const HostSecurityTab: React.FC<HostSecurityTabProps> = ({ node, allNodes
               checked={node.idsEnabled}
               onChange={(e) => onUpdateNode(node.id, { idsEnabled: e.target.checked })}
             />
-            IDS 入侵检测
+            {bi('IDS Intrusion Detection', 'IDS 入侵检测')}
           </label>
           <label className="row-xs" style={{ cursor: 'pointer' }}>
             <input
@@ -51,7 +54,7 @@ export const HostSecurityTab: React.FC<HostSecurityTabProps> = ({ node, allNodes
               checked={node.honeypot}
               onChange={(e) => onUpdateNode(node.id, { honeypot: e.target.checked })}
             />
-            蜜罐诱捕
+            {bi('Honeypot Decoy', '蜜罐诱捕')}
           </label>
           <label className="row-xs" style={{ cursor: 'pointer' }}>
             <input
@@ -64,7 +67,12 @@ export const HostSecurityTab: React.FC<HostSecurityTabProps> = ({ node, allNodes
         </div>
         {node.conntrack && node.conntrack.length > 0 && (
           <div className="mono-box mono-xs" style={{ background: '#EEF5FF' }}>
-            <b>有状态连接跟踪 (Conntrack · {node.conntrack.length}):</b>
+            <b>
+              {bi(
+                `Stateful Conntrack (${node.conntrack.length}):`,
+                `有状态连接跟踪 (Conntrack · ${node.conntrack.length}):`
+              )}
+            </b>
             {node.conntrack.slice(0, 6).map((ct, idx) => (
               <div key={idx}>
                 {ct.fiveTuple} [{ct.state}]
@@ -81,7 +89,7 @@ export const HostSecurityTab: React.FC<HostSecurityTabProps> = ({ node, allNodes
         node.type === 'cdn_edge') && (
         <div className="sketch-card amber-tint stack-xs">
           <div className="section-label">
-            <span>PKI TLS 证书与 Pinning</span>
+            <span>{bi('PKI TLS Certificate & Pinning', 'PKI TLS 证书与 Pinning')}</span>
             {node.tlsCert ? (
               <span className={`tag ${node.tlsCert.revoked ? 'red' : 'teal'}`}>
                 {node.tlsCert.revoked ? 'REVOKED' : 'VALID'}
@@ -102,7 +110,7 @@ export const HostSecurityTab: React.FC<HostSecurityTabProps> = ({ node, allNodes
                   })
                 }
               >
-                签发证书
+                {bi('Issue Cert', '签发证书')}
               </button>
             )}
           </div>
@@ -111,7 +119,7 @@ export const HostSecurityTab: React.FC<HostSecurityTabProps> = ({ node, allNodes
               <div className="mono-box">
                 CN: <b>{node.tlsCert.subjectCn}</b> | CA: {node.tlsCert.issuerCaId}
                 <br />
-                有效期: T+{node.tlsCert.validFromTick} ~ T+{node.tlsCert.validToTick}
+                {bi('Validity:', '有效期:')} T+{node.tlsCert.validFromTick} ~ T+{node.tlsCert.validToTick}
                 {node.tlsCert.pinnedFingerprint ? ` | Pin: ${node.tlsCert.pinnedFingerprint}` : ''}
               </div>
               <button
@@ -122,7 +130,9 @@ export const HostSecurityTab: React.FC<HostSecurityTabProps> = ({ node, allNodes
                   })
                 }
               >
-                {node.tlsCert.revoked ? '恢复证书有效' : '模拟吊销证书 (CRL)'}
+                {node.tlsCert.revoked
+                  ? bi('Restore Certificate', '恢复证书有效')
+                  : bi('Revoke Certificate (CRL)', '模拟吊销证书 (CRL)')}
               </button>
             </div>
           )}
@@ -132,31 +142,33 @@ export const HostSecurityTab: React.FC<HostSecurityTabProps> = ({ node, allNodes
       {/* Custom L7 WAF / IDS Rule Engine */}
       <div className="sketch-card blue-tint stack-xs">
         <div className="section-label">
-          <span>自定义 L7 WAF / IDS 规则 ({node.customIdsRules?.length || 0})</span>
+          <span>
+            {bi('Custom L7 WAF / IDS Rules', '自定义 L7 WAF / IDS 规则')} ({node.customIdsRules?.length || 0})
+          </span>
         </div>
         <div className="grid-2" style={{ gap: 4 }}>
           <input
             className="sketch-input"
             value={wafName}
             onChange={(e) => setWafName(e.target.value)}
-            placeholder="规则名称"
+            placeholder={bi('Rule name', '规则名称')}
           />
           <select
             className="sketch-select"
             value={wafPhase}
             onChange={(e) => setWafPhase(e.target.value as CustomIdsRule['matchPhase'])}
           >
-            <option value="any">全报文匹配</option>
-            <option value="uri">URI 路径</option>
+            <option value="any">{bi('Full Packet', '全报文匹配')}</option>
+            <option value="uri">{bi('URI Path', 'URI 路径')}</option>
             <option value="header">HTTP Header</option>
-            <option value="payload">Payload 正文</option>
+            <option value="payload">{bi('Payload Body', 'Payload 正文')}</option>
           </select>
         </div>
         <input
           className="sketch-input mono-sm"
           value={wafPattern}
           onChange={(e) => setWafPattern(e.target.value)}
-          placeholder="正则或关键词 (如 UNION SELECT|/admin)"
+          placeholder={bi('Regex or keyword (e.g. UNION SELECT|/admin)', '正则或关键词 (如 UNION SELECT|/admin)')}
         />
         <div className="row-xs">
           <select
@@ -165,10 +177,10 @@ export const HostSecurityTab: React.FC<HostSecurityTabProps> = ({ node, allNodes
             value={wafAction}
             onChange={(e) => setWafAction(e.target.value as CustomIdsRule['action'])}
           >
-            <option value="drop">直接丢弃 (DROP)</option>
-            <option value="alert">仅告警记录 (ALERT)</option>
-            <option value="quarantine_src">隔离源主机 (QUARANTINE)</option>
-            <option value="redirect_honeypot">静默引流蜜罐 (HONEYPOT)</option>
+            <option value="drop">{bi('Drop Packet (DROP)', '直接丢弃 (DROP)')}</option>
+            <option value="alert">{bi('Log Alert Only (ALERT)', '仅告警记录 (ALERT)')}</option>
+            <option value="quarantine_src">{bi('Quarantine Source (QUARANTINE)', '隔离源主机 (QUARANTINE)')}</option>
+            <option value="redirect_honeypot">{bi('Redirect to Honeypot (HONEYPOT)', '静默引流蜜罐 (HONEYPOT)')}</option>
           </select>
           {wafAction === 'redirect_honeypot' && (
             <select
@@ -177,7 +189,7 @@ export const HostSecurityTab: React.FC<HostSecurityTabProps> = ({ node, allNodes
               value={wafHoneypotId}
               onChange={(e) => setWafHoneypotId(e.target.value)}
             >
-              <option value="">自动选蜜罐节点</option>
+              <option value="">{bi('Auto-select honeypot', '自动选蜜罐节点')}</option>
               {allNodes
                 .filter((x) => x.id !== node.id)
                 .map((x) => (
@@ -193,7 +205,7 @@ export const HostSecurityTab: React.FC<HostSecurityTabProps> = ({ node, allNodes
               if (!wafPattern.trim()) return;
               const rule: CustomIdsRule = {
                 id: `waf-${Date.now()}`,
-                name: wafName.trim() || '自定义WAF',
+                name: wafName.trim() || bi('Custom WAF', '自定义WAF'),
                 enabled: true,
                 matchPhase: wafPhase,
                 pattern: wafPattern.trim(),
@@ -203,7 +215,7 @@ export const HostSecurityTab: React.FC<HostSecurityTabProps> = ({ node, allNodes
               onUpdateNode(node.id, { customIdsRules: [...(node.customIdsRules || []), rule] });
             }}
           >
-            <Plus size={11} /> 添加
+            <Plus size={11} /> {bi('Add', '添加')}
           </button>
         </div>
         {(node.customIdsRules || []).map((r) => (
@@ -230,8 +242,8 @@ export const HostSecurityTab: React.FC<HostSecurityTabProps> = ({ node, allNodes
       <div className="sketch-card stack-xs">
         <div className="section-label">
           <span>
-            <Shield size={12} style={{ verticalAlign: -2 }} /> 状态防火墙 ACL 规则 (
-            {node.firewallRules.length})
+            <Shield size={12} style={{ verticalAlign: -2 }} />{' '}
+            {bi('Stateful Firewall ACL Rules', '状态防火墙 ACL 规则')} ({node.firewallRules.length})
           </span>
         </div>
         <div className="row-xs">
@@ -239,13 +251,13 @@ export const HostSecurityTab: React.FC<HostSecurityTabProps> = ({ node, allNodes
             className="sketch-input mono-sm"
             value={newAclIp}
             onChange={(e) => setNewAclIp(e.target.value)}
-            placeholder="源 IP/CIDR/ANY"
+            placeholder={bi('Src IP / CIDR / ANY', '源 IP/CIDR/ANY')}
           />
           <input
             className="sketch-input mono-sm"
             value={newAclDstIp}
             onChange={(e) => setNewAclDstIp(e.target.value)}
-            placeholder="目的 IP/ANY"
+            placeholder={bi('Dst IP / ANY', '目的 IP/ANY')}
           />
         </div>
         <div className="row-xs">
@@ -257,10 +269,10 @@ export const HostSecurityTab: React.FC<HostSecurityTabProps> = ({ node, allNodes
               setNewAclAction(e.target.value as 'DENY' | 'ALLOW' | 'RATE_LIMIT' | 'MIRROR_SPAN')
             }
           >
-            <option value="DENY">DENY 拦截</option>
-            <option value="ALLOW">ALLOW 放行</option>
-            <option value="RATE_LIMIT">RATE_LIMIT 限速</option>
-            <option value="MIRROR_SPAN">MIRROR_SPAN 镜像</option>
+            <option value="DENY">{bi('DENY (Block)', 'DENY 拦截')}</option>
+            <option value="ALLOW">{bi('ALLOW (Permit)', 'ALLOW 放行')}</option>
+            <option value="RATE_LIMIT">{bi('RATE_LIMIT (Throttle)', 'RATE_LIMIT 限速')}</option>
+            <option value="MIRROR_SPAN">{bi('MIRROR_SPAN (Mirror)', 'MIRROR_SPAN 镜像')}</option>
           </select>
           <select
             className="sketch-select"
@@ -282,9 +294,9 @@ export const HostSecurityTab: React.FC<HostSecurityTabProps> = ({ node, allNodes
             value={newAclState}
             onChange={(e) => setNewAclState(e.target.value as 'ANY' | 'NEW' | 'ESTABLISHED')}
           >
-            <option value="ANY">状态:ANY</option>
-            <option value="NEW">仅 NEW</option>
-            <option value="ESTABLISHED">已建立</option>
+            <option value="ANY">{bi('State: ANY', '状态:ANY')}</option>
+            <option value="NEW">{bi('NEW Only', '仅 NEW')}</option>
+            <option value="ESTABLISHED">{bi('ESTABLISHED', '已建立')}</option>
           </select>
           <button
             className="sketch-btn sm danger"
@@ -308,11 +320,13 @@ export const HostSecurityTab: React.FC<HostSecurityTabProps> = ({ node, allNodes
               })
             }
           >
-            <Plus size={12} /> 添加
+            <Plus size={12} /> {bi('Add', '添加')}
           </button>
         </div>
         {node.firewallRules.length === 0 ? (
-          <div className="text-xs text-muted">暂无自定义规则（默认放行）。</div>
+          <div className="text-xs text-muted">
+            {bi('No custom rules (default allow).', '暂无自定义规则（默认放行）。')}
+          </div>
         ) : (
           node.firewallRules.map((r) => (
             <div key={r.id} className="sub-row-card row-between mono-xs" style={{ background: '#fdeaea' }}>

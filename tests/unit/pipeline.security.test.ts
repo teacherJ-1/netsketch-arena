@@ -559,5 +559,94 @@ describe('9-Stage Pipeline, Stateful Conntrack, WAF/IDS, PKI & Micro-Script VM',
     expect(
       runSandboxedMicroScript(orScript, { ...baseCtx, dstPort: 80, payload: 'VAL=A||B' }, {}).traces
     ).toContain('QUOTED_OR_MATCH');
+
+    // Quoted string literals containing forbidden host identifier words (e.g. "fetch") must be allowed.
+    const quotedFetchRule = 'if pkt.payload contains "fetch" then drop "BLOCKED_FETCH_PAYLOAD"';
+    expect(validateMicroScript(quotedFetchRule).ok).toBe(true);
+    expect(
+      runSandboxedMicroScript(quotedFetchRule, { ...baseCtx, payload: 'GET /api/fetch-users' }, {}).dropReason
+    ).toBe('BLOCKED_FETCH_PAYLOAD');
+    expect(validateMicroScript('fetch("https://evil.example")').ok).toBe(false);
+  });
+
+  it('rewrites egress ctx.srcIp/srcPort on NAT router so downstream firewalls observe real NAT public IP', () => {
+    const cli = ensureNodeInterfaces(
+      makeNode({ id: 'cli', name: 'LAN-PC', type: 'pc', ip: '192.168.10.25', cidr: '192.168.10.0/24' })
+    );
+    const natGw = ensureNodeInterfaces(
+      makeNode({
+        id: 'nat-gw',
+        name: 'NAT-GW',
+        type: 'router',
+        ip: '192.168.10.1',
+        cidr: '192.168.10.0/24',
+        natEnabled: true,
+        natPublicIp: '203.0.113.50',
+        routes: [
+          { destinationCidr: '198.51.100.0/24', nextHop: '198.51.100.1', interfaceName: 'eth0', metric: 1, proto: 'S' },
+        ],
+      })
+    );
+    const wanFw = ensureNodeInterfaces(
+      makeNode({
+        id: 'wan-fw',
+        name: 'WAN-FW',
+        type: 'blue_firewall',
+        ip: '198.51.100.1',
+        cidr: '198.51.100.0/24',
+        firewallRules: [
+          {
+            id: 'deny-nat-pub',
+            action: 'DENY',
+            sourceIp: '203.0.113.50',
+            protocol: 'ANY',
+            port: 'ANY',
+            enabled: true,
+            comment: 'deny nat public ip',
+          },
+        ],
+        routes: [
+          { destinationCidr: '198.51.100.0/24', nextHop: '0.0.0.0', interfaceName: 'eth0', metric: 0, proto: 'C' },
+        ],
+      })
+    );
+    const srv = ensureNodeInterfaces(
+      makeNode({ id: 'srv', name: 'WAN-Srv', type: 'server', ip: '198.51.100.10', cidr: '198.51.100.0/24' })
+    );
+    const links = [
+      { id: 'l1', sourceId: 'cli', targetId: 'nat-gw', medium: 'ethernet' as const, bandwidthMbps: 1000, latencyMs: 1, lossRate: 0, linkSecurity: 'none' as const, active: true, jammed: false },
+      { id: 'l2', sourceId: 'nat-gw', targetId: 'wan-fw', medium: 'fiber_wan' as const, bandwidthMbps: 1000, latencyMs: 2, lossRate: 0, linkSecurity: 'none' as const, active: true, jammed: false },
+      { id: 'l3', sourceId: 'wan-fw', targetId: 'srv', medium: 'ethernet' as const, bandwidthMbps: 1000, latencyMs: 1, lossRate: 0, linkSecurity: 'none' as const, active: true, jammed: false },
+    ];
+    const ctx: import('../../src/engine/pipeline/types').PacketContext = {
+      id: 'p-nat',
+      sourceId: 'cli',
+      targetId: 'srv',
+      currentNodeId: 'cli',
+      srcIp: '192.168.10.25',
+      dstIp: '198.51.100.10',
+      srcPort: 51000,
+      dstPort: 443,
+      protocol: 'HTTPS',
+      vlanId: 10,
+      ttl: 64,
+      sizeBytes: 120,
+      crypto: 'tls13-aes-256-gcm',
+      attackKind: 'none',
+      payload: 'GET /',
+      extraLatencyMs: 0,
+      trace: [],
+    };
+    const res = defaultPipelineRegistry.runPath(
+      ctx,
+      { tick: 1, nodes: [cli, natGw, wanFw, srv], links, walls: [], subnets: [], vpnTunnels: [], mitmSessions: [], linkLoads: {}, spanMirroredPackets: [] },
+      ['cli', 'nat-gw', 'wan-fw', 'srv'],
+      ['l1', 'l2', 'l3']
+    );
+    expect(ctx.natOriginalSrcIp).toBe('192.168.10.25');
+    expect(ctx.srcIp).toBe('203.0.113.50');
+    expect(res.outcome).toBe('drop');
+    expect(res.droppedByNodeId).toBe('wan-fw');
+    expect(res.dropReason).toContain('deny nat public ip');
   });
 });

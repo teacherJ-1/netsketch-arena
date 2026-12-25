@@ -108,6 +108,17 @@ export interface NetSketchBridge {
   getUpdaterStatus?: () => Promise<UpdaterStatusSnapshot>;
   setUpdateFeedUrl?: (url: string) => Promise<{ ok: boolean; error?: string; state?: UpdaterStatusSnapshot }>;
   checkUpdatesNow?: (overrideUrl?: string) => Promise<UpdaterStatusSnapshot | null>;
+  downloadAndVerifyUpdate?: (
+    downloadUrl: string,
+    expectedSha256: string
+  ) => Promise<{
+    ok: boolean;
+    verified: boolean;
+    canceled?: boolean;
+    filePath?: string;
+    bytes?: number;
+    error?: string;
+  }>;
   listPluginPacks?: () => Promise<Array<{ fileName: string; raw: unknown }>>;
 }
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Skull, Shield, Radio, Radar, Zap, RefreshCw, Lock, Ban, Flame, Eye } from 'lucide-react';
 import { HostNode, MitmRule, MitmSession, TrafficFlowSpec } from '../../engine/types';
+import { useBi } from '../../i18n';
 
 interface WarfarePanelProps {
   nodes: HostNode[];
@@ -46,6 +47,7 @@ export const WarfarePanel: React.FC<WarfarePanelProps> = ({
   onBlueQuarantineRed,
   onBlueAddAclBlock,
 }) => {
+  const bi = useBi();
   const redNodes = nodes.filter((n) => n.type === 'red_attacker');
   const victimCandidates = nodes.filter((n) => n.type !== 'red_attacker');
   const blueFirewalls = nodes.filter(
@@ -98,16 +100,19 @@ export const WarfarePanel: React.FC<WarfarePanelProps> = ({
           <img className="team-avatar red" src="./assets/avatars/red_fox.png" alt="Red Fox" />
           <div>
             <div style={{ fontWeight: 900, color: '#9E1C1C', fontSize: 13 }}>
-              红队渗透控制台 · RED FOX OPS
+              {bi('RED FOX OPS · Red Team Console', '红队渗透控制台 · RED FOX OPS')}
             </div>
             <div style={{ fontSize: 11, color: '#7a2b2b' }}>
-              无线嗅探 · ARP 欺骗 MITM · 端口扫描 · SYN 泛洪 · 重放 · RF 干扰
+              {bi(
+                'Sniffing · ARP MITM · Port Scan · SYN Flood · Replay · RF Jam',
+                '无线嗅探 · ARP 欺骗 MITM · 端口扫描 · SYN 泛洪 · 重放 · RF 干扰'
+              )}
             </div>
           </div>
         </div>
 
         <div className="field-row" style={{ marginBottom: 7 }}>
-          <label>红队执行节点</label>
+          <label>{bi('Attacker Node', '红队执行节点')}</label>
           <select
             className="sketch-select"
             value={attackerId}
@@ -123,7 +128,7 @@ export const WarfarePanel: React.FC<WarfarePanelProps> = ({
 
         <div className="grid-2" style={{ marginBottom: 7 }}>
           <div className="field-row">
-            <label>受害/扫描目标 A</label>
+            <label>{bi('Victim / Scan Target A', '受害/扫描目标 A')}</label>
             <select className="sketch-select" value={victimId} onChange={(e) => setVictimId(e.target.value)}>
               {victimCandidates.map((n) => (
                 <option key={n.id} value={n.id}>
@@ -133,7 +138,7 @@ export const WarfarePanel: React.FC<WarfarePanelProps> = ({
             </select>
           </div>
           <div className="field-row">
-            <label>通信对端目标 B</label>
+            <label>{bi('Peer Target B', '通信对端目标 B')}</label>
             <select className="sketch-select" value={targetId} onChange={(e) => setTargetId(e.target.value)}>
               {victimCandidates.map((n) => (
                 <option key={n.id} value={n.id}>
@@ -160,7 +165,10 @@ export const WarfarePanel: React.FC<WarfarePanelProps> = ({
             checked={tamperEnabled}
             onChange={(e) => setTamperEnabled(e.target.checked)}
           />
-          可编程中间人 MITM 篡改策略（测试 AEAD / Ed25519 / 降级）
+          {bi(
+            'Programmable MITM Tamper Policy (Test AEAD / Ed25519 / Downgrade)',
+            '可编程中间人 MITM 篡改策略（测试 AEAD / Ed25519 / 降级）'
+          )}
         </label>
         {tamperEnabled && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 8 }}>
@@ -175,17 +183,17 @@ export const WarfarePanel: React.FC<WarfarePanelProps> = ({
                   )
                 }
               >
-                <option value="replace_body">替换载荷正文</option>
-                <option value="inject_header">注入恶意 Header</option>
-                <option value="strip_tls">TLS 降级剥离</option>
-                <option value="sniff_only">仅静默窃听</option>
+                <option value="replace_body">{bi('Replace Payload Body', '替换载荷正文')}</option>
+                <option value="inject_header">{bi('Inject Malicious Header', '注入恶意 Header')}</option>
+                <option value="strip_tls">{bi('Strip / Downgrade TLS', 'TLS 降级剥离')}</option>
+                <option value="sniff_only">{bi('Silent Sniff Only', '仅静默窃听')}</option>
               </select>
               <input
                 className="sketch-input"
                 style={{ fontSize: 11 }}
                 value={mitmKeyword}
                 onChange={(e) => setMitmKeyword(e.target.value)}
-                placeholder="关键词过滤 (留空=全部)"
+                placeholder={bi('Keyword filter (empty = all)', '关键词过滤 (留空=全部)')}
               />
             </div>
             <input
@@ -193,7 +201,7 @@ export const WarfarePanel: React.FC<WarfarePanelProps> = ({
               style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}
               value={tamperText}
               onChange={(e) => setTamperText(e.target.value)}
-              placeholder="篡改值 / 注入 Header..."
+              placeholder={bi('Tampered payload / injected header...', '篡改值 / 注入 Header...')}
             />
           </div>
         )}
@@ -204,12 +212,15 @@ export const WarfarePanel: React.FC<WarfarePanelProps> = ({
             disabled={!activeAttacker}
             onClick={() => activeAttacker && onToggleSniff(activeAttacker.id, !activeAttacker.sniffing)}
           >
-            <Eye size={13} /> {activeAttacker?.sniffing ? '关闭被动嗅探' : '开启被动嗅探'}
+            <Eye size={13} />{' '}
+            {activeAttacker?.sniffing
+              ? bi('Stop Passive Sniff', '关闭被动嗅探')
+              : bi('Start Passive Sniff', '开启被动嗅探')}
           </button>
 
           {activeMitmCount > 0 ? (
             <button className="sketch-btn sm" onClick={onStopAllMitm}>
-              停止 MITM ({activeMitmCount})
+              {bi(`Stop MITM (${activeMitmCount})`, `停止 MITM (${activeMitmCount})`)}
             </button>
           ) : (
             <button
@@ -225,7 +236,7 @@ export const WarfarePanel: React.FC<WarfarePanelProps> = ({
                 })
               }
             >
-              <Skull size={13} /> ARP 欺骗 MITM
+              <Skull size={13} /> {bi('ARP Spoof MITM', 'ARP 欺骗 MITM')}
             </button>
           )}
 
@@ -234,7 +245,7 @@ export const WarfarePanel: React.FC<WarfarePanelProps> = ({
             disabled={!attackerId || !targetId}
             onClick={() => onPortScan(attackerId, targetId)}
           >
-            <Radar size={13} /> nmap 端口扫描
+            <Radar size={13} /> {bi('nmap Port Scan', 'nmap 端口扫描')}
           </button>
 
           <button
@@ -242,15 +253,15 @@ export const WarfarePanel: React.FC<WarfarePanelProps> = ({
             disabled={!attackerId || !targetId}
             onClick={() => onSynFlood(attackerId, targetId)}
           >
-            <Flame size={13} /> SYN 泛洪 DoS
+            <Flame size={13} /> {bi('SYN Flood DoS', 'SYN 泛洪 DoS')}
           </button>
 
           <button className="sketch-btn sm amber" disabled={!attackerId} onClick={() => onRfJam(attackerId)}>
-            <Radio size={13} /> 无线频段干扰
+            <Radio size={13} /> {bi('RF Band Jamming', '无线频段干扰')}
           </button>
 
           <button className="sketch-btn sm amber" disabled={!hasCapturedPacket} onClick={onReplayLatest}>
-            <RefreshCw size={13} /> 重放最近截获包
+            <RefreshCw size={13} /> {bi('Replay Captured Packet', '重放最近截获包')}
           </button>
         </div>
 
@@ -258,7 +269,10 @@ export const WarfarePanel: React.FC<WarfarePanelProps> = ({
         {onStartBotnetFlow && (
           <div style={{ marginTop: 8, paddingTop: 7, borderTop: '1.5px dashed rgba(158,28,28,0.3)' }}>
             <div style={{ fontSize: 11, fontWeight: 800, color: '#9E1C1C', marginBottom: 4 }}>
-              🌊 多源分布式 Botnet DDoS 压测（驱动链路拥塞热力图 & 尾丢包）
+              {bi(
+                '🌊 Distributed Botnet DDoS Stress (Drives Link Congestion Heatmap & Tail Drop)',
+                '🌊 多源分布式 Botnet DDoS 压测（驱动链路拥塞热力图 & 尾丢包）'
+              )}
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 5, fontSize: 10.5 }}>
               {nodes
@@ -299,7 +313,10 @@ export const WarfarePanel: React.FC<WarfarePanelProps> = ({
                   const srcs = botnetSourceIds.length > 0 ? botnetSourceIds : [attackerId];
                   onStartBotnetFlow({
                     id: `botnet-${Date.now()}`,
-                    name: `🌊 Botnet DDoS (${srcs.length}源 ${botnetRateMbps}Mbps)`,
+                    name: bi(
+                      `🌊 Botnet DDoS (${srcs.length} src ${botnetRateMbps}Mbps)`,
+                      `🌊 Botnet DDoS (${srcs.length}源 ${botnetRateMbps}Mbps)`
+                    ),
                     sourceIds: srcs,
                     targetId,
                     protocol: 'TCP',
@@ -310,7 +327,8 @@ export const WarfarePanel: React.FC<WarfarePanelProps> = ({
                   });
                 }}
               >
-                <Flame size={12} /> 发射 {botnetRateMbps} Mbps 持续洪泛
+                <Flame size={12} />{' '}
+                {bi(`Launch ${botnetRateMbps} Mbps Flood`, `发射 ${botnetRateMbps} Mbps 持续洪泛`)}
               </button>
             </div>
           </div>
@@ -323,43 +341,52 @@ export const WarfarePanel: React.FC<WarfarePanelProps> = ({
           <img className="team-avatar blue" src="./assets/avatars/blue_owl.png" alt="Blue Owl" />
           <div>
             <div style={{ fontWeight: 900, color: '#1843A3', fontSize: 13 }}>
-              蓝队应急防御中心 · BLUE OWL SOC
+              {bi('BLUE OWL SOC · Blue Team Defense', '蓝队应急防御中心 · BLUE OWL SOC')}
             </div>
             <div style={{ fontSize: 11, color: '#244b8f' }}>
-              全网 TLS/WPA3 加固 · 动态 ARP 检测 · IPS 自动封禁 · 隔离反制
+              {bi(
+                'TLS/WPA3 Hardening · Dynamic ARP Inspection · IPS Auto-Block · Quarantine',
+                '全网 TLS/WPA3 加固 · 动态 ARP 检测 · IPS 自动封禁 · 隔离反制'
+              )}
             </div>
           </div>
         </div>
 
         <div className="grid-2" style={{ gap: 6, marginBottom: 8 }}>
           <button className="sketch-btn sm primary" onClick={onBlueHardenAll}>
-            <Lock size={13} /> 全网 TLS1.3+WPA3 加固
+            <Lock size={13} /> {bi('Harden All (TLS1.3+WPA3)', '全网 TLS1.3+WPA3 加固')}
           </button>
           <button className="sketch-btn sm teal" onClick={onBlueEnableDaiAll}>
-            <Shield size={13} /> 启用 DAI 清毒防欺骗
+            <Shield size={13} /> {bi('Enable DAI & Purge ARP', '启用 DAI 清毒防欺骗')}
           </button>
           <button
             className={`sketch-btn sm ${anyIpsOn ? 'teal' : ''}`}
             onClick={() => onBlueToggleIpsAll(!anyIpsOn)}
           >
-            <Zap size={13} /> {anyIpsOn ? 'IPS 自动封禁: 开' : '开启 IPS 自动拦截'}
+            <Zap size={13} />{' '}
+            {anyIpsOn
+              ? bi('IPS Auto-Block: ON', 'IPS 自动封禁: 开')
+              : bi('Enable IPS Auto-Block', '开启 IPS 自动拦截')}
           </button>
           <button
             className={`sketch-btn sm ${anyRedQuarantined ? 'amber' : 'primary'}`}
             disabled={redNodes.length === 0}
             onClick={() => onBlueQuarantineRed(!anyRedQuarantined)}
           >
-            <Ban size={13} /> {anyRedQuarantined ? '解除红队隔离' : '一键隔离红队主机'}
+            <Ban size={13} />{' '}
+            {anyRedQuarantined
+              ? bi('Release Red Quarantine', '解除红队隔离')
+              : bi('Quarantine Red Team', '一键隔离红队主机')}
           </button>
         </div>
 
         <div className="sketch-card" style={{ background: '#fff' }}>
           <div className="section-label">
-            <span>快速下发防火墙封禁规则 (ACL)</span>
+            <span>{bi('Quick Firewall Block Rule (ACL)', '快速下发防火墙封禁规则 (ACL)')}</span>
           </div>
           <div className="grid-2" style={{ alignItems: 'end' }}>
             <div className="field-row">
-              <label>策略执行设备</label>
+              <label>{bi('Enforcement Device', '策略执行设备')}</label>
               <select
                 className="sketch-select"
                 value={selectedFwId}
@@ -377,7 +404,7 @@ export const WarfarePanel: React.FC<WarfarePanelProps> = ({
               disabled={!selectedFwId || !activeAttacker}
               onClick={() => activeAttacker && onBlueAddAclBlock(selectedFwId, activeAttacker.ip)}
             >
-              封禁 {activeAttacker?.ip || '攻击IP'}
+              {bi('Block', '封禁')} {activeAttacker?.ip || bi('Attacker IP', '攻击IP')}
             </button>
           </div>
         </div>

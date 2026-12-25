@@ -193,7 +193,7 @@ function createCryptoBackend() {
           replayRejected: false,
           signatureValid: false,
           decryptedText: '',
-          error: 'KEY_EXPIRED_OR_UNKNOWN: 会话密钥已过期淘汰，拒绝降级放行密文',
+          error: 'KEY_EXPIRED_OR_UNKNOWN: Session key expired or evicted; ciphertext rejected.',
         };
       }
     }
@@ -210,21 +210,46 @@ function createCryptoBackend() {
           replayRejected: true,
           signatureValid: false,
           decryptedText: '',
-          error: `REPLAY_REJECTED: 接收端 Nonce 滑动窗口检测到重复 Nonce (${replayKey.slice(0, 12)}…)`,
+          error: `REPLAY_REJECTED: Duplicate nonce detected in receiver sliding window (${replayKey.slice(0, 12)}…)`,
         };
       }
     }
     if (effectiveMeta.mode === 'rsa-hybrid' && effectiveMeta.receiverId !== (receiverId || 'default-recv')) {
       return { ok: false, replayRejected: false, signatureValid: false, decryptedText: '', error: 'RECEIVER_MISMATCH' };
     }
-    const signatureValid = (!meta || (meta.ivHex === ivHex && meta.nonceHex === nonceHex && meta.authTagHex === authTagHex && meta.algorithm === algorithm && meta.senderId === senderId && meta.receiverId === receiverId && meta.signatureMode === (signatureMode || 'none'))) && verifyBuffer(signaturePayload, senderId, receiverId, signatureMode, signatureHex);
-    if (!signatureValid) {
+    const effectiveSigMode = signatureMode || 'none';
+    const sigVerified = verifyBuffer(signaturePayload, senderId, receiverId, effectiveSigMode, signatureHex);
+    if (!sigVerified) {
       return {
         ok: false,
         replayRejected: false,
         signatureValid: false,
         decryptedText: '',
-        error: `SIGNATURE_INVALID: ${String(signatureMode).toUpperCase()} 独立验签失败，报文字节已遭篡改！`,
+        error: `SIGNATURE_INVALID: ${String(effectiveSigMode).toUpperCase()} verification failed; packet bytes were tampered!`,
+      };
+    }
+    const metaMatches =
+      !meta ||
+      (meta.ivHex === ivHex &&
+        meta.nonceHex === nonceHex &&
+        meta.authTagHex === authTagHex &&
+        meta.algorithm === algorithm &&
+        meta.senderId === senderId &&
+        meta.receiverId === receiverId &&
+        meta.signatureMode === effectiveSigMode);
+    if (!metaMatches) {
+      const isSigned = effectiveSigMode !== 'none';
+      const errMsg = isSigned
+        ? `SIGNATURE_INVALID: ${String(effectiveSigMode).toUpperCase()} envelope metadata binding mismatch!`
+        : effectiveMeta.mode === 'none'
+          ? 'ENVELOPE_TAMPERED: Plaintext envelope metadata tampered in transit!'
+          : 'AEAD_AUTH_FAILED: Envelope IV/nonce/authTag or header metadata tampered in transit!';
+      return {
+        ok: false,
+        replayRejected: false,
+        signatureValid: false,
+        decryptedText: '',
+        error: errMsg,
       };
     }
     try {
@@ -264,7 +289,7 @@ function createCryptoBackend() {
           .update(Buffer.concat([iv, wireBuf]))
           .digest();
         if (expectedMac.length !== tag.length || !nodeCrypto.timingSafeEqual(expectedMac, tag)) {
-          throw new Error('Encrypt-then-MAC HMAC-SHA256 完整性校验失败');
+          throw new Error('Encrypt-then-MAC HMAC-SHA256 integrity verification failed');
         }
         const algoName = effectiveMeta.mode === 'aes-128-ctr-hmac' ? 'aes-128-ctr' : 'aes-128-cbc';
         const decipher = nodeCrypto.createDecipheriv(algoName, effectiveMeta.key, iv);
@@ -286,7 +311,7 @@ function createCryptoBackend() {
         replayRejected: false,
         signatureValid: false,
         decryptedText: '',
-        error: `AEAD_AUTH_FAILED: 真实解密/认证标签校验失败 (${err.message})`,
+        error: `AEAD_AUTH_FAILED: Decryption or authentication tag verification failed (${err.message})`,
       };
     }
   }

@@ -163,7 +163,7 @@ export const PacketFlightLayer: React.FC<PacketFlightLayerProps> = React.memo(
           const py = pa.y + (pb.y - pa.y) * prog;
           const isAttack = pkt.attackKind !== 'none' && pkt.attackKind !== 'sniff';
           const isRouting = pkt.protocol === 'OSPF' || pkt.protocol === 'BGP';
-          const isRtx = pkt.phaseLabel?.includes('重传') || pkt.phaseLabel?.includes('丢包');
+          const isRtx = /重传|丢包|retrans|drop|lost/i.test(pkt.phaseLabel ?? '');
           const isEncrypted = pkt.crypto.algorithm !== 'none';
           const fill =
             isAttack || isRtx ? '#DC3F3F' : isRouting ? '#7349A6' : isEncrypted ? '#2563EB' : '#D48215';

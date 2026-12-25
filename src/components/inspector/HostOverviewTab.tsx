@@ -1,14 +1,17 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Plus, Terminal, Trash2 } from 'lucide-react';
+import React from 'react';
+import { Plus, Trash2 } from 'lucide-react';
 import { CryptoAlgorithm, HostNode, SubnetZone } from '../../engine/types';
 import { CRYPTO_CATALOG } from '../../engine/catalog';
-import { executeHostCommand, TerminalContext } from '../../engine/terminalEngine';
+import { TerminalContext } from '../../engine/terminalEngine';
+import { useBi, useLocale } from '../../i18n';
+import { localizeCryptoName } from '../../i18n/catalogLabels';
+import { HostTerminal } from './HostTerminal';
 
 interface HostOverviewTabProps {
   node: HostNode;
   allNodes: HostNode[];
   subnets: SubnetZone[];
-  onUpdateNode: (id: string, patch: Partial<HostNode>) => void;
+  onUpdateNode: (id: string, patch: Partial<HostNode>, opts?: { coalesceKey?: string }) => void;
   onDeleteNode: (id: string) => void;
   terminalActions: Omit<TerminalContext, 'host' | 'allNodes'>;
 }
@@ -21,23 +24,8 @@ export const HostOverviewTab: React.FC<HostOverviewTabProps> = ({
   onDeleteNode,
   terminalActions,
 }) => {
-  const [cliInput, setCliInput] = useState('');
-  const [cliLines, setCliLines] = useState<string[]>([
-    `Connected to ${node.name} (${node.os}) @ ${node.ip}`,
-    `Type 'help' to inspect network stack or launch commands.`,
-  ]);
-  const outRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    setCliLines([
-      `Connected to ${node.name} (${node.os}) @ ${node.ip}`,
-      `Type 'help' to inspect network stack or launch commands.`,
-    ]);
-  }, [node.id, node.name, node.os, node.ip]);
-
-  useEffect(() => {
-    if (outRef.current) outRef.current.scrollTop = outRef.current.scrollHeight;
-  }, [cliLines]);
+  const locale = useLocale();
+  const bi = useBi();
 
   const nics =
     node.interfaces && node.interfaces.length > 0
@@ -57,45 +45,31 @@ export const HostOverviewTab: React.FC<HostOverviewTabProps> = ({
           },
         ];
 
-  const handleRunCli = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const cmd = cliInput.trim();
-    if (!cmd) return;
-    setCliInput('');
-    if (cmd.toLowerCase() === 'clear') {
-      setCliLines([]);
-      return;
-    }
-    const promptLine = `root@${node.name.toLowerCase()}:~# ${cmd}`;
-    const out = await executeHostCommand(cmd, { host: node, allNodes, ...terminalActions });
-    setCliLines((prev) => [...prev.slice(-60), promptLine, ...out]);
-  };
-
   return (
     <div className="stack-sm">
       <div className="sketch-card stack-xs">
         <div className="grid-2">
           <div className="field-row">
-            <label>主机名</label>
+            <label>{bi('Hostname', '主机名')}</label>
             <input
               className="sketch-input"
               value={node.name}
-              onChange={(e) => onUpdateNode(node.id, { name: e.target.value })}
+              onChange={(e) => onUpdateNode(node.id, { name: e.target.value }, { coalesceKey: `name:${node.id}` })}
             />
           </div>
           <div className="field-row">
-            <label>IPv4 地址</label>
+            <label>{bi('IPv4 Address', 'IPv4 地址')}</label>
             <input
               className="sketch-input mono-sm"
               value={node.ip}
-              onChange={(e) => onUpdateNode(node.id, { ip: e.target.value })}
+              onChange={(e) => onUpdateNode(node.id, { ip: e.target.value }, { coalesceKey: `ip:${node.id}` })}
             />
           </div>
         </div>
 
         <div className="grid-2">
           <div className="field-row">
-            <label>所属子网 CIDR</label>
+            <label>{bi('Subnet CIDR', '所属子网 CIDR')}</label>
             <select
               className="sketch-select"
               value={node.cidr}
@@ -116,18 +90,18 @@ export const HostOverviewTab: React.FC<HostOverviewTabProps> = ({
             </select>
           </div>
           <div className="field-row">
-            <label>默认网关</label>
+            <label>{bi('Default Gateway', '默认网关')}</label>
             <input
               className="sketch-input mono-sm"
               value={node.gateway}
-              onChange={(e) => onUpdateNode(node.id, { gateway: e.target.value })}
+              onChange={(e) => onUpdateNode(node.id, { gateway: e.target.value }, { coalesceKey: `gw:${node.id}` })}
             />
           </div>
         </div>
 
         <div className="grid-2">
           <div className="field-row">
-            <label>默认通信加密</label>
+            <label>{bi('Default Cipher Suite', '默认通信加密')}</label>
             <select
               className="sketch-select"
               value={node.defaultCrypto}
@@ -135,20 +109,24 @@ export const HostOverviewTab: React.FC<HostOverviewTabProps> = ({
             >
               {Object.values(CRYPTO_CATALOG).map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name}
+                  {localizeCryptoName(c, locale)}
                 </option>
               ))}
             </select>
           </div>
           <div className="field-row">
-            <label>无线覆盖半径 ({node.wirelessRadius}px)</label>
+            <label>
+              {bi('Wireless Radius', '无线覆盖半径')} ({node.wirelessRadius}px)
+            </label>
             <input
               type="range"
               min={0}
               max={420}
               step={10}
               value={node.wirelessRadius}
-              onChange={(e) => onUpdateNode(node.id, { wirelessRadius: Number(e.target.value) })}
+              onChange={(e) =>
+                onUpdateNode(node.id, { wirelessRadius: Number(e.target.value) }, { coalesceKey: `rf:${node.id}` })
+              }
             />
           </div>
         </div>
@@ -160,10 +138,10 @@ export const HostOverviewTab: React.FC<HostOverviewTabProps> = ({
               checked={node.status === 'quarantined'}
               onChange={(e) => onUpdateNode(node.id, { status: e.target.checked ? 'quarantined' : 'online' })}
             />
-            隔离节点
+            {bi('Quarantine Node', '隔离节点')}
           </label>
           <button className="sketch-btn sm danger" onClick={() => onDeleteNode(node.id)}>
-            <Trash2 size={11} /> 删除节点
+            <Trash2 size={11} /> {bi('Delete Node', '删除节点')}
           </button>
         </div>
       </div>
@@ -171,7 +149,9 @@ export const HostOverviewTab: React.FC<HostOverviewTabProps> = ({
       {/* Multi-NIC interface list */}
       <div className="sketch-card">
         <div className="section-label">
-          <span>多网卡接口管理 ({nics.length})</span>
+          <span>
+            {bi('Network Interfaces (Multi-NIC)', '多网卡接口管理')} ({nics.length})
+          </span>
           <button
             className="sketch-btn sm primary"
             onClick={() => {
@@ -196,7 +176,7 @@ export const HostOverviewTab: React.FC<HostOverviewTabProps> = ({
               });
             }}
           >
-            <Plus size={11} /> 添加网卡
+            <Plus size={11} /> {bi('Add NIC', '添加网卡')}
           </button>
         </div>
         <div className="stack-xs">
@@ -204,7 +184,7 @@ export const HostOverviewTab: React.FC<HostOverviewTabProps> = ({
             <div
               key={nic.id}
               className="sub-row-card stack-xs"
-              style={{ background: nic.status === 'DOWN' ? '#FDEAEA' : '#FFFDF7' }}
+              style={{ background: nic.status === 'DOWN' ? 'var(--red-soft)' : 'var(--paper-card)' }}
             >
               <div className="row-between">
                 <b className="mono-xs">{nic.id}</b>
@@ -255,7 +235,11 @@ export const HostOverviewTab: React.FC<HostOverviewTabProps> = ({
                   value={nic.ip}
                   onChange={(e) => {
                     const next = nics.map((x, j) => (j === idx ? { ...x, ip: e.target.value } : x));
-                    onUpdateNode(node.id, { interfaces: next, ...(idx === 0 ? { ip: e.target.value } : {}) });
+                    onUpdateNode(
+                      node.id,
+                      { interfaces: next, ...(idx === 0 ? { ip: e.target.value } : {}) },
+                      { coalesceKey: `nic-ip:${node.id}:${nic.id}` }
+                    );
                   }}
                   placeholder="IP"
                 />
@@ -265,10 +249,11 @@ export const HostOverviewTab: React.FC<HostOverviewTabProps> = ({
                   value={nic.cidr}
                   onChange={(e) => {
                     const next = nics.map((x, j) => (j === idx ? { ...x, cidr: e.target.value } : x));
-                    onUpdateNode(node.id, {
-                      interfaces: next,
-                      ...(idx === 0 ? { cidr: e.target.value } : {}),
-                    });
+                    onUpdateNode(
+                      node.id,
+                      { interfaces: next, ...(idx === 0 ? { cidr: e.target.value } : {}) },
+                      { coalesceKey: `nic-cidr:${node.id}:${nic.id}` }
+                    );
                   }}
                   placeholder="CIDR"
                 />
@@ -278,37 +263,17 @@ export const HostOverviewTab: React.FC<HostOverviewTabProps> = ({
         </div>
       </div>
 
-      {/* Interactive Host CLI Terminal */}
-      <div>
-        <div className="section-label">
-          <span>
-            <Terminal size={12} style={{ verticalAlign: -2 }} /> 主机交互式终端 (CLI Shell)
-          </span>
-          <span className="tag gray">KeyFP: {node.keyFingerprint}</span>
-        </div>
-        <div className="host-terminal">
-          <div className="terminal-output selectable" ref={outRef}>
-            {cliLines.join('\n')}
-          </div>
-          <form className="terminal-input-row" onSubmit={handleRunCli}>
-            <span style={{ color: '#60a5fa', fontWeight: 700 }}>$</span>
-            <input
-              value={cliInput}
-              onChange={(e) => setCliInput(e.target.value)}
-              placeholder="输入 ping 10.0.20.10 / ifconfig / arp -a / nmap / send ..."
-            />
-            <button type="submit" className="sketch-btn sm primary" style={{ padding: '2px 7px' }}>
-              执行
-            </button>
-          </form>
-        </div>
-      </div>
+      {/* Interactive Host CLI Terminal (per-node history + Tab completion + Up/Down) */}
+      <HostTerminal node={node} allNodes={allNodes} terminalActions={terminalActions} />
 
       {/* ARP Table & Open Ports */}
       <div className="sketch-card">
         <div className="section-label">
           <span>
-            ARP 缓存 ({node.arpTable.length}) &amp; 开放端口 ({node.services.length})
+            {bi(
+              `ARP Cache (${node.arpTable.length}) & Open Ports (${node.services.length})`,
+              `ARP 缓存 (${node.arpTable.length}) & 开放端口 (${node.services.length})`
+            )}
           </span>
         </div>
         {node.arpTable.length > 0 && (

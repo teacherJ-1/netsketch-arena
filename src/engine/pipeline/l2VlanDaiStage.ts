@@ -14,12 +14,12 @@ export const l2VlanDaiStage: PipelineStage = {
     if (!node) return 'continue';
 
     if (ctx.ingressIf?.status === 'DOWN') {
-      ctx.dropReason = `INTERFACE_DOWN: ${node.name}/${ctx.ingressIf.id} 入站接口已关闭 (DOWN)`;
+      ctx.dropReason = `INTERFACE_DOWN: ${node.name}/${ctx.ingressIf.id} ingress interface is DOWN`;
       ctx.droppedByNodeId = node.id;
       return 'drop';
     }
     if (ctx.egressIf?.status === 'DOWN') {
-      ctx.dropReason = `INTERFACE_DOWN: ${node.name}/${ctx.egressIf.id} 出站接口已关闭 (DOWN)`;
+      ctx.dropReason = `INTERFACE_DOWN: ${node.name}/${ctx.egressIf.id} egress interface is DOWN`;
       ctx.droppedByNodeId = node.id;
       return 'drop';
     }
@@ -32,12 +32,12 @@ export const l2VlanDaiStage: PipelineStage = {
           ctx.ingressIf.allowedVlans.length > 0 &&
           !ctx.ingressIf.allowedVlans.includes(ctx.vlanId)
         ) {
-          ctx.dropReason = `VLAN_DENIED: ${node.name}/${ctx.ingressIf.id} Trunk 不允许 VLAN ${ctx.vlanId}`;
+          ctx.dropReason = `VLAN_DENIED: ${node.name}/${ctx.ingressIf.id} trunk disallowed VLAN ${ctx.vlanId}`;
           ctx.droppedByNodeId = node.id;
           return 'drop';
         }
       } else if (node.type === 'switch' && ctx.ingressIf.vlanId !== ctx.vlanId) {
-        ctx.dropReason = `VLAN_MISMATCH: ${node.name}/${ctx.ingressIf.id} Access 口 (VLAN ${ctx.ingressIf.vlanId}) 拒收 VLAN ${ctx.vlanId}`;
+        ctx.dropReason = `VLAN_MISMATCH: ${node.name}/${ctx.ingressIf.id} access port (VLAN ${ctx.ingressIf.vlanId}) rejected VLAN ${ctx.vlanId}`;
         ctx.droppedByNodeId = node.id;
         return 'drop';
       }
@@ -45,7 +45,7 @@ export const l2VlanDaiStage: PipelineStage = {
 
     // Dynamic ARP Inspection (DAI): drop spoofed ARP packets on DAI-enabled switches
     if (node.daiEnabled && ctx.protocol === 'ARP' && ctx.attackKind === 'arp_spoof') {
-      ctx.dropReason = `DAI_DROPPED: ${node.name} 动态 ARP 检测拦下伪造 ARP 毒化包`;
+      ctx.dropReason = `DAI_DROPPED: ${node.name} Dynamic ARP Inspection dropped spoofed ARP packet`;
       ctx.droppedByNodeId = node.id;
       return 'drop';
     }

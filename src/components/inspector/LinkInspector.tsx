@@ -2,6 +2,8 @@ import React from 'react';
 import { Radio, Trash2 } from 'lucide-react';
 import { CryptoAlgorithm, HostNode, MediumType, NetworkLink } from '../../engine/types';
 import { CRYPTO_CATALOG, MEDIUM_CATALOG } from '../../engine/catalog';
+import { useBi, useLocale } from '../../i18n';
+import { localizeCryptoName, localizeMediumLabel } from '../../i18n/catalogLabels';
 
 interface LinkInspectorProps {
   link: NetworkLink;
@@ -12,6 +14,8 @@ interface LinkInspectorProps {
 
 export const LinkInspector: React.FC<LinkInspectorProps> = React.memo(
   ({ link, allNodes, onUpdateLink, onDeleteLink }) => {
+    const locale = useLocale();
+    const bi = useBi();
     const src = allNodes.find((n) => n.id === link.sourceId);
     const dst = allNodes.find((n) => n.id === link.targetId);
     const srcNics =
@@ -23,7 +27,7 @@ export const LinkInspector: React.FC<LinkInspectorProps> = React.memo(
       <div className="stack-md">
         <div className="sketch-card stack-sm">
           <div className="section-label">
-            <span>链路属性编辑器</span>
+            <span>{bi('Link Properties Inspector', '链路属性编辑器')}</span>
             <span className="tag teal">{MEDIUM_CATALOG[link.medium].standard}</span>
           </div>
           <div style={{ fontWeight: 800 }}>
@@ -31,7 +35,7 @@ export const LinkInspector: React.FC<LinkInspectorProps> = React.memo(
           </div>
 
           <div className="field-row">
-            <label>传输介质类型</label>
+            <label>{bi('Physical Medium', '传输介质类型')}</label>
             <select
               className="sketch-select"
               value={link.medium}
@@ -50,14 +54,14 @@ export const LinkInspector: React.FC<LinkInspectorProps> = React.memo(
             >
               {Object.values(MEDIUM_CATALOG).map((m) => (
                 <option key={m.type} value={m.type}>
-                  {m.label}
+                  {localizeMediumLabel(m.type, m.label, locale)}
                 </option>
               ))}
             </select>
           </div>
 
           <div className="field-row">
-            <label>链路层加密方式</label>
+            <label>{bi('Link-Layer Encryption', '链路层加密方式')}</label>
             <select
               className="sketch-select"
               value={link.linkSecurity}
@@ -65,7 +69,7 @@ export const LinkInspector: React.FC<LinkInspectorProps> = React.memo(
             >
               {Object.values(CRYPTO_CATALOG).map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name}
+                  {localizeCryptoName(c, locale)}
                 </option>
               ))}
             </select>
@@ -73,7 +77,7 @@ export const LinkInspector: React.FC<LinkInspectorProps> = React.memo(
 
           <div className="grid-2">
             <div className="field-row">
-              <label>链路延迟 (ms)</label>
+              <label>{bi('Latency (ms)', '链路延迟 (ms)')}</label>
               <input
                 type="number"
                 className="sketch-input"
@@ -84,7 +88,7 @@ export const LinkInspector: React.FC<LinkInspectorProps> = React.memo(
               />
             </div>
             <div className="field-row">
-              <label>OSPF 链路开销 (Cost)</label>
+              <label>{bi('OSPF Link Cost', 'OSPF 链路开销 (Cost)')}</label>
               <input
                 type="number"
                 className="sketch-input"
@@ -100,7 +104,9 @@ export const LinkInspector: React.FC<LinkInspectorProps> = React.memo(
 
           <div className="grid-2">
             <div className="field-row">
-              <label>源端绑定网卡 ({src?.name})</label>
+              <label>
+                {bi('Source NIC', '源端绑定网卡')} ({src?.name})
+              </label>
               <select
                 className="sketch-select"
                 value={link.sourceIfId || srcNics[0]?.id || 'eth0'}
@@ -116,7 +122,9 @@ export const LinkInspector: React.FC<LinkInspectorProps> = React.memo(
               </select>
             </div>
             <div className="field-row">
-              <label>目标绑定网卡 ({dst?.name})</label>
+              <label>
+                {bi('Target NIC', '目标绑定网卡')} ({dst?.name})
+              </label>
               <select
                 className="sketch-select"
                 value={link.targetIfId || dstNics[0]?.id || 'eth0'}
@@ -135,7 +143,7 @@ export const LinkInspector: React.FC<LinkInspectorProps> = React.memo(
 
           <div className="grid-2">
             <div className="field-row">
-              <label>链路带宽上限 (Mbps)</label>
+              <label>{bi('Capacity Cap (Mbps)', '链路带宽上限 (Mbps)')}</label>
               <input
                 type="number"
                 className="sketch-input"
@@ -148,20 +156,20 @@ export const LinkInspector: React.FC<LinkInspectorProps> = React.memo(
               />
             </div>
             <div className="field-row">
-              <label>交换端口模式 (802.1Q)</label>
+              <label>{bi('Switch Port Mode (802.1Q)', '交换端口模式 (802.1Q)')}</label>
               <select
                 className="sketch-select"
                 value={link.portMode || 'access'}
                 onChange={(e) => onUpdateLink(link.id, { portMode: e.target.value as 'access' | 'trunk' })}
               >
-                <option value="access">Access (单 VLAN)</option>
-                <option value="trunk">Trunk (802.1Q 多 VLAN)</option>
+                <option value="access">{bi('Access (Single VLAN)', 'Access (单 VLAN)')}</option>
+                <option value="trunk">{bi('Trunk (802.1Q Multi-VLAN)', 'Trunk (802.1Q 多 VLAN)')}</option>
               </select>
             </div>
           </div>
 
           <div className="field-row">
-            <label>丢包率 (0~1)</label>
+            <label>{bi('Packet Loss Rate (0~1)', '丢包率 (0~1)')}</label>
             <input
               type="number"
               step={0.01}
@@ -177,12 +185,18 @@ export const LinkInspector: React.FC<LinkInspectorProps> = React.memo(
             <div className="mono-box">
               {link.rssiDbm !== undefined && (
                 <div>
-                  无线实测 RSSI: <b>{link.rssiDbm} dBm</b> | 墙体衰减: <b>-{link.wallLossDb ?? 0} dB</b>
-                  {link.channelConflict ? ' | 同频干扰' : ''}
+                  {bi('Measured RF RSSI:', '无线实测 RSSI:')} <b>{link.rssiDbm} dBm</b> |{' '}
+                  {bi('Wall Attenuation:', '墙体衰减:')} <b>-{link.wallLossDb ?? 0} dB</b>
+                  {link.channelConflict ? bi(' | Co-channel Interference', ' | 同频干扰') : ''}
                 </div>
               )}
               {link.stpState === 'blocking' && (
-                <div style={{ color: 'var(--amber)' }}>STP 状态: BLOCKING（已自动阻塞防二层广播环路）</div>
+                <div style={{ color: 'var(--amber)' }}>
+                  {bi(
+                    'STP State: BLOCKING (Loop prevention active)',
+                    'STP 状态: BLOCKING（已自动阻塞防二层广播环路）'
+                  )}
+                </div>
               )}
             </div>
           )}
@@ -192,10 +206,11 @@ export const LinkInspector: React.FC<LinkInspectorProps> = React.memo(
               className={`sketch-btn sm ${link.jammed ? 'teal' : 'amber'}`}
               onClick={() => onUpdateLink(link.id, { jammed: !link.jammed })}
             >
-              <Radio size={13} /> {link.jammed ? '解除干扰' : '模拟干扰/中断'}
+              <Radio size={13} />{' '}
+              {link.jammed ? bi('Restore Link', '解除干扰') : bi('Jam / Cut Link', '模拟干扰/中断')}
             </button>
             <button className="sketch-btn sm danger" onClick={() => onDeleteLink(link.id)}>
-              <Trash2 size={13} /> 删除链路
+              <Trash2 size={13} /> {bi('Delete Link', '删除链路')}
             </button>
           </div>
         </div>

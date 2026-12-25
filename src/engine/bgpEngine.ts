@@ -8,7 +8,7 @@ import {
   RoaEntry,
   SubnetZone,
 } from './types';
-import { deriveMoreSpecificPrefix, isIpInCidr, parseCidr } from './subnet';
+import { deriveMoreSpecificPrefix, ipToInt, isIpInCidr, parseCidr } from './subnet';
 
 export interface BgpConvergenceResult {
   updatedNodes: HostNode[];
@@ -283,7 +283,7 @@ export function convergeBgpInternet(
               candidate.asPath.length < existing.asPath.length) ||
             (candidate.localPref === existing.localPref &&
               candidate.asPath.length === existing.asPath.length &&
-              candidate.nextHopIp.localeCompare(existing.nextHopIp) < 0);
+              ipToInt(candidate.nextHopIp) < ipToInt(existing.nextHopIp));
 
           if (isBetter) {
             peerTable.set(route.prefix, candidate);

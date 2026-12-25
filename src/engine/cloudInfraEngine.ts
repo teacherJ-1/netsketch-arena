@@ -135,10 +135,10 @@ export function buildHierarchicalDnsPlan(
 
   if (poisonedByRed && !dnssecProtected) {
     steps.push({
-      label: 'DNS 缓存投毒!',
+      label: 'DNS Cache Poisoned!',
       serverId: rootDns.id,
       serverName: rootDns.name,
-      detail: `[POISONED] 伪造 A 记录 ${domain} -> ${redIp} (缺少 DNSSEC 验签!)`,
+      detail: `[POISONED] Forged A record ${domain} -> ${redIp} (missing DNSSEC verification!)`,
       poisoned: true,
     });
     return { steps, resolvedIp: redIp, dnssecBlocked: false };
@@ -146,17 +146,17 @@ export function buildHierarchicalDnsPlan(
 
   if (poisonedByRed && dnssecProtected) {
     steps.push({
-      label: 'DNSSEC 拒收投毒',
+      label: 'DNSSEC Rejected Poison',
       serverId: rootDns.id,
       serverName: rootDns.name,
-      detail: `🛡️ DNSSEC RRSIG 校验失败，已丢弃伪造记录并回退权威查询 ${domain} -> ${legitIp}`,
+      detail: `🛡️ DNSSEC RRSIG check failed; dropped forged record and fell back to authoritative ${domain} -> ${legitIp}`,
     });
     return { steps, resolvedIp: legitIp, dnssecBlocked: true };
   }
 
   if (authSrv && authSrv.id !== rootDns.id) {
     steps.push({
-      label: 'DNS 权威解析',
+      label: 'DNS Authoritative',
       serverId: authSrv.id,
       serverName: authSrv.name,
       detail: `Authoritative A ${domain} -> ${legitIp} (DNSSEC=${dnssecProtected ? 'SIGNED' : 'OFF'})`,

@@ -8,6 +8,8 @@ import {
   SubnetZone,
 } from '../../engine/types';
 import { MEDIUM_CATALOG } from '../../engine/catalog';
+import { useBi, useLocale } from '../../i18n';
+import { localizeMediumLabel } from '../../i18n/catalogLabels';
 import { CanvasTool } from '../layout/DevicePalette';
 
 export type LinkCurveMode = 'straight' | 'curved' | 'orthogonal';
@@ -87,6 +89,8 @@ export const CanvasLinkLayer: React.FC<CanvasLinkLayerProps> = React.memo(
     onLinkClick,
     onLinkContextMenu,
   }) => {
+    const locale = useLocale();
+    const bi = useBi();
     const connectOrigin = connectFromId ? nodeMap.get(connectFromId) : undefined;
 
     return (
@@ -128,12 +132,12 @@ export const CanvasLinkLayer: React.FC<CanvasLinkLayerProps> = React.memo(
           const { d, midX, midY } = buildLinkPath(pa.x, pa.y, pb.x, pb.y, curveMode);
 
           const badgeText = link.jammed
-            ? '⚡ 断连/干扰'
+            ? bi('⚡ JAMMED', '⚡ 断连/干扰')
             : isStpBlocked
               ? '⛔ STP BLK'
               : hasTraffic && loadTel
                 ? `${Math.round(loadTel.loadMbps)}M (${Math.round(loadTel.utilization * 100)}%)${
-                    loadTel.queueDropRate > 0 ? ` 丢${Math.round(loadTel.queueDropRate * 100)}%` : ''
+                    loadTel.queueDropRate > 0 ? ` ${bi('DROP', '丢')}${Math.round(loadTel.queueDropRate * 100)}%` : ''
                   }`
                 : link.rssiDbm !== undefined
                   ? `${link.medium.replace('_6', '').replace('_', ' ').toUpperCase()} ${link.rssiDbm}dBm`
@@ -155,9 +159,9 @@ export const CanvasLinkLayer: React.FC<CanvasLinkLayerProps> = React.memo(
               style={{ cursor: link.autoWireless ? 'default' : 'pointer' }}
             >
               <title>
-                {`${a.name}${link.sourceIfId ? `/${link.sourceIfId}` : ''} ↔ ${b.name}${link.targetIfId ? `/${link.targetIfId}` : ''}\n介质: ${meta.label} | 带宽上限: ${link.capacityMbps ?? link.bandwidthMbps} Mbps | 基础延迟: ${link.latencyMs}ms${
+                {`${a.name}${link.sourceIfId ? `/${link.sourceIfId}` : ''} ↔ ${b.name}${link.targetIfId ? `/${link.targetIfId}` : ''}\n${bi('Medium:', '介质:')} ${localizeMediumLabel(link.medium, meta.label, locale)} | ${bi('Cap:', '带宽上限:')} ${link.capacityMbps ?? link.bandwidthMbps} Mbps | ${bi('Base RTT:', '基础延迟:')} ${link.latencyMs}ms${
                   loadTel
-                    ? `\n实时负载: ${loadTel.loadMbps} Mbps (${Math.round(loadTel.utilization * 100)}%) | 排队延迟: +${loadTel.extraLatencyMs}ms | 尾丢包率: ${Math.round(loadTel.queueDropRate * 100)}%`
+                    ? `\n${bi('Load:', '实时负载:')} ${loadTel.loadMbps} Mbps (${Math.round(loadTel.utilization * 100)}%) | ${bi('Queue:', '排队延迟:')} +${loadTel.extraLatencyMs}ms | ${bi('Tail Drop:', '尾丢包率:')} ${Math.round(loadTel.queueDropRate * 100)}%`
                     : ''
                 }`}
               </title>

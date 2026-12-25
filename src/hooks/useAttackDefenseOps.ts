@@ -8,6 +8,7 @@ import { useUiStore } from '../store/uiStore';
 import { useSimRuntimeStore } from '../store/simRuntimeStore';
 import { useRoutingConvergenceOps } from './useRoutingConvergenceOps';
 import { useBlueDefenseOps } from './useBlueDefenseOps';
+import { bi } from '../i18n';
 
 interface UseAttackDefenseOpsOptions {
   sendPacketCore: (req: SendPacketRequest) => Promise<PacketDispatchOutcome>;
@@ -33,9 +34,9 @@ export function useAttackDefenseOps({ sendPacketCore }: UseAttackDefenseOpsOptio
       const attacker = curNodes.find((n) => n.id === attackerId);
       const victim = curNodes.find((n) => n.id === victimId);
       const target = curNodes.find((n) => n.id === targetId);
-      if (!attacker || !victim || !target) return '节点无效';
+      if (!attacker || !victim || !target) return bi('Invalid node', '节点无效');
       if (attacker.status === 'offline' || attacker.status === 'quarantined')
-        return '攻击失败：攻击节点离线或已隔离';
+        return bi('Attack failed: attacker node is offline or quarantined', '攻击失败：攻击节点离线或已隔离');
       const connected = new Set<string>();
       const queue = [attackerId, victimId, targetId];
       while (queue.length) {
@@ -55,17 +56,17 @@ export function useAttackDefenseOps({ sendPacketCore }: UseAttackDefenseOpsOptio
         session.pushEvent(
           'blue',
           'success',
-          'DAI 阻断 ARP 欺骗',
-          `${guard.name} 拒绝伪造 ARP 响应。`,
+          bi('DAI Blocked ARP Spoofing', 'DAI 阻断 ARP 欺骗'),
+          bi(`${guard.name} rejected forged ARP reply.`, `${guard.name} 拒绝伪造 ARP 响应。`),
           guard.id
         );
-        session.pushCallout(guard.id, '🛡️ DAI 阻断欺骗', 'blue');
+        session.pushCallout(guard.id, bi('🛡️ DAI Blocked', '🛡️ DAI 阻断欺骗'), 'blue');
         session.setScores((s) => ({
           ...s,
           blueScore: s.blueScore + 20,
           attacksBlocked: s.attacksBlocked + 1,
         }));
-        return `攻击失败：${guard.name} 已开启 DAI`;
+        return bi(`Attack failed: ${guard.name} has DAI enabled`, `攻击失败：${guard.name} 已开启 DAI`);
       }
       session.setMitmSessions((prev) => [
         ...prev.filter((m) => m.victimId !== victimId),
@@ -102,13 +103,13 @@ export function useAttackDefenseOps({ sendPacketCore }: UseAttackDefenseOpsOptio
       session.pushEvent(
         'red',
         'critical',
-        'ARP 欺骗 MITM 已建立',
-        `${attacker.name} 劫持 ${victim.name} ↔ ${target.name}`,
+        bi('ARP Spoof MITM Established', 'ARP 欺骗 MITM 已建立'),
+        bi(`${attacker.name} hijacked ${victim.name} ↔ ${target.name}`, `${attacker.name} 劫持 ${victim.name} ↔ ${target.name}`),
         attacker.id
       );
-      session.pushCallout(attacker.id, '🦊 ARP 投毒成功', 'red');
+      session.pushCallout(attacker.id, bi('🦊 ARP Poisoned', '🦊 ARP 投毒成功'), 'red');
       session.setScores((s) => ({ ...s, redScore: s.redScore + 15 }));
-      return 'ARP 欺骗已激活';
+      return bi('ARP Spoof MITM active', 'ARP 欺骗已激活');
     },
     []
   );
@@ -119,7 +120,7 @@ export function useAttackDefenseOps({ sendPacketCore }: UseAttackDefenseOpsOptio
       const session = useSessionStore.getState();
       const attacker = curNodes.find((n) => n.id === attackerId);
       const target = curNodes.find((n) => n.id === targetId);
-      if (!attacker || !target) return '目标无效';
+      if (!attacker || !target) return bi('Invalid target', '目标无效');
       const probe = await sendPacketCore({
         sourceId: attackerId,
         targetId,
@@ -137,20 +138,20 @@ export function useAttackDefenseOps({ sendPacketCore }: UseAttackDefenseOpsOptio
         session.pushEvent(
           'blue',
           'success',
-          '蜜罐捕获红队扫描',
-          `${attacker.name} 命中 ${target.name} 蜜罐。`,
+          bi('Honeypot Caught Red Scan', '蜜罐捕获红队扫描'),
+          bi(`${attacker.name} triggered honeypot on ${target.name}.`, `${attacker.name} 命中 ${target.name} 蜜罐。`),
           target.id
         );
-        session.pushCallout(target.id, '🍯 蜜罐抓捕 +30', 'blue');
+        session.pushCallout(target.id, bi('🍯 Honeypot +30', '🍯 蜜罐抓捕 +30'), 'blue');
         session.setScores((s) => ({
           ...s,
           blueScore: s.blueScore + 30,
           attacksBlocked: s.attacksBlocked + 1,
         }));
-        return '[HONEYPOT ALERT] 踩中蓝队蜜罐';
+        return bi('[HONEYPOT ALERT] Blue Team honeypot triggered', '[HONEYPOT ALERT] 踩中蓝队蜜罐');
       }
       session.setScores((s) => ({ ...s, redScore: s.redScore + 10 }));
-      session.pushCallout(attacker.id, `🔍 发现 ${target.services.length} 端口`, 'red');
+      session.pushCallout(attacker.id, bi(`🔍 ${target.services.length} ports found`, `🔍 发现 ${target.services.length} 端口`), 'red');
       return [
         `Nmap scan report for ${target.name} (${target.ip}) [${target.os}]`,
         ...target.services.map((s) => `  ${s.port}/${s.protocol.toLowerCase()}  ${s.state}  ${s.service}`),
@@ -183,7 +184,7 @@ export function useAttackDefenseOps({ sendPacketCore }: UseAttackDefenseOpsOptio
           )
         );
       const session = useSessionStore.getState();
-      session.pushCallout(targetId, '🔥 CPU 告急', 'red');
+      session.pushCallout(targetId, bi('🔥 CPU Overload', '🔥 CPU 告急'), 'red');
       session.setScores((s) => ({ ...s, redScore: s.redScore + 18 }));
     },
     [sendPacketCore]
@@ -197,14 +198,21 @@ export function useAttackDefenseOps({ sendPacketCore }: UseAttackDefenseOpsOptio
       .getState()
       .setNodes((prev) => prev.map((n) => (n.id === attackerId ? { ...n, jammingActive: nextState } : n)));
     const session = useSessionStore.getState();
-    session.pushCallout(attacker.id, nextState ? '📡 RF 干扰已开启' : '📡 RF 干扰已关闭', 'amber');
+    session.pushCallout(
+      attacker.id,
+      nextState ? bi('📡 RF Jam ON', '📡 RF 干扰已开启') : bi('📡 RF Jam OFF', '📡 RF 干扰已关闭'),
+      'amber'
+    );
     session.pushEvent(
       'red',
       'warning',
-      `无线频段干扰已${nextState ? '开启' : '关闭'}`,
+      nextState ? bi('RF Spectrum Jamming Enabled', '无线频段干扰已开启') : bi('RF Spectrum Jamming Disabled', '无线频段干扰已关闭'),
       nextState
-        ? `半径 ${Math.max(attacker.wirelessRadius, 240)}px 内所有手动及自动无线链路均受到干扰。`
-        : '无线频谱恢复正常。',
+        ? bi(
+            `All wireless links within ${Math.max(attacker.wirelessRadius, 240)}px are jammed.`,
+            `半径 ${Math.max(attacker.wirelessRadius, 240)}px 内所有手动及自动无线链路均受到干扰。`
+          )
+        : bi('RF spectrum returned to normal.', '无线频谱恢复正常。'),
       attacker.id
     );
   }, []);
@@ -223,7 +231,7 @@ export function useAttackDefenseOps({ sendPacketCore }: UseAttackDefenseOpsOptio
         hashAlgo: pkt.crypto.hashAlgo,
         preferredMedium: pkt.medium,
         attackKind: 'replay',
-        phaseLabel: 'REPLAY 重放',
+        phaseLabel: bi('REPLAY', 'REPLAY 重放'),
         replayedFromId: pkt.id,
         replayEnvelope: exactWire,
       });

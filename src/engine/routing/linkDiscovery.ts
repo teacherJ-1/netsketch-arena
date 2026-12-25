@@ -174,7 +174,7 @@ export function checkNodeFirewall(
     const portMatch = rule.port === 'ANY' || rule.port === dstPort;
     if (ipMatch && protoMatch && portMatch) {
       if (rule.action === 'DENY') {
-        return { blocked: true, reason: `${node.name} ACL 拦截 (${rule.comment || rule.sourceIp})` };
+        return { blocked: true, reason: `${node.name} ACL blocked (${rule.comment || rule.sourceIp})` };
       }
       return { blocked: false };
     }

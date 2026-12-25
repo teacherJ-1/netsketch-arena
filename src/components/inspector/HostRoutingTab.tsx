@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { BgpRelationship, HostNode } from '../../engine/types';
+import { useBi } from '../../i18n';
 
 interface HostRoutingTabProps {
   node: HostNode;
@@ -8,6 +9,7 @@ interface HostRoutingTabProps {
 }
 
 export const HostRoutingTab: React.FC<HostRoutingTabProps> = ({ node, onUpdateNode, onReconvergeBgp }) => {
+  const bi = useBi();
   const [bgpPrefix, setBgpPrefix] = useState(node.cidr);
   const [bgpRtbh, setBgpRtbh] = useState(false);
 
@@ -19,20 +21,22 @@ export const HostRoutingTab: React.FC<HostRoutingTabProps> = ({ node, onUpdateNo
       {/* Anycast, Multi-Area OSPF & STP Broadcast Storm controls */}
       <div className="sketch-card teal-tint stack-xs">
         <div className="section-label">
-          <span>Anycast 任播 · 多区 OSPF · 广播风暴控制</span>
+          <span>
+            {bi('Anycast · Multi-Area OSPF · Broadcast Storm Control', 'Anycast 任播 · 多区 OSPF · 广播风暴控制')}
+          </span>
         </div>
         <div className="grid-2">
           <div className="field-row">
-            <label>Anycast 共享公网 IP (如 1.1.1.1)</label>
+            <label>{bi('Anycast Shared IP (e.g. 1.1.1.1)', 'Anycast 共享公网 IP (如 1.1.1.1)')}</label>
             <input
               className="sketch-input mono-sm"
               value={node.anycastIp || ''}
               onChange={(e) => onUpdateNode(node.id, { anycastIp: e.target.value.trim() || undefined })}
-              placeholder="留空=单播节点"
+              placeholder={bi('Empty = unicast node', '留空=单播节点')}
             />
           </div>
           <div className="field-row">
-            <label>OSPF 区域号 (0=骨干区)</label>
+            <label>{bi('OSPF Area ID (0 = Backbone)', 'OSPF 区域号 (0=骨干区)')}</label>
             <input
               type="number"
               min={0}
@@ -50,7 +54,7 @@ export const HostRoutingTab: React.FC<HostRoutingTabProps> = ({ node, onUpdateNo
               checked={Boolean(node.ospfStubArea)}
               onChange={(e) => onUpdateNode(node.id, { ospfStubArea: e.target.checked })}
             />
-            设为 OSPF Stub 末梢区 (仅收 0.0.0.0/0 汇总)
+            {bi('OSPF Stub Area (0.0.0.0/0 summary only)', '设为 OSPF Stub 末梢区 (仅收 0.0.0.0/0 汇总)')}
           </label>
           {node.type === 'switch' && (
             <label className="row-xs" style={{ cursor: 'pointer', color: 'var(--red)', fontWeight: 700 }}>
@@ -59,7 +63,10 @@ export const HostRoutingTab: React.FC<HostRoutingTabProps> = ({ node, onUpdateNo
                 checked={Boolean(node.stpDisabled)}
                 onChange={(e) => onUpdateNode(node.id, { stpDisabled: e.target.checked })}
               />
-              关闭 STP（环路将触发二层广播风暴）
+              {bi(
+                'Disable STP (Loops trigger L2 broadcast storms)',
+                '关闭 STP（环路将触发二层广播风暴）'
+              )}
             </label>
           )}
         </div>
@@ -69,16 +76,19 @@ export const HostRoutingTab: React.FC<HostRoutingTabProps> = ({ node, onUpdateNo
       {isL3Device && (
         <div className="sketch-card teal-tint stack-xs">
           <div className="section-label">
-            <span>BGP 商业策略与手动通告 (AS{node.asNumber || '未配'})</span>
+            <span>
+              {bi('BGP Policy & Manual Announce', 'BGP 商业策略与手动通告')} (AS
+              {node.asNumber || bi('Unset', '未配')})
+            </span>
           </div>
           <div className="grid-2">
             <div className="field-row">
-              <label>自治系统号 (AS#)</label>
+              <label>{bi('Autonomous System (AS#)', '自治系统号 (AS#)')}</label>
               <input
                 type="number"
                 className="sketch-input mono-sm"
                 value={node.asNumber ?? ''}
-                placeholder="如 65001"
+                placeholder={bi('e.g. 65001', '如 65001')}
                 onChange={(e) =>
                   onUpdateNode(node.id, {
                     asNumber: e.target.value ? Number(e.target.value) : undefined,
@@ -93,7 +103,7 @@ export const HostRoutingTab: React.FC<HostRoutingTabProps> = ({ node, onUpdateNo
                 checked={Boolean(node.rpkiEnabled)}
                 onChange={(e) => onUpdateNode(node.id, { rpkiEnabled: e.target.checked })}
               />
-              启用 RPKI ROV 防劫持
+              {bi('Enable RPKI ROV Anti-Hijack', '启用 RPKI ROV 防劫持')}
             </label>
           </div>
 
@@ -188,7 +198,7 @@ export const HostRoutingTab: React.FC<HostRoutingTabProps> = ({ node, onUpdateNo
             />
             <label className="row-xs text-xs" style={{ cursor: 'pointer' }}>
               <input type="checkbox" checked={bgpRtbh} onChange={(e) => setBgpRtbh(e.target.checked)} />
-              65535:666 黑洞
+              {bi('65535:666 Blackhole', '65535:666 黑洞')}
             </label>
             <button
               className="sketch-btn sm primary"
@@ -216,7 +226,7 @@ export const HostRoutingTab: React.FC<HostRoutingTabProps> = ({ node, onUpdateNo
                 onReconvergeBgp?.();
               }}
             >
-              通告前缀
+              {bi('Announce', '通告前缀')}
             </button>
           </div>
         </div>
@@ -226,11 +236,20 @@ export const HostRoutingTab: React.FC<HostRoutingTabProps> = ({ node, onUpdateNo
       {node.type === 'switch' && (
         <div className="sketch-card blue-tint">
           <div className="section-label">
-            <span>二层交换机 CAM/MAC 地址表 ({node.macTable?.length || 0})</span>
-            <span className="tag blue">STP 优先级 {node.bridgePriority ?? 32768}</span>
+            <span>
+              {bi('L2 Switch CAM / MAC Table', '二层交换机 CAM/MAC 地址表')} ({node.macTable?.length || 0})
+            </span>
+            <span className="tag blue">
+              {bi('STP Priority', 'STP 优先级')} {node.bridgePriority ?? 32768}
+            </span>
           </div>
           {!node.macTable || node.macTable.length === 0 ? (
-            <div className="text-xs text-muted">发送数据包经过此交换机后自动学习 MAC 地址与端口映射。</div>
+            <div className="text-xs text-muted">
+              {bi(
+                'Send traffic across this switch to dynamically learn MAC-to-port bindings.',
+                '发送数据包经过此交换机后自动学习 MAC 地址与端口映射。'
+              )}
+            </div>
           ) : (
             <div className="mono-box">
               {node.macTable.slice(0, 8).map((m, idx) => (
@@ -247,14 +266,21 @@ export const HostRoutingTab: React.FC<HostRoutingTabProps> = ({ node, onUpdateNo
       {isL3Device && (
         <div className="sketch-card stack-xs">
           <div className="section-label">
-            <span>路由表 (OSPF/BGP) &amp; NAT ({node.natTable?.length || 0})</span>
+            <span>
+              {bi('Routing Table (OSPF/BGP) & NAT', '路由表 (OSPF/BGP) & NAT')} ({node.natTable?.length || 0})
+            </span>
             <span className="tag teal">
               {node.asNumber ? `AS${node.asNumber}` : `Area ${node.ospfArea ?? 0}`}
             </span>
           </div>
           {node.bgpTable && node.bgpTable.length > 0 && (
             <div className="mono-box" style={{ background: '#F3ECFB' }}>
-              <b>eBGP-4 路由表 ({node.bgpTable.length} 前缀):</b>
+              <b>
+                {bi(
+                  `eBGP-4 RIB (${node.bgpTable.length} prefixes):`,
+                  `eBGP-4 路由表 (${node.bgpTable.length} 前缀):`
+                )}
+              </b>
               {node.bgpTable.map((b, i) => (
                 <div
                   key={i}
@@ -279,7 +305,12 @@ export const HostRoutingTab: React.FC<HostRoutingTabProps> = ({ node, onUpdateNo
           </div>
           {node.natTable && node.natTable.length > 0 && (
             <div className="mono-box" style={{ background: '#FEF4E2' }}>
-              <b>SNAT / PAT 转换表 ({node.natPublicIp}):</b>
+              <b>
+                {bi(
+                  `SNAT / PAT Translation Table (${node.natPublicIp}):`,
+                  `SNAT / PAT 转换表 (${node.natPublicIp}):`
+                )}
+              </b>
               {node.natTable.slice(0, 5).map((nt) => (
                 <div key={nt.id}>
                   {nt.insideLocal} → <b>{nt.insideGlobal}</b> ⇒ {nt.outsideDst}

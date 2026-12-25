@@ -3,6 +3,7 @@ import { CheckCircle2, Code2, Package, Puzzle, X, Zap } from 'lucide-react';
 import { ArchitecturePrefab, TrafficFlowSpec } from '../../engine/types';
 import { useTopologyStore } from '../../store/topologyStore';
 import { useSimRuntimeStore } from '../../store/simRuntimeStore';
+import { useBi } from '../../i18n';
 import { StudioChaosTab } from './StudioChaosTab';
 import { StudioAssertionsTab } from './StudioAssertionsTab';
 import { StudioPrefabsTab } from './StudioPrefabsTab';
@@ -30,6 +31,7 @@ export const ScenarioStudioModal: React.FC<ScenarioStudioModalProps> = ({
   onUpsertFlow,
   onRemoveFlow,
 }) => {
+  const bi = useBi();
   const [tab, setTab] = useState<StudioTab>('chaos');
   const triggers = useTopologyStore((s) => s.triggers);
   const assertions = useTopologyStore((s) => s.assertions);
@@ -53,13 +55,16 @@ export const ScenarioStudioModal: React.FC<ScenarioStudioModalProps> = ({
       >
         <div className="row-between" style={{ marginBottom: 10 }}>
           <div>
-            <h2 style={{ margin: 0, fontSize: 17 }}>场景与规则工坊</h2>
+            <h2 style={{ margin: 0, fontSize: 17 }}>{bi('Scenario & Rules Studio', '场景与规则工坊')}</h2>
             <div className="text-xs text-muted">
-              离散事件时钟 (T+{tick}) · 混沌触发器 · 拓扑探针断言 · 架构蓝图 · JSON 扩展包 · 受限微脚本
+              {bi(
+                `Discrete-Event Clock (T+${tick}) · Chaos Triggers · Topology Assertions · Prefabs · JSON Packs · Sandboxed Micro-Scripts`,
+                `离散事件时钟 (T+${tick}) · 混沌触发器 · 拓扑探针断言 · 架构蓝图 · JSON 扩展包 · 受限微脚本`
+              )}
             </div>
           </div>
           <button className="sketch-btn sm" onClick={onClose}>
-            <X size={14} /> 关闭
+            <X size={14} /> {bi('Close', '关闭')}
           </button>
         </div>
 
@@ -68,33 +73,33 @@ export const ScenarioStudioModal: React.FC<ScenarioStudioModalProps> = ({
             className={`sketch-btn sm ${tab === 'chaos' ? 'primary' : ''}`}
             onClick={() => setTab('chaos')}
           >
-            <Zap size={13} /> 混沌剧本与流量 ({activeFlowCount + triggers.length})
+            <Zap size={13} /> {bi('Chaos & Flows', '混沌剧本与流量')} ({activeFlowCount + triggers.length})
           </button>
           <button
             className={`sketch-btn sm ${tab === 'assertions' ? 'primary' : ''}`}
             onClick={() => setTab('assertions')}
           >
-            <CheckCircle2 size={13} /> 拓扑断言 ({assertions.length})
+            <CheckCircle2 size={13} /> {bi('Assertions', '拓扑断言')} ({assertions.length})
           </button>
           <button
             className={`sketch-btn sm ${tab === 'prefabs' ? 'primary' : ''}`}
             data-testid="studio-tab-prefabs"
             onClick={() => setTab('prefabs')}
           >
-            <Puzzle size={13} /> 架构蓝图 ({prefabs.length})
+            <Puzzle size={13} /> {bi('Prefabs', '架构蓝图')} ({prefabs.length})
           </button>
           <button
             className={`sketch-btn sm ${tab === 'packs' ? 'primary' : ''}`}
             onClick={() => setTab('packs')}
           >
-            <Package size={13} /> 扩展包 ({extensionPacks.length})
+            <Package size={13} /> {bi('Packs', '扩展包')} ({extensionPacks.length})
           </button>
           <button
             className={`sketch-btn sm ${tab === 'script' ? 'primary' : ''}`}
             data-testid="studio-tab-script"
             onClick={() => setTab('script')}
           >
-            <Code2 size={13} /> 微脚本沙盒
+            <Code2 size={13} /> {bi('Micro-Scripts', '微脚本沙盒')}
           </button>
         </div>
 

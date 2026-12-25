@@ -1,9 +1,11 @@
-export const MAX_CAPTURED_PACKETS = 180;
+export const MAX_CAPTURED_PACKETS = 400;
 export const MAX_BATTLE_EVENTS = 140;
 export const MAX_TCP_SESSIONS = 12;
 export const MAX_CAPTURED_ENVELOPES = 400;
 export const MAX_LOCAL_CRYPTO_KEYS = 500;
 export const MAX_LOCAL_NONCE_WINDOW = 1000;
+export const MAX_LOCAL_TRACKED_HOSTS = 256;
+export const MAX_LOCAL_PAIR_KEYS = 512;
 export const DEFAULT_L3_TTL_HOPS = 16;
 
 export const CALLOUT_TTL_MS = 2500;

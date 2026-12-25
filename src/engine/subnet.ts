@@ -143,17 +143,45 @@ export function generateMac(seedStr?: string): string {
   return bytes.map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join(':');
 }
 
-const PROTO_PRIORITY: Record<string, number> = { C: 4, S: 3, O: 2, 'O IA': 1.8, B: 1 };
+/** Cisco/FRR Administrative Distance (lower wins); OSPF Intra beats Inter at equal AD 110 per RFC 2328 §16.4. */
+const ADMIN_DISTANCE: Record<string, number> = {
+  C: 0,
+  S: 1,
+  B: 20,
+  O: 110,
+  'O IA': 110.5,
+};
 
 /**
- * Longest Prefix Match (LPM) with Administrative Distance tie-breaking (Connected > Static > OSPF > BGP)
+ * Deterministic 32-bit FNV-1a hash over the full 5-tuple (srcIp, dstIp, srcPort, dstPort, protocol)
+ * so control-plane route planning and per-hop data-plane forwarding select the identical ECMP bucket.
+ */
+export function computeEcmpFiveTupleHash(
+  srcIp: string,
+  dstIp: string,
+  srcPort: number,
+  dstPort: number,
+  protocol: string
+): number {
+  const key = `${srcIp}|${dstIp}|${srcPort}|${dstPort}|${protocol}`;
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < key.length; i++) {
+    hash ^= key.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return hash >>> 0;
+}
+
+/**
+ * Longest Prefix Match (LPM) with Administrative Distance tie-breaking
+ * (Connected AD 0 > Static AD 1 > eBGP AD 20 > OSPF Intra AD 110 > OSPF Inter AD 110)
  * and lowest metric tie-breaker. Supports /0 through /32 accurately.
  */
 export function longestPrefixMatch(dstIp: string, routes: RouteEntry[]): RouteEntry | null {
   if (!isValidIp(dstIp)) return null;
   let best: RouteEntry | null = null;
   let bestPrefix = -1;
-  let bestPriority = -1;
+  let bestAd = Infinity;
   let bestMetric = Infinity;
 
   for (const r of routes) {
@@ -161,16 +189,16 @@ export function longestPrefixMatch(dstIp: string, routes: RouteEntry[]): RouteEn
     if (!parsed) continue;
     if (!isIpInCidr(dstIp, parsed.cidr)) continue;
 
-    const prio = PROTO_PRIORITY[r.proto || 'S'] ?? 1;
+    const ad = ADMIN_DISTANCE[r.proto || 'S'] ?? 255;
     const isBetter =
       parsed.prefix > bestPrefix ||
-      (parsed.prefix === bestPrefix && prio > bestPriority) ||
-      (parsed.prefix === bestPrefix && prio === bestPriority && r.metric < bestMetric);
+      (parsed.prefix === bestPrefix && ad < bestAd) ||
+      (parsed.prefix === bestPrefix && ad === bestAd && r.metric < bestMetric);
 
     if (isBetter) {
       best = r;
       bestPrefix = parsed.prefix;
-      bestPriority = prio;
+      bestAd = ad;
       bestMetric = r.metric;
     }
   }

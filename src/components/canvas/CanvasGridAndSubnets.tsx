@@ -2,7 +2,7 @@ import React from 'react';
 import { HostNode, RfWall, SubnetZone, VpnTunnel, WallMaterial } from '../../engine/types';
 import { MEDIUM_CATALOG, WALL_CATALOG } from '../../engine/catalog';
 import { useUiStore } from '../../store/uiStore';
-import { getLocalizedSubnetName } from '../../i18n/detectLocale';
+import { getLocalizedSubnetName, getLocalizedWallName } from '../../i18n/detectLocale';
 
 export interface SubnetBoxLayout {
   subnet: SubnetZone;
@@ -305,7 +305,7 @@ export const CanvasGridAndSubnets: React.FC<CanvasGridAndSubnetsProps> = React.m
                   strokeWidth={1.6}
                 />
                 <text x={0} y={3} textAnchor="middle" fontSize={9.5} fontWeight={900} fill="#1F2430">
-                  {w.material === 'metal_shield' ? '🛡️' : '🧱'} {w.name.slice(0, 6)} -{w.attenuationDb}dB
+                  {w.material === 'metal_shield' ? '🛡️' : '🧱'} {getLocalizedWallName(w.name, w.material, locale).slice(0, 10)} -{w.attenuationDb}dB
                 </text>
               </g>
             </g>

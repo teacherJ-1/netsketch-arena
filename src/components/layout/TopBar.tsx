@@ -18,7 +18,7 @@ import {
 import { SavedScenarioSlot, ScenarioPreset, ScoreState } from '../../engine/types';
 import { SCENARIO_PRESETS } from '../../engine/presets';
 import { UiMode, useUiStore } from '../../store/uiStore';
-import { useT } from '../../i18n';
+import { useBi, useT } from '../../i18n';
 import { getLocalizedPresetName } from '../../i18n/detectLocale';
 import { TopBarMoreMenu } from './TopBarMoreMenu';
 
@@ -105,6 +105,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(
     const locale = useUiStore((s) => s.locale);
     const toggleLocale = useUiStore((s) => s.toggleLocale);
     const t = useT();
+    const bi = useBi();
 
     const allPresets = extraPresets.length > 0 ? [...SCENARIO_PRESETS, ...extraPresets] : SCENARIO_PRESETS;
     const blankPreset = allPresets.find((p) => p.id === 'blank-sketch');
@@ -117,7 +118,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(
       <header className="top-bar">
         {/* Zone 1 & 2: Brand + Blank-First Preset Switcher + Mode Toggle */}
         <div className="brand-group">
-          <div className="brand-logo" onClick={onOpenWelcome} title="打开手绘场景总览">
+          <div className="brand-logo" onClick={onOpenWelcome} title={bi('Open Scenario Gallery', '打开手绘场景总览')}>
             <img src="./assets/devices/blue_firewall.png" alt="NetSketch Logo" />
           </div>
           <div className="brand-title">
@@ -180,7 +181,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(
             className="sketch-btn sm primary"
             onClick={onOpenStudio}
             data-testid="open-studio-btn"
-            title="打开场景与规则工坊（混沌剧本、Kill Chain、蓝队 SOAR、断言、蓝图、微脚本沙盒、扩展包）"
+            title={bi('Open Scenario & Rule Studio (Chaos, Kill Chain, SOAR, Assertions, Prefabs, Micro-Script, Packs)', '打开场景与规则工坊（混沌剧本、Kill Chain、蓝队 SOAR、断言、蓝图、微脚本沙盒、扩展包）')}
           >
             <Zap size={13} /> {t.studio}
           </button>
@@ -189,7 +190,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(
             className={`sketch-btn sm ${dvrBarOpen ? 'teal' : ''}`}
             onClick={onToggleDvr}
             data-testid="toggle-dvr-btn"
-            title="展开/收起增量式 DVR 复盘时间轴"
+            title={bi('Toggle Incremental DVR Replay Timeline', '展开/收起增量式 DVR 复盘时间轴')}
           >
             <History size={13} /> {t.dvr}
           </button>
@@ -202,7 +203,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(
               className="topbar-cmd-trigger"
               data-testid="topbar-cmd-palette-btn"
               onClick={onOpenCommandPalette}
-              title="全局极速跳转节点 / 执行命令 (Ctrl+K)"
+              title={bi('Quick jump to node or run command (Ctrl+K)', '全局极速跳转节点 / 执行命令 (Ctrl+K)')}
             >
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                 <Search size={13} color="#2563EB" /> {t.searchPlaceholder}
@@ -221,7 +222,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(
             <div
               className="scoreboard-compact"
               data-testid="architect-compact-scoreboard"
-              title={`红队 ${scores.redScore} vs 蓝队 ${scores.blueScore} · 加密 ${encRate}% · 截获 ${scores.packetsIntercepted} · 拦截 ${scores.attacksBlocked}`}
+              title={bi(`Red ${scores.redScore} vs Blue ${scores.blueScore} · Enc ${encRate}% · Tap ${scores.packetsIntercepted} · Blk ${scores.attacksBlocked}`, `红队 ${scores.redScore} vs 蓝队 ${scores.blueScore} · 加密 ${encRate}% · 截获 ${scores.packetsIntercepted} · 拦截 ${scores.attacksBlocked}`)}
             >
               <span style={{ color: 'var(--red)' }}>🦊 {scores.redScore}</span>
               <span style={{ color: 'var(--ink-muted)' }}>:</span>
@@ -231,7 +232,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(
         ) : (
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
             <div className="scoreboard-pill" data-testid="standard-scoreboard">
-              <div className="team-badge" title="红队进攻得分">
+              <div className="team-badge" title={bi('Red Team Score', '红队进攻得分')}>
                 <img className="team-avatar red" src="./assets/avatars/red_fox.png" alt="Red Fox" />
                 <div>
                   <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--red)' }}>RED FOX</div>
@@ -241,7 +242,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(
 
               <span className="vs-stamp">VS</span>
 
-              <div className="team-badge" title="蓝队防御得分">
+              <div className="team-badge" title={bi('Blue Team Score', '蓝队防御得分')}>
                 <div style={{ textAlign: 'right' }}>
                   <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--blue)' }}>BLUE OWL</div>
                   <div className="score-num blue">{scores.blueScore}</div>
@@ -266,7 +267,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(
               className="sketch-btn sm"
               data-testid="topbar-cmd-palette-btn"
               onClick={onOpenCommandPalette}
-              title="全局极速跳转节点 / 执行命令 (Ctrl+K)"
+              title={bi('Quick jump to node or run command (Ctrl+K)', '全局极速跳转节点 / 执行命令 (Ctrl+K)')}
             >
               <Search size={13} /> Ctrl+K
             </button>

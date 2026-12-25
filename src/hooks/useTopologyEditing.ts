@@ -19,6 +19,9 @@ import { ensureNodeInterfaces } from '../engine/migrations';
 import { cloneData, useTopologyStore } from '../store/topologyStore';
 import { useSessionStore } from '../store/sessionStore';
 import { useUiStore } from '../store/uiStore';
+import { bi } from '../i18n';
+import { getLocalizedPresetName, getLocalizedPresetSubtitle, getLocalizedWallOption } from '../i18n/detectLocale';
+import { localizeMediumLabel } from '../i18n/catalogLabels';
 import { usePrefabAndPackOps } from './usePrefabAndPackOps';
 
 interface UseTopologyEditingOptions {
@@ -82,11 +85,13 @@ export function useTopologyEditing(opts: UseTopologyEditingOptions = {}) {
       ui.setAutoBattle(false);
       topo.bumpScenarioLoadKey();
       topo.markDirty();
+      const locName = getLocalizedPresetName(preset.id, preset.name, ui.locale);
+      const locSub = getLocalizedPresetSubtitle(preset.id, preset.subtitle, ui.locale);
       session.pushEvent(
         'system',
         'info',
-        `切换场景：${preset.name}`,
-        `${preset.subtitle}${res.bgp.updatesExchanged > 0 ? ` | BGP 交换 ${res.bgp.updatesExchanged} 条跨 AS 路由` : ''}`
+        bi(`Loaded scenario: ${locName}`, `切换场景：${locName}`),
+        `${locSub}${res.bgp.updatesExchanged > 0 ? bi(` | BGP exchanged ${res.bgp.updatesExchanged} inter-AS routes`, ` | BGP 交换 ${res.bgp.updatesExchanged} 条跨 AS 路由`) : ''}`
       );
     },
     [convergeAllRouting, onPresetLoaded]
@@ -122,7 +127,10 @@ export function useTopologyEditing(opts: UseTopologyEditingOptions = {}) {
       },
     ]);
     topo.markDirty();
-    useSessionStore.getState().pushEvent('system', 'info', `建立 ${meta.label} 链路`, meta.standard);
+    const mediumName = localizeMediumLabel(ui.connectMedium, meta.label, ui.locale);
+    useSessionStore
+      .getState()
+      .pushEvent('system', 'info', bi(`Created ${mediumName} link`, `建立 ${mediumName} 链路`), meta.standard);
   }, []);
 
   const handleAddWall = useCallback((x1: number, y1: number, x2: number, y2: number) => {
@@ -134,7 +142,7 @@ export function useTopologyEditing(opts: UseTopologyEditingOptions = {}) {
       ...prev,
       {
         id: `wall-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
-        name: meta.label.split(' ')[0] ?? meta.label,
+        name: getLocalizedWallOption(ui.wallMaterial, { label: meta.label, desc: meta.desc }, ui.locale).label.split(' (')[0] ?? meta.label,
         material: ui.wallMaterial,
         x1,
         y1,
@@ -144,9 +152,15 @@ export function useTopologyEditing(opts: UseTopologyEditingOptions = {}) {
       },
     ]);
     topo.markDirty();
+    const wallLabel = getLocalizedWallOption(ui.wallMaterial, { label: meta.label, desc: meta.desc }, ui.locale).label;
     useSessionStore
       .getState()
-      .pushEvent('blue', 'info', `绘制物理 RF 墙体：${meta.label}`, '无线射线穿透该墙体时将自动衰减 RSSI。');
+      .pushEvent(
+        'blue',
+        'info',
+        bi(`Added RF wall: ${wallLabel}`, `绘制物理 RF 墙体：${wallLabel}`),
+        bi('Wireless links crossing this wall will attenuate RSSI.', '无线射线穿透该墙体时将自动衰减 RSSI。')
+      );
   }, []);
 
   const handleDuplicateNode = useCallback((nodeId: string) => {
@@ -186,8 +200,8 @@ export function useTopologyEditing(opts: UseTopologyEditingOptions = {}) {
       .pushEvent(
         'system',
         'info',
-        `复制节点：${cloned.name}`,
-        `已自动分配 IP ${newIp} (${cloned.cidr})`,
+        bi(`Duplicated node: ${cloned.name}`, `复制节点：${cloned.name}`),
+        bi(`Assigned IP ${newIp} (${cloned.cidr})`, `已自动分配 IP ${newIp} (${cloned.cidr})`),
         newId
       );
   }, []);

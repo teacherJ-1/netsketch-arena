@@ -117,7 +117,7 @@ export const linkQueueStage: PipelineStage = {
     if (telemetry.queueDropRate > 0) {
       const r = ctx.deterministicRand !== undefined ? ctx.deterministicRand : Math.random();
       if (r < telemetry.queueDropRate) {
-        ctx.dropReason = `TAIL_DROP: 链路 ${lnk.id} 拥塞 (${telemetry.loadMbps}/${telemetry.capacityMbps} Mbps, 丢包率 ${Math.round(telemetry.queueDropRate * 100)}%)`;
+        ctx.dropReason = `TAIL_DROP: Link ${lnk.id} congested (${telemetry.loadMbps}/${telemetry.capacityMbps} Mbps, drop rate ${Math.round(telemetry.queueDropRate * 100)}%)`;
         ctx.droppedByNodeId = ctx.currentNodeId;
         return 'drop';
       }

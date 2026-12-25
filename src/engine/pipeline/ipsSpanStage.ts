@@ -79,13 +79,13 @@ export const ipsSpanStage: PipelineStage = {
         }
         if (rule.action === 'quarantine_src') {
           ctx.quarantineSrcIp = ctx.srcIp;
-          ctx.dropReason = `WAF_QUARANTINE: ${node.name} 命中规则「${rule.name}」并隔离源主机 ${ctx.srcIp}`;
+          ctx.dropReason = `WAF_QUARANTINE: ${node.name} matched rule "${rule.name}" and quarantined ${ctx.srcIp}`;
           ctx.droppedByNodeId = node.id;
           ctx.trace.push(`WAF_QUARANTINE:${node.name}[${rule.name}]`);
           return 'drop';
         }
         // default 'drop'
-        ctx.dropReason = `WAF_DROP: ${node.name} 命中自定义 WAF/IDS 规则「${rule.name}」`;
+        ctx.dropReason = `WAF_DROP: ${node.name} matched custom WAF/IDS rule "${rule.name}"`;
         ctx.droppedByNodeId = node.id;
         ctx.trace.push(`WAF_DROP:${node.name}[${rule.name}]`);
         return 'drop';
@@ -105,10 +105,10 @@ export const ipsSpanStage: PipelineStage = {
           protocol: 'ANY',
           port: 'ANY',
           enabled: true,
-          comment: `IPS 自动拦截 ${ctx.attackKind}`,
+          comment: `IPS auto-block ${ctx.attackKind}`,
         });
       }
-      ctx.dropReason = `IPS_AUTOBLOCK: ${node.name} 自动拦截 ${ctx.attackKind} 并封禁 ${ctx.srcIp}`;
+      ctx.dropReason = `IPS_AUTOBLOCK: ${node.name} auto-blocked ${ctx.attackKind} and banned ${ctx.srcIp}`;
       ctx.droppedByNodeId = node.id;
       ctx.trace.push(`IPS_BLOCK:${node.name}`);
       return 'drop';

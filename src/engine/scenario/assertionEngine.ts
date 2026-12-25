@@ -47,7 +47,7 @@ export function evaluateTopologyAssertions(
           assertionId: a.id,
           label: a.label,
           passed: false,
-          detail: `端点不存在 (${a.fromId} -> ${a.toId})`,
+          detail: `Endpoint not found (${a.fromId} -> ${a.toId})`,
           checkedAtTick: ctx.tick,
         });
         continue;
@@ -91,25 +91,25 @@ export function evaluateTopologyAssertions(
 
       let passed = plan.reachable && !plan.blockedBy;
       let detail = passed
-        ? `可达 · ${totalLat} ms (${plan.pathNodeIds.length - 1} 跳)`
-        : plan.blockReason || plan.reason || '不可达';
+        ? `Reachable · ${totalLat} ms (${plan.pathNodeIds.length - 1} hops)`
+        : plan.blockReason || plan.reason || 'Unreachable';
 
       if (passed && a.maxLatencyMs !== undefined && totalLat > a.maxLatencyMs) {
         passed = false;
-        detail = `时延超标 (${totalLat} ms > 上限 ${a.maxLatencyMs} ms)`;
+        detail = `Latency exceeded (${totalLat} ms > limit ${a.maxLatencyMs} ms)`;
       }
       if (passed && a.mustTraverse && a.mustTraverse.length > 0) {
         const missing = a.mustTraverse.filter((id) => !plan.pathNodeIds.includes(id));
         if (missing.length > 0) {
           passed = false;
-          detail = `未经过必经节点: ${missing.join(', ')}`;
+          detail = `Missed required nodes: ${missing.join(', ')}`;
         }
       }
       if (passed && a.mustAvoid && a.mustAvoid.length > 0) {
         const hit = a.mustAvoid.filter((id) => plan.pathNodeIds.includes(id));
         if (hit.length > 0) {
           passed = false;
-          detail = `流量违规经过了禁区节点: ${hit.join(', ')}`;
+          detail = `Traffic traversed forbidden nodes: ${hit.join(', ')}`;
         }
       }
       results.push({ assertionId: a.id, label: a.label, passed, detail, checkedAtTick: ctx.tick });
@@ -121,7 +121,7 @@ export function evaluateTopologyAssertions(
           assertionId: a.id,
           label: a.label,
           passed: true,
-          detail: '节点已隔离/不存在',
+          detail: 'Node isolated / not found',
           checkedAtTick: ctx.tick,
         });
         continue;
@@ -162,8 +162,8 @@ export function evaluateTopologyAssertions(
         label: a.label,
         passed: isolated,
         detail: isolated
-          ? `已隔离 (${plan.blockReason || plan.reason || '不可达'})`
-          : `⚠️ 违规连通 (${plan.pathNodeIds.length - 1} 跳可达)`,
+          ? `Isolated (${plan.blockReason || plan.reason || 'Unreachable'})`
+          : `⚠️ Unauthorized reachability (${plan.pathNodeIds.length - 1} hops)`,
         checkedAtTick: ctx.tick,
       });
     } else if (a.kind === 'sla_delivery_rate') {
@@ -172,7 +172,7 @@ export function evaluateTopologyAssertions(
         assertionId: a.id,
         label: a.label,
         passed,
-        detail: `当前 SLA 交付率 ${(ctx.slaDeliveryRate * 100).toFixed(1)}% (要求 ≥ ${(a.minRatio * 100).toFixed(0)}%)`,
+        detail: `Current SLA delivery rate ${(ctx.slaDeliveryRate * 100).toFixed(1)}% (required ≥ ${(a.minRatio * 100).toFixed(0)}%)`,
         checkedAtTick: ctx.tick,
       });
     } else if (a.kind === 'link_util_below') {
@@ -183,7 +183,7 @@ export function evaluateTopologyAssertions(
         assertionId: a.id,
         label: a.label,
         passed,
-        detail: `链路 ${a.linkId} 利用率 ${(util * 100).toFixed(0)}% (上限 ${(a.maxRatio * 100).toFixed(0)}%)`,
+        detail: `Link ${a.linkId} utilization ${(util * 100).toFixed(0)}% (limit ${(a.maxRatio * 100).toFixed(0)}%)`,
         checkedAtTick: ctx.tick,
       });
     } else if (a.kind === 'zero_plaintext_leak') {
@@ -192,7 +192,7 @@ export function evaluateTopologyAssertions(
         assertionId: a.id,
         label: a.label,
         passed,
-        detail: passed ? '零明文泄露' : `已泄露 ${ctx.scores.plaintextLeaked} 条明文载荷`,
+        detail: passed ? 'Zero plaintext leaks' : `${ctx.scores.plaintextLeaked} plaintext payload(s) leaked`,
         checkedAtTick: ctx.tick,
       });
     }

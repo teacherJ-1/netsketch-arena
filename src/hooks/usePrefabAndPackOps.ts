@@ -12,6 +12,8 @@ import { registerExtensionPack } from '../engine/extensionPack';
 import { useTopologyStore } from '../store/topologyStore';
 import { useSessionStore } from '../store/sessionStore';
 import { useUiStore } from '../store/uiStore';
+import { bi } from '../i18n';
+import { getLocalizedPrefab, getLocalizedSubnetName } from '../i18n/detectLocale';
 
 type ConvergeFn = (
   rawNodes: HostNode[],
@@ -29,12 +31,20 @@ export function usePrefabAndPackOps(convergeAllRouting: ConvergeFn) {
     const ids =
       ui.selectedNodeIds.length > 0 ? ui.selectedNodeIds : ui.selectedNodeId ? [ui.selectedNodeId] : [];
     if (ids.length === 0) {
-      session.pushEvent('system', 'warning', '无法封装蓝图', '请先在画布框选或选中至少 1 台设备。');
+      session.pushEvent(
+        'system',
+        'warning',
+        bi('Cannot Create Prefab', '无法封装蓝图'),
+        bi('Select or box-select at least 1 device on the canvas first.', '请先在画布框选或选中至少 1 台设备。')
+      );
       return null;
     }
     const pf = createPrefabFromSelection({
-      name: customName || `蓝图模块 (${ids.length}节点)`,
-      description: '用户从画布选区封装的可复用架构子模块',
+      name: customName || bi(`Prefab Module (${ids.length} nodes)`, `蓝图模块 (${ids.length}节点)`),
+      description: bi(
+        'Reusable architecture module packaged from canvas selection',
+        '用户从画布选区封装的可复用架构子模块'
+      ),
       selectedNodeIds: ids,
       nodes: topo.nodes,
       links: topo.manualLinks,
@@ -42,7 +52,12 @@ export function usePrefabAndPackOps(convergeAllRouting: ConvergeFn) {
       subnets: topo.subnets,
     });
     topo.addPrefab(pf);
-    session.pushEvent('system', 'success', `已封装架构蓝图：${pf.name}`, `含 ${pf.nodes.length} 台节点`);
+    session.pushEvent(
+      'system',
+      'success',
+      bi(`Created prefab: ${pf.name}`, `已封装架构蓝图：${pf.name}`),
+      bi(`${pf.nodes.length} nodes`, `含 ${pf.nodes.length} 台节点`)
+    );
     return pf;
   }, []);
 
@@ -58,7 +73,13 @@ export function usePrefabAndPackOps(convergeAllRouting: ConvergeFn) {
         existingNodes: topo.nodes,
         existingSubnets: topo.subnets,
       });
-      const nextSubnets = [...topo.subnets, ...inst.subnets];
+      const locale = ui.locale;
+      const localizedPf = getLocalizedPrefab(prefab.id, { name: prefab.name, desc: prefab.description }, locale);
+      const localizedInstSubnets = inst.subnets.map((s) => ({
+        ...s,
+        name: getLocalizedSubnetName(s.name, locale),
+      }));
+      const nextSubnets = [...topo.subnets, ...localizedInstSubnets];
       const nextNodes = [...topo.nodes, ...inst.nodes];
       const nextLinks = [...topo.manualLinks, ...inst.links];
       const nextWalls = [...topo.walls, ...inst.walls];
@@ -81,8 +102,11 @@ export function usePrefabAndPackOps(convergeAllRouting: ConvergeFn) {
         .pushEvent(
           'system',
           'success',
-          `实例化蓝图：${prefab.name}`,
-          `已分配 CIDR ${inst.allocatedCidrs.join(', ') || '-'} / AS${inst.allocatedAsNumbers.join(',') || '-'}，新增 ${inst.nodes.length} 台节点`
+          bi(`Instantiated prefab: ${localizedPf.name}`, `实例化蓝图：${prefab.name}`),
+          bi(
+            `Allocated CIDR ${inst.allocatedCidrs.join(', ') || '-'} / AS${inst.allocatedAsNumbers.join(',') || '-'}, added ${inst.nodes.length} nodes`,
+            `已分配 CIDR ${inst.allocatedCidrs.join(', ') || '-'} / AS${inst.allocatedAsNumbers.join(',') || '-'}，新增 ${inst.nodes.length} 台节点`
+          )
         );
     },
     [convergeAllRouting]
@@ -99,12 +123,24 @@ export function usePrefabAndPackOps(convergeAllRouting: ConvergeFn) {
         .pushEvent(
           'system',
           'success',
-          `导入扩展包：${res.pack.name}`,
-          `新增 ${res.pack.devices?.length || 0} 个设备模板 / ${res.pack.scenarios?.length || 0} 个剧本`
+          bi(`Imported extension pack: ${res.pack.name}`, `导入扩展包：${res.pack.name}`),
+          bi(
+            `Added ${res.pack.devices?.length || 0} device templates / ${res.pack.scenarios?.length || 0} scenarios`,
+            `新增 ${res.pack.devices?.length || 0} 个设备模板 / ${res.pack.scenarios?.length || 0} 个剧本`
+          )
         );
-      return { ok: true, message: `已导入扩展包「${res.pack.name}」` };
+      return {
+        ok: true,
+        message: bi(`Imported extension pack "${res.pack.name}"`, `已导入扩展包「${res.pack.name}」`),
+      };
     } catch (err) {
-      return { ok: false, message: `JSON 解析失败: ${err instanceof Error ? err.message : String(err)}` };
+      return {
+        ok: false,
+        message: bi(
+          `JSON parse failed: ${err instanceof Error ? err.message : String(err)}`,
+          `JSON 解析失败: ${err instanceof Error ? err.message : String(err)}`
+        ),
+      };
     }
   }, []);
 

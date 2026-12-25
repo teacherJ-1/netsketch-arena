@@ -1,6 +1,8 @@
 import React from 'react';
 import { Layers, ArrowRight } from 'lucide-react';
 import { HostNode, LinkLoadTelemetry, NetworkLink, SubnetZone } from '../../engine/types';
+import { useBi, useLocale } from '../../i18n';
+import { getLocalizedSubnetName } from '../../i18n/detectLocale';
 
 interface MacroAsOverlayProps {
   subnets: SubnetZone[];
@@ -25,6 +27,8 @@ export const MacroAsOverlay: React.FC<MacroAsOverlayProps> = ({
   onDrillDown,
   onExitMacro,
 }) => {
+  const locale = useLocale();
+  const bi = useBi();
   const groups = subnets.map((sub, idx) => {
     const members = nodes.filter(
       (n) => n.cidr === sub.cidr || (sub.asNumber !== undefined && n.asNumber === sub.asNumber)
@@ -109,16 +113,16 @@ export const MacroAsOverlay: React.FC<MacroAsOverlayProps> = ({
           <span
             style={{ fontWeight: 900, fontSize: 13.5, display: 'inline-flex', alignItems: 'center', gap: 5 }}
           >
-            <Layers size={15} /> 🌐 全球 AS 骨干宏观视图（分层钻取）
+            <Layers size={15} /> 🌐 {bi('Global AS Backbone Macro View (Drill-Down)', '全球 AS 骨干宏观视图（分层钻取）')}
           </span>
-          <span className="tag blue">{groups.length} 个自治域 / VPC</span>
-          <span className="tag teal">{edges.length} 条跨 AS 聚合干线</span>
+          <span className="tag blue">{bi(`${groups.length} AS / VPCs`, `${groups.length} 个自治域 / VPC`)}</span>
+          <span className="tag teal">{bi(`${edges.length} Inter-AS Trunks`, `${edges.length} 条跨 AS 聚合干线`)}</span>
           <span style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
-            双击任意 AS 卡片钻入内部精细子画布
+            {bi('Double-click any AS card to drill into its sub-canvas', '双击任意 AS 卡片钻入内部精细子画布')}
           </span>
         </div>
         <button className="sketch-btn sm primary" onClick={onExitMacro}>
-          切回全景平面图
+          {bi('Back to Flat View', '切回全景平面图')}
         </button>
       </div>
 
@@ -165,7 +169,7 @@ export const MacroAsOverlay: React.FC<MacroAsOverlayProps> = ({
                   fill="#1F2430"
                   fontFamily="var(--font-mono)"
                 >
-                  {e.count}链路 · {Math.round(e.totalLoadMbps)}/{Math.round(e.totalCapMbps)}M
+                  {e.count}{bi('L', '链路')} · {Math.round(e.totalLoadMbps)}/{Math.round(e.totalCapMbps)}M
                 </text>
               </g>
             );
@@ -197,16 +201,16 @@ export const MacroAsOverlay: React.FC<MacroAsOverlayProps> = ({
               <span style={{ fontWeight: 900, fontSize: 12.5, color: g.sub.color }}>
                 {g.sub.asNumber ? `AS${g.sub.asNumber}` : `VLAN ${g.sub.vlanId}`}
               </span>
-              <span className="tag gray">{g.members.length} 台设备</span>
+              <span className="tag gray">{bi(`${g.members.length} devices`, `${g.members.length} 台设备`)}</span>
             </div>
-            <div style={{ fontWeight: 800, fontSize: 12.5 }}>{g.sub.name}</div>
+            <div style={{ fontWeight: 800, fontSize: 12.5 }}>{getLocalizedSubnetName(g.sub.name, locale)}</div>
             <div style={{ fontSize: 10.5, fontFamily: 'var(--font-mono)', color: 'var(--ink-muted)' }}>
               {g.sub.cidr}
             </div>
             <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
               {g.hasAnycast && <span className="tag teal">🌐 Anycast</span>}
-              {g.hasLeak && <span className="tag red">⚠️ 路由泄漏</span>}
-              {g.hasHijack && <span className="tag red">🦊 BGP 劫持</span>}
+              {g.hasLeak && <span className="tag red">⚠️ {bi('Route Leak', '路由泄漏')}</span>}
+              {g.hasHijack && <span className="tag red">🦊 {bi('BGP Hijack', 'BGP 劫持')}</span>}
             </div>
             <button
               className="sketch-btn sm primary"
@@ -214,7 +218,7 @@ export const MacroAsOverlay: React.FC<MacroAsOverlayProps> = ({
               style={{ marginTop: 2, justifyContent: 'center' }}
               onClick={() => onDrillDown(g.sub.id)}
             >
-              钻入子画布 <ArrowRight size={12} />
+              {bi('Drill Into Sub-Canvas', '钻入子画布')} <ArrowRight size={12} />
             </button>
           </div>
         ))}

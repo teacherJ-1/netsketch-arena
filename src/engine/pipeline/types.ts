@@ -74,6 +74,8 @@ export interface PacketContext {
   isReply?: boolean;
   // Mutable pipeline state
   nextHopNodeId?: string;
+  natOriginalSrcIp?: string;
+  natOriginalSrcPort?: number;
   natTranslatedIp?: string;
   remainingPath?: string[];
   vpnExitId?: string;

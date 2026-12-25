@@ -2,6 +2,7 @@ import React from 'react';
 import { ShieldAlert } from 'lucide-react';
 import { HostNode, SimPacket } from '../../engine/types';
 import { CRYPTO_CATALOG, MEDIUM_CATALOG } from '../../engine/catalog';
+import { localizeCryptoName } from '../../i18n/catalogLabels';
 import { useUiStore } from '../../store/uiStore';
 
 interface WiresharkDecodeTreeProps {
@@ -35,7 +36,8 @@ export const PacketStatusBadge: React.FC<{ packet: SimPacket; isEn: boolean }> =
 );
 
 export const WiresharkDecodeTree: React.FC<WiresharkDecodeTreeProps> = React.memo(({ packet, nodeMap }) => {
-  const isEn = useUiStore((s) => s.locale) === 'en-US';
+  const locale = useUiStore((s) => s.locale);
+  const isEn = locale === 'en-US';
   return (
     <>
       <div className="mono-box stack-xs">
@@ -80,7 +82,7 @@ export const WiresharkDecodeTree: React.FC<WiresharkDecodeTreeProps> = React.mem
         <details>
           <summary style={{ cursor: 'pointer', fontWeight: 800 }}>
             ▸ TLS / Cryptography ({packet.crypto.backend}):{' '}
-            {packet.crypto.actualPrimitive || CRYPTO_CATALOG[packet.crypto.algorithm].name}
+            {packet.crypto.actualPrimitive || localizeCryptoName(CRYPTO_CATALOG[packet.crypto.algorithm], locale)}
           </summary>
           <div style={{ paddingLeft: 12 }} className="text-muted">
             Sig: {packet.crypto.signatureMode} ({packet.crypto.signatureValid ? 'VALID' : 'INVALID'}) | Hash(

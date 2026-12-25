@@ -1,3 +1,4 @@
+import { bi } from '../../i18n';
 import {
   AppProtocol,
   AttackKind,
@@ -211,8 +212,8 @@ export function runPipelineWithRedirects(params: {
           ...plan.pathLinkIds.slice(0, Math.max(0, pipeRes.traversedNodeIds.length - 1)),
           ...subPlan.pathLinkIds,
         ];
-        redirectedNote = `🍯 已静默引流至 ${redirTarget.name}`;
-        runtime.pushCallout(redirFrom.id, `🍯 引流 → ${redirTarget.name}`, 'blue');
+        redirectedNote = bi(`🍯 Silently redirected to ${redirTarget.name}`, `🍯 已静默引流至 ${redirTarget.name}`);
+        runtime.pushCallout(redirFrom.id, bi(`🍯 Redirect → ${redirTarget.name}`, `🍯 引流 → ${redirTarget.name}`), 'blue');
         pktCtx.targetId = redirTarget.id;
         pktCtx.dstIp = redirTarget.ip;
         const tailRes = defaultPipelineRegistry.runPath(
@@ -320,17 +321,17 @@ export function buildDispatchedPacket(params: {
       (anycastNote
         ? 'Anycast 🌐'
         : redirectedNote
-          ? 'WAF 引流🍯'
+          ? bi('WAF Redirect 🍯', 'WAF 引流🍯')
           : cdnHit
             ? 'CDN HIT ⚡'
             : vpnTunnel
-              ? 'VPN 隧道🔒'
+              ? bi('VPN Tunnel 🔒', 'VPN 隧道🔒')
               : lbNote
-                ? 'LB 轮询⚖️'
+                ? bi('LB Round-Robin ⚖️', 'LB 轮询⚖️')
                 : plan.ecmpGroupSize && plan.ecmpGroupSize > 1
                   ? `ECMP #${(plan.ecmpSelectedIndex ?? 0) + 1}/${plan.ecmpGroupSize}`
                   : req.isReply
-                    ? '↩️ 响应回包'
+                    ? bi('↩️ Reply', '↩️ 响应回包')
                     : undefined),
     tcpFlags: effectiveTcpFlags,
     seqNum: wp?.l4?.seq ?? req.seqNum,
@@ -343,7 +344,7 @@ export function buildDispatchedPacket(params: {
     deliveredText,
     crypto: {
       ...wireEnvelope,
-      decryptedPreview: openOutcome.ok ? openOutcome.decryptedText : `[验签/解密失败] ${openOutcome.error}`,
+      decryptedPreview: openOutcome.ok ? openOutcome.decryptedText : bi(`[Verify/Decrypt Failed] ${openOutcome.error}`, `[验签/解密失败] ${openOutcome.error}`),
       signatureValid: openOutcome.signatureValid && openOutcome.ok,
       verifyError: openOutcome.error || undefined,
     },

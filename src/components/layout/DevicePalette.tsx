@@ -5,7 +5,12 @@ import { ArchitecturePrefab, DeviceType, MediumType, SubnetZone, WallMaterial } 
 import { useTopologyStore } from '../../store/topologyStore';
 import { useUiStore } from '../../store/uiStore';
 import { useT } from '../../i18n';
-import { getLocalizedDeviceShortLabel, getLocalizedSubnetName } from '../../i18n/detectLocale';
+import {
+  getLocalizedDeviceShortLabel,
+  getLocalizedPrefab,
+  getLocalizedSubnetName,
+  getLocalizedWallOption,
+} from '../../i18n/detectLocale';
 
 export type CanvasTool = 'select' | 'marquee' | 'place' | 'connect' | 'wall';
 
@@ -165,12 +170,12 @@ export const DevicePalette: React.FC<DevicePaletteProps> = React.memo(
             >
               {Object.values(WALL_CATALOG).map((w) => (
                 <option key={w.material} value={w.material}>
-                  {w.label}
+                  {getLocalizedWallOption(w.material, { label: w.label, desc: w.desc }, locale).label}
                 </option>
               ))}
             </select>
             <div style={{ fontSize: 10.8, color: 'var(--ink-muted)', marginTop: 4, lineHeight: 1.35 }}>
-              {WALL_CATALOG[wallMaterial].desc}
+              {getLocalizedWallOption(wallMaterial, { label: WALL_CATALOG[wallMaterial].label, desc: WALL_CATALOG[wallMaterial].desc }, locale).desc}
             </div>
           </div>
         ) : (
@@ -248,25 +253,28 @@ export const DevicePalette: React.FC<DevicePaletteProps> = React.memo(
               </span>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              {prefabs.slice(0, 5).map((pf) => (
-                <button
-                  key={pf.id}
-                  className="sketch-btn sm"
-                  draggable
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData('application/x-netsketch-prefab', pf.id);
-                    e.dataTransfer.effectAllowed = 'copy';
-                  }}
-                  style={{ justifyContent: 'space-between', textAlign: 'left', fontSize: 11 }}
-                  onClick={() => onInstantiatePrefab(pf)}
-                  title={pf.description}
-                >
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {pf.name}
-                  </span>
-                  <span className="tag teal">{pf.nodes.length}</span>
-                </button>
-              ))}
+              {prefabs.slice(0, 5).map((pf) => {
+                const locPf = getLocalizedPrefab(pf.id, { name: pf.name, desc: pf.description }, locale);
+                return (
+                  <button
+                    key={pf.id}
+                    className="sketch-btn sm"
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData('application/x-netsketch-prefab', pf.id);
+                      e.dataTransfer.effectAllowed = 'copy';
+                    }}
+                    style={{ justifyContent: 'space-between', textAlign: 'left', fontSize: 11 }}
+                    onClick={() => onInstantiatePrefab(pf)}
+                    title={locPf.desc}
+                  >
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {locPf.name}
+                    </span>
+                    <span className="tag teal">{pf.nodes.length}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}

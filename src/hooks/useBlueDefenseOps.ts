@@ -2,6 +2,7 @@ import { useCallback, useEffect } from 'react';
 import { ARP_COOLDOWN_TICK_MS, CALLOUT_SWEEP_MS } from '../config/constants';
 import { useTopologyStore } from '../store/topologyStore';
 import { useSessionStore } from '../store/sessionStore';
+import { bi } from '../i18n';
 
 export function useBlueDefenseOps(reconverge: (hijack: null) => void) {
   useEffect(() => {
@@ -73,8 +74,8 @@ export function useBlueDefenseOps(reconverge: (hijack: null) => void) {
     session.pushEvent(
       'blue',
       'success',
-      '全网密码学 / RPKI / DNSSEC / SYN Cookie 已加固',
-      '已启用默认强加密与防护。'
+      bi('Network Crypto / RPKI / DNSSEC / SYN Cookie Hardened', '全网密码学 / RPKI / DNSSEC / SYN Cookie 已加固'),
+      bi('Strong encryption and defenses enabled globally.', '已启用默认强加密与防护。')
     );
   }, []);
 
@@ -88,7 +89,12 @@ export function useBlueDefenseOps(reconverge: (hijack: null) => void) {
     session.setMitmSessions([]);
     session.setScores((s) => ({ ...s, blueScore: s.blueScore + 20, attacksBlocked: s.attacksBlocked + 1 }));
     topo.markDirty();
-    session.pushEvent('blue', 'success', '全网开启 DAI 并清除中毒 ARP', '活跃中间人会话已中断。');
+    session.pushEvent(
+      'blue',
+      'success',
+      bi('DAI Enabled & Poisoned ARP Cleared', '全网开启 DAI 并清除中毒 ARP'),
+      bi('Active MITM sessions terminated.', '活跃中间人会话已中断。')
+    );
   }, []);
 
   const handleBlueToggleIpsAll = useCallback((enabled: boolean) => {
@@ -107,8 +113,8 @@ export function useBlueDefenseOps(reconverge: (hijack: null) => void) {
       .pushEvent(
         'blue',
         'info',
-        `IPS 自动拦截已${enabled ? '开启' : '关闭'}`,
-        '攻击报文将触发实时拦截与自动 DENY ACL。'
+        enabled ? bi('IPS Auto-Block Enabled', 'IPS 自动拦截已开启') : bi('IPS Auto-Block Disabled', 'IPS 自动拦截已关闭'),
+        bi('Attack packets will trigger real-time blocking and automatic DENY ACLs.', '攻击报文将触发实时拦截与自动 DENY ACL。')
       );
   }, []);
 
@@ -132,7 +138,12 @@ export function useBlueDefenseOps(reconverge: (hijack: null) => void) {
         }
       }
       topo.markDirty();
-      session.pushEvent('blue', 'success', quarantine ? '红队节点已被强制隔离' : '已解除红队隔离', '');
+      session.pushEvent(
+        'blue',
+        'success',
+        quarantine ? bi('Red Team Nodes Quarantined', '红队节点已被强制隔离') : bi('Red Team Quarantine Lifted', '已解除红队隔离'),
+        ''
+      );
     },
     [reconverge]
   );
@@ -154,7 +165,7 @@ export function useBlueDefenseOps(reconverge: (hijack: null) => void) {
                   protocol: 'ANY',
                   port: 'ANY',
                   enabled: true,
-                  comment: `封禁 ${ip}`,
+                  comment: bi(`Block ${ip}`, `封禁 ${ip}`),
                 },
               ],
             }
@@ -162,7 +173,9 @@ export function useBlueDefenseOps(reconverge: (hijack: null) => void) {
       )
     );
     topo.markDirty();
-    useSessionStore.getState().pushEvent('blue', 'success', '防火墙下发封禁规则', `封禁 IP: ${ip}`, hostId);
+    useSessionStore
+      .getState()
+      .pushEvent('blue', 'success', bi('Firewall DENY Rule Deployed', '防火墙下发封禁规则'), bi(`Blocked IP: ${ip}`, `封禁 IP: ${ip}`), hostId);
   }, []);
 
   return {

@@ -2,17 +2,18 @@ import React, { useState } from 'react';
 import { ArrowDown, ArrowUp, Plus } from 'lucide-react';
 import { HostNode, HttpServiceRoute } from '../../engine/types';
 import { defaultPipelineRegistry } from '../../engine/pipeline/registry';
+import { useBi } from '../../i18n';
 
 const ALL_STAGES = [
-  { id: 'l2_vlan_dai', label: 'L2 VLAN / DAI' },
-  { id: 'conntrack_acl', label: 'Conntrack 状态防火墙' },
-  { id: 'lpm_routing', label: 'L3 LPM / RTBH 路由' },
-  { id: 'nat_pat', label: 'NAT / PAT 映射' },
-  { id: 'vpn_crypto', label: 'VPN / PKI 证书校验' },
-  { id: 'app_service', label: 'L7 服务 / Session / LB / CDN' },
-  { id: 'custom_script', label: '沙盒微脚本引擎 (Custom Script)' },
-  { id: 'ips_span', label: 'WAF / IPS / SPAN 镜像' },
-  { id: 'link_queue', label: '链路队列拥塞 / TAIL_DROP' },
+  { id: 'l2_vlan_dai', en: 'L2 VLAN / DAI', zh: 'L2 VLAN / DAI' },
+  { id: 'conntrack_acl', en: 'Stateful Conntrack Firewall', zh: 'Conntrack 状态防火墙' },
+  { id: 'lpm_routing', en: 'L3 LPM / RTBH Routing', zh: 'L3 LPM / RTBH 路由' },
+  { id: 'nat_pat', en: 'NAT / PAT Translation', zh: 'NAT / PAT 映射' },
+  { id: 'vpn_crypto', en: 'VPN / PKI Certificate Verify', zh: 'VPN / PKI 证书校验' },
+  { id: 'app_service', en: 'L7 Service / Session / LB / CDN', zh: 'L7 服务 / Session / LB / CDN' },
+  { id: 'custom_script', en: 'Sandboxed Micro-Script Engine', zh: '沙盒微脚本引擎 (Custom Script)' },
+  { id: 'ips_span', en: 'WAF / IPS / SPAN Mirror', zh: 'WAF / IPS / SPAN 镜像' },
+  { id: 'link_queue', en: 'Link Queue Congestion / TAIL_DROP', zh: '链路队列拥塞 / TAIL_DROP' },
 ];
 
 interface HostServicesTabProps {
@@ -22,6 +23,7 @@ interface HostServicesTabProps {
 }
 
 export const HostServicesTab: React.FC<HostServicesTabProps> = ({ node, allNodes, onUpdateNode }) => {
+  const bi = useBi();
   const [routeMethod, setRouteMethod] = useState<HttpServiceRoute['method']>('GET');
   const [routePath, setRoutePath] = useState('/admin');
   const [routeAuth, setRouteAuth] = useState(true);
@@ -58,7 +60,10 @@ export const HostServicesTab: React.FC<HostServicesTabProps> = ({ node, allNodes
       {(node.type === 'server' || node.type === 'cdn_edge' || node.type === 'pc') && (
         <div className="sketch-card amber-tint stack-xs">
           <div className="section-label">
-            <span>服务端双向路由响应表 ({node.serviceConfig?.httpRoutes?.length || 0})</span>
+            <span>
+              {bi('Server HTTP Routes & Responses', '服务端双向路由响应表')} (
+              {node.serviceConfig?.httpRoutes?.length || 0})
+            </span>
           </div>
           <div className="row-xs">
             <select
@@ -88,7 +93,7 @@ export const HostServicesTab: React.FC<HostServicesTabProps> = ({ node, allNodes
           <div className="row-wrap text-xs">
             <label className="row-xs" style={{ cursor: 'pointer' }}>
               <input type="checkbox" checked={routeAuth} onChange={(e) => setRouteAuth(e.target.checked)} />
-              需鉴权/Session
+              {bi('Require Auth / Session', '需鉴权/Session')}
             </label>
             <label className="row-xs" style={{ cursor: 'pointer' }}>
               <input
@@ -96,11 +101,11 @@ export const HostServicesTab: React.FC<HostServicesTabProps> = ({ node, allNodes
                 checked={routeIssueCookie}
                 onChange={(e) => setRouteIssueCookie(e.target.checked)}
               />
-              签发 Cookie
+              {bi('Issue Cookie', '签发 Cookie')}
             </label>
             <label className="row-xs" style={{ cursor: 'pointer' }}>
               <input type="checkbox" checked={routeSqli} onChange={(e) => setRouteSqli(e.target.checked)} />
-              SQLi 演练
+              {bi('SQLi Lab', 'SQLi 演练')}
             </label>
             <button
               className="sketch-btn sm primary"
@@ -126,19 +131,24 @@ export const HostServicesTab: React.FC<HostServicesTabProps> = ({ node, allNodes
                 });
               }}
             >
-              <Plus size={11} /> 新增路由
+              <Plus size={11} /> {bi('Add Route', '新增路由')}
             </button>
           </div>
           {node.sessionTable && node.sessionTable.length > 0 && (
             <div className="mono-box mono-xs" style={{ background: '#E6F7F1' }}>
               <div className="row-between">
-                <b>活跃会话表 ({node.sessionTable.length}):</b>
+                <b>
+                  {bi(
+                    `Active Sessions (${node.sessionTable.length}):`,
+                    `活跃会话表 (${node.sessionTable.length}):`
+                  )}
+                </b>
                 <button
                   className="sketch-btn sm"
                   style={{ padding: '1px 5px', fontSize: 9.5 }}
                   onClick={() => onUpdateNode(node.id, { sessionTable: [] })}
                 >
-                  清空会话
+                  {bi('Clear', '清空会话')}
                 </button>
               </div>
               {node.sessionTable.slice(-3).map((s) => (
@@ -177,8 +187,8 @@ export const HostServicesTab: React.FC<HostServicesTabProps> = ({ node, allNodes
       {node.type === 'load_balancer' && (
         <div className="sketch-card blue-tint">
           <div className="section-label">
-            <span>L7 负载均衡策略</span>
-            <span className="tag blue">健康检查: 开</span>
+            <span>{bi('L7 Load Balancing Policy', 'L7 负载均衡策略')}</span>
+            <span className="tag blue">{bi('Health Check: ON', '健康检查: 开')}</span>
           </div>
           <select
             className="sketch-select"
@@ -187,8 +197,8 @@ export const HostServicesTab: React.FC<HostServicesTabProps> = ({ node, allNodes
               onUpdateNode(node.id, { lbAlgorithm: e.target.value as 'round_robin' | 'least_load' })
             }
           >
-            <option value="round_robin">轮询分发 (Round-Robin)</option>
-            <option value="least_load">最小 CPU 负载优先 (Least-Load)</option>
+            <option value="round_robin">{bi('Round-Robin', '轮询分发 (Round-Robin)')}</option>
+            <option value="least_load">{bi('Least CPU Load First', '最小 CPU 负载优先 (Least-Load)')}</option>
           </select>
         </div>
       )}
@@ -196,15 +206,23 @@ export const HostServicesTab: React.FC<HostServicesTabProps> = ({ node, allNodes
       {node.type === 'cdn_edge' && (
         <div className="sketch-card teal-tint">
           <div className="section-label">
-            <span>CDN 边缘缓存 ({node.cdnCachedKeys?.length || 0} 项)</span>
+            <span>
+              {bi(
+                `CDN Edge Cache (${node.cdnCachedKeys?.length || 0} items)`,
+                `CDN 边缘缓存 (${node.cdnCachedKeys?.length || 0} 项)`
+              )}
+            </span>
             <button className="sketch-btn sm" onClick={() => onUpdateNode(node.id, { cdnCachedKeys: [] })}>
-              清空缓存
+              {bi('Purge Cache', '清空缓存')}
             </button>
           </div>
           <div className="mono-box">
             {node.cdnCachedKeys && node.cdnCachedKeys.length > 0
               ? node.cdnCachedKeys.join('\n')
-              : '缓存为空（连续发送相同载荷经过本节点即可触发 MISS → HIT）'}
+              : bi(
+                  'Cache empty (send identical payloads twice through this node to observe MISS -> HIT).',
+                  '缓存为空（连续发送相同载荷经过本节点即可触发 MISS → HIT）'
+                )}
           </div>
         </div>
       )}
@@ -212,7 +230,7 @@ export const HostServicesTab: React.FC<HostServicesTabProps> = ({ node, allNodes
       {node.type === 'dns_root' && (
         <div className="sketch-card amber-tint">
           <div className="section-label">
-            <span>多级递归 DNS 与 DNSSEC</span>
+            <span>{bi('Recursive DNS & DNSSEC', '多级递归 DNS 与 DNSSEC')}</span>
           </div>
           <label className="row-sm text-xs" style={{ cursor: 'pointer' }}>
             <input
@@ -220,7 +238,10 @@ export const HostServicesTab: React.FC<HostServicesTabProps> = ({ node, allNodes
               checked={Boolean(node.dnssecEnabled)}
               onChange={(e) => onUpdateNode(node.id, { dnssecEnabled: e.target.checked })}
             />
-            启用 DNSSEC 数字签名校验（抵御 DNS 缓存投毒）
+            {bi(
+              'Enable DNSSEC signature validation (prevents DNS cache poisoning)',
+              '启用 DNSSEC 数字签名校验（抵御 DNS 缓存投毒）'
+            )}
           </label>
         </div>
       )}
@@ -228,16 +249,16 @@ export const HostServicesTab: React.FC<HostServicesTabProps> = ({ node, allNodes
       {node.type === 'vpn_gateway' && (
         <div className="sketch-card teal-tint">
           <div className="section-label">
-            <span>Site-to-Site VPN 加密隧道配对</span>
+            <span>{bi('Site-to-Site VPN Tunnel Pairing', 'Site-to-Site VPN 加密隧道配对')}</span>
           </div>
           <div className="field-row">
-            <label>对端 VPN 网关</label>
+            <label>{bi('Peer VPN Gateway', '对端 VPN 网关')}</label>
             <select
               className="sketch-select"
               value={node.vpnPeerNodeId || ''}
               onChange={(e) => onUpdateNode(node.id, { vpnPeerNodeId: e.target.value || undefined })}
             >
-              <option value="">未配对隧道</option>
+              <option value="">{bi('Unpaired', '未配对隧道')}</option>
               {allNodes
                 .filter((x) => x.type === 'vpn_gateway' && x.id !== node.id)
                 .map((x) => (
@@ -253,17 +274,27 @@ export const HostServicesTab: React.FC<HostServicesTabProps> = ({ node, allNodes
       {/* 9-Stage Pipeline Composer & Micro-Script Status */}
       <div className="sketch-card stack-xs">
         <div className="section-label">
-          <span>节点数据包管线自由组装 ({activeStages.length}/9 阶段)</span>
+          <span>
+            {bi(
+              `Packet Pipeline Composer (${activeStages.length}/9 stages)`,
+              `节点数据包管线自由组装 (${activeStages.length}/9 阶段)`
+            )}
+          </span>
         </div>
         {node.microScript && (
           <div className="mono-box mono-xs row-between" style={{ background: '#F3ECFB' }}>
-            <b>已挂载微脚本 ({node.microScript.split('\n').length} 行)</b>
+            <b>
+              {bi(
+                `Micro-Script Mounted (${node.microScript.split('\n').length} lines)`,
+                `已挂载微脚本 (${node.microScript.split('\n').length} 行)`
+              )}
+            </b>
             <button
               className="sketch-btn sm danger"
               style={{ padding: '1px 6px', fontSize: 10 }}
               onClick={() => onUpdateNode(node.id, { microScript: undefined, scriptState: undefined })}
             >
-              卸载脚本
+              {bi('Unload', '卸载脚本')}
             </button>
           </div>
         )}
@@ -283,7 +314,7 @@ export const HostServicesTab: React.FC<HostServicesTabProps> = ({ node, allNodes
               >
                 <label className="row-xs" style={{ cursor: 'pointer' }}>
                   <input type="checkbox" checked={checked} onChange={() => toggleStage(st.id)} />
-                  <span>{st.label}</span>
+                  <span>{bi(st.en, st.zh)}</span>
                 </label>
                 {checked && (
                   <div className="row-xs" style={{ gap: 2 }}>

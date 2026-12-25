@@ -71,7 +71,7 @@ export async function openAndVerifyWireFrame(
           replayRejected: false,
           signatureValid: false,
           decryptedText: '',
-          error: 'SIGNATURE_INVALID: SM2+SM3 国密独立验签失败，报文字节已遭篡改',
+          error: 'SIGNATURE_INVALID: SM2+SM3 signature verification failed; packet bytes tampered',
         };
       }
     }
@@ -98,7 +98,7 @@ export async function openAndVerifyWireFrame(
       replayRejected: false,
       signatureValid: false,
       decryptedText: '',
-      error: 'KEY_EXPIRED_OR_UNKNOWN: 本地会话密钥已淘汰，拒绝降级放行密文',
+      error: 'KEY_EXPIRED_OR_UNKNOWN: Local session key expired or evicted; ciphertext rejected',
     };
   }
   const effectiveMeta: LocalKeyRecord = meta || { mode: 'none', usesNonceReplay: false };
@@ -115,14 +115,12 @@ export async function openAndVerifyWireFrame(
         replayRejected: true,
         signatureValid: false,
         decryptedText: '',
-        error: `REPLAY_REJECTED: 接收端 Nonce 滑动窗口检测到重复 Nonce (${replayKey.slice(0, 12)}…)`,
+        error: `REPLAY_REJECTED: Duplicate nonce detected in receiver sliding window (${replayKey.slice(0, 12)}…)`,
       };
     }
   }
 
-  const binding = JSON.stringify([envelope.algorithm, envelope.senderId, envelope.receiverId,
-    envelope.signatureMode, envelope.ivHex, envelope.nonceHex, envelope.authTagHex]);
-  const sigOk = (!meta || meta.binding === binding) && await verifyWireDecoupled(
+  const sigVerified = await verifyWireDecoupled(
     envelope.ciphertextHex,
     wireBuf,
     envelope.senderId,
@@ -131,13 +129,38 @@ export async function openAndVerifyWireFrame(
     envelope.signatureHex,
     buildWireSignaturePayload(envelope, wireBuf)
   );
-  if (!sigOk) {
+  if (!sigVerified) {
     return {
       ok: false,
       replayRejected: false,
       signatureValid: false,
       decryptedText: '',
-      error: `SIGNATURE_INVALID: ${envelope.signatureMode.toUpperCase()} 接收端独立验签失败`,
+      error: `SIGNATURE_INVALID: ${envelope.signatureMode.toUpperCase()} receiver verification failed`,
+    };
+  }
+
+  const binding = JSON.stringify([
+    envelope.algorithm,
+    envelope.senderId,
+    envelope.receiverId,
+    envelope.signatureMode,
+    envelope.ivHex,
+    envelope.nonceHex,
+    envelope.authTagHex,
+  ]);
+  if (meta && meta.binding !== binding) {
+    const isSigned = envelope.signatureMode !== 'none';
+    const errMsg = isSigned
+      ? `SIGNATURE_INVALID: ${envelope.signatureMode.toUpperCase()} envelope metadata binding mismatch`
+      : effectiveMeta.mode === 'none'
+        ? 'ENVELOPE_TAMPERED: Plaintext envelope metadata tampered in transit'
+        : 'AEAD_AUTH_FAILED: Envelope IV/nonce/authTag or header metadata tampered in transit';
+    return {
+      ok: false,
+      replayRejected: false,
+      signatureValid: false,
+      decryptedText: '',
+      error: errMsg,
     };
   }
 
@@ -189,7 +212,7 @@ export async function openAndVerifyWireFrame(
         await globalThis.crypto.subtle.sign('HMAC', effectiveMeta.macKey, combined)
       );
       if (!constantTimeEqualHex(bytesToHex(macCheck), envelope.authTagHex)) {
-        throw new Error('Encrypt-then-MAC HMAC-SHA256 校验失败');
+        throw new Error('Encrypt-then-MAC HMAC-SHA256 verification failed');
       }
       const plainBuf =
         effectiveMeta.mode === 'aes-ctr-hmac'
@@ -232,7 +255,7 @@ export async function openAndVerifyWireFrame(
       replayRejected: false,
       signatureValid: false,
       decryptedText: '',
-      error: `AEAD_AUTH_FAILED: 接收端真实解密/完整性校验失败 (${err instanceof Error ? err.message : String(err)})`,
+      error: `AEAD_AUTH_FAILED: Receiver decryption or authentication check failed (${err instanceof Error ? err.message : String(err)})`,
     };
   }
 }

@@ -20,6 +20,7 @@ import { AUTOSAVE_DEBOUNCE_MS } from '../config/constants';
 import { useTopologyStore } from '../store/topologyStore';
 import { INITIAL_SCORES, useSessionStore } from '../store/sessionStore';
 import { useUiStore } from '../store/uiStore';
+import { bi } from '../i18n';
 
 function restoreTopology(data: ValidatedTopologyPayload, nodes: HostNode[]) {
   const { links, subnets, walls, customMissions, triggers, assertions, flows } = data;
@@ -60,7 +61,7 @@ export function useScenarioPersistence({
 
   const [savedScenarios, setSavedScenarios] = useState<SavedScenarioSlot[]>([]);
   const [activeSaveId, setActiveSaveId] = useState<string | null>(null);
-  const [autosaveLabel, setAutosaveLabel] = useState<string>('自动保存就绪');
+  const [autosaveLabel, setAutosaveLabel] = useState<string>(() => bi('Autosave ready', '自动保存就绪'));
   const [hydrated, setHydrated] = useState(false);
 
   const bootRef = useRef({ defaultPresetId, convergeAllRouting });
@@ -91,7 +92,12 @@ export function useScenarioPersistence({
           }
         }
         if (loaded > 0) {
-          session.pushEvent('system', 'success', `已载入 ${loaded} 个本地扩展包`, '来自只读 plugins/ 目录');
+          session.pushEvent(
+            'system',
+            'success',
+            bi(`Loaded ${loaded} local extension pack(s)`, `已载入 ${loaded} 个本地扩展包`),
+            bi('From read-only plugins/ directory', '来自只读 plugins/ 目录')
+          );
         }
       }
 
@@ -110,8 +116,8 @@ export function useScenarioPersistence({
           ui.setActiveSubnetId(s[0]?.id || '');
           ui.setSelectedNodeId(n[0]?.id || null);
           topo.bumpScenarioLoadKey();
-          const when = new Date(autosave.savedAt).toLocaleTimeString('zh-CN');
-          setAutosaveLabel(`已自动恢复上次存档 (${when})`);
+          const when = new Date(autosave.savedAt).toLocaleTimeString(ui.locale === 'en-US' ? 'en-US' : 'zh-CN');
+          setAutosaveLabel(bi(`Restored autosave (${when})`, `已自动恢复上次存档 (${when})`));
         } else {
           const res = converge(topo.nodes, topo.manualLinks, topo.walls, topo.subnets, null);
           topo.setNodes(res.nodes);
@@ -149,8 +155,8 @@ export function useScenarioPersistence({
         assertions: topo.assertions,
         flows: topo.flows,
       }).then(() => {
-        const t = new Date().toLocaleTimeString('zh-CN', { hour12: false });
-        setAutosaveLabel(`已自动暂存 ${t} · Ctrl+S 存档`);
+        const t = new Date().toLocaleTimeString('en-GB', { hour12: false });
+        setAutosaveLabel(bi(`Autosaved ${t} · Ctrl+S to save`, `已自动暂存 ${t} · Ctrl+S 存档`));
       });
     }, AUTOSAVE_DEBOUNCE_MS);
     return () => clearTimeout(timer);
@@ -161,8 +167,16 @@ export function useScenarioPersistence({
       const session = useSessionStore.getState();
       const validated = validateTopologyPayload(slot);
       if (!validated.ok) {
-        session.pushEvent('system', 'warning', `存档 ${slot.name} 校验失败`, validated.error);
-        session.showToast(`存档校验失败: ${validated.error}`, 'error');
+        session.pushEvent(
+          'system',
+          'warning',
+          bi(`Save "${slot.name}" validation failed`, `存档 ${slot.name} 校验失败`),
+          validated.error
+        );
+        session.showToast(
+          bi(`Save validation failed: ${validated.error}`, `存档校验失败: ${validated.error}`),
+          'error'
+        );
         return;
       }
       const { subnets: s, nodes: n, links: l, walls: w } = validated.data;
@@ -186,10 +200,10 @@ export function useScenarioPersistence({
       session.pushEvent(
         'system',
         'success',
-        `已载入自定义存档：${slot.name}`,
-        `${n.length} 台主机 · ${s.length} 个子网`
+        bi(`Loaded custom save: ${slot.name}`, `已载入自定义存档：${slot.name}`),
+        bi(`${n.length} hosts · ${s.length} subnets`, `${n.length} 台主机 · ${s.length} 个子网`)
       );
-      session.showToast(`已载入存档：${slot.name}`, 'success');
+      session.showToast(bi(`Loaded save: ${slot.name}`, `已载入存档：${slot.name}`), 'success');
     },
     [convergeAllRouting]
   );
@@ -219,10 +233,13 @@ export function useScenarioPersistence({
     session.pushEvent(
       'system',
       'success',
-      `已保存新存档：${saved.name}`,
-      `含 ${topo.triggers.length} 条触发器 · ${topo.assertions.length} 条断言`
+      bi(`Saved new slot: ${saved.name}`, `已保存新存档：${saved.name}`),
+      bi(
+        `${topo.triggers.length} triggers · ${topo.assertions.length} assertions`,
+        `含 ${topo.triggers.length} 条触发器 · ${topo.assertions.length} 条断言`
+      )
     );
-    session.showToast(`已保存存档：${saved.name}`, 'success');
+    session.showToast(bi(`Saved: ${saved.name}`, `已保存存档：${saved.name}`), 'success');
   }, []);
 
   const handleOverwriteSave = useCallback(async (slot: SavedScenarioSlot) => {
@@ -245,8 +262,13 @@ export function useScenarioPersistence({
     setSavedScenarios(await listSavedScenarios());
     setActiveSaveId(slot.id);
     topo.markDirty();
-    session.pushEvent('system', 'success', `已覆盖更新存档：${slot.name}`, `${topo.nodes.length} 台主机`);
-    session.showToast(`已更新存档：${slot.name}`, 'success');
+    session.pushEvent(
+      'system',
+      'success',
+      bi(`Overwrote save: ${slot.name}`, `已覆盖更新存档：${slot.name}`),
+      bi(`${topo.nodes.length} hosts`, `${topo.nodes.length} 台主机`)
+    );
+    session.showToast(bi(`Updated save: ${slot.name}`, `已更新存档：${slot.name}`), 'success');
   }, []);
 
   const handleDeleteSave = useCallback(
@@ -254,7 +276,7 @@ export function useScenarioPersistence({
       await deleteScenarioSlot(id);
       setSavedScenarios(await listSavedScenarios());
       if (activeSaveId === id) setActiveSaveId(null);
-      useSessionStore.getState().pushEvent('system', 'info', '已删除本地存档', id);
+      useSessionStore.getState().pushEvent('system', 'info', bi('Deleted local save', '已删除本地存档'), id);
     },
     [activeSaveId]
   );
@@ -284,8 +306,13 @@ export function useScenarioPersistence({
         payload
       );
       if (!res.canceled) {
-        session.pushEvent('system', 'success', '拓扑已导出 (JSON)', res.filePath || '');
-        session.showToast('拓扑 JSON 已导出', 'success');
+        session.pushEvent(
+          'system',
+          'success',
+          bi('Topology exported (JSON)', '拓扑已导出 (JSON)'),
+          res.filePath || ''
+        );
+        session.showToast(bi('Topology JSON exported', '拓扑 JSON 已导出'), 'success');
       }
       return;
     }
@@ -296,7 +323,7 @@ export function useScenarioPersistence({
     a.download = `netsketch-${topo.activePresetId}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    session.showToast('拓扑 JSON 已下载', 'success');
+    session.showToast(bi('Topology JSON downloaded', '拓扑 JSON 已下载'), 'success');
   }, []);
 
   const handleImportJson = useCallback(async () => {
@@ -306,8 +333,16 @@ export function useScenarioPersistence({
         const parsed = JSON.parse(text);
         const validated = validateTopologyPayload(parsed);
         if (!validated.ok) {
-          session.pushEvent('system', 'warning', '导入失败（Schema 校验未通过）', validated.error);
-          session.showToast(`导入失败: ${validated.error}`, 'error');
+          session.pushEvent(
+            'system',
+            'warning',
+            bi('Import failed (Schema validation error)', '导入失败（Schema 校验未通过）'),
+            validated.error
+          );
+          session.showToast(
+            bi(`Import failed: ${validated.error}`, `导入失败: ${validated.error}`),
+            'error'
+          );
           return;
         }
         const { subnets: s, nodes: n, links: l, walls: w } = validated.data;
@@ -329,13 +364,18 @@ export function useScenarioPersistence({
         session.pushEvent(
           'system',
           'success',
-          '拓扑导入成功',
-          `加载 ${n.length} 台设备 · ${s.length} 个子网`
+          bi('Topology imported', '拓扑导入成功'),
+          bi(`Loaded ${n.length} devices · ${s.length} subnets`, `加载 ${n.length} 台设备 · ${s.length} 个子网`)
         );
-        session.showToast(`已导入 ${n.length} 台设备`, 'success');
+        session.showToast(bi(`Imported ${n.length} devices`, `已导入 ${n.length} 台设备`), 'success');
       } catch {
-        session.pushEvent('system', 'warning', '导入失败', 'JSON 语法解析失败');
-        session.showToast('JSON 语法解析失败', 'error');
+        session.pushEvent(
+          'system',
+          'warning',
+          bi('Import failed', '导入失败'),
+          bi('Invalid JSON syntax', 'JSON 语法解析失败')
+        );
+        session.showToast(bi('Invalid JSON syntax', 'JSON 语法解析失败'), 'error');
       }
     };
     if (window.netSketchBridge?.isElectron) {

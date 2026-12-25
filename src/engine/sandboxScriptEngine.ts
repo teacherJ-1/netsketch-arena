@@ -20,23 +20,23 @@ const FORBIDDEN_IDENTIFIERS =
 export const MICRO_SCRIPT_TEMPLATES = [
   {
     id: 'modbus-scada',
-    name: '🏭 工控 Modbus-TCP 私有协议校验器',
+    name: '🏭 Industrial Modbus-TCP Protocol Validator',
     description:
-      '拦截未授权 Modbus 写线圈指令 (FC=0x05/0x06)，合法读寄存器 (FC=0x03) 返回模拟 PLC 遥测数据。',
-    script: `# Modbus-TCP SCADA 安全校验微脚本 (零宿主权限沙盒)
+      'Blocks unauthorized Modbus write commands (FC=0x05/0x06) and returns simulated PLC telemetry for valid register reads (FC=0x03).',
+    script: `# Modbus-TCP SCADA Security Validator (Zero-Privilege Sandbox)
 inc state.modbus_seen 1
-if pkt.payload contains "FC=0x06" then drop "MODBUS_ILLEGAL_WRITE: 禁止外部修改 PLC 寄存器!"
-if pkt.payload contains "FC=0x05" then drop "MODBUS_ILLEGAL_COIL: 拦截非法继电器写操作!"
+if pkt.payload contains "FC=0x06" then drop "MODBUS_ILLEGAL_WRITE: External PLC register write denied!"
+if pkt.payload contains "FC=0x05" then drop "MODBUS_ILLEGAL_COIL: Unauthorized coil write blocked!"
 if pkt.payload contains "FC=0x03" then reply "MODBUS_RESP FC=0x03 TEMP=42.6C VALVE=OPEN"
 trace "MODBUS_OK"`,
   },
   {
     id: 'mini-bbr-pacer',
-    name: '⚡ 简化版 BBR 拥塞控速与突发限流器',
-    description: '统计节点过包计数 state.burst，超过 3 包施加 18ms Pacing 延迟，超过 6 包丢弃防队列膨胀。',
+    name: '⚡ Mini-BBR Pacing & Burst Rate Limiter',
+    description: 'Tracks packet counter state.burst; applies 18ms pacing delay above 3 packets and drops bursts above 6 to prevent bufferbloat.',
     script: `# Mini-BBR Pacing & Burst Guard
 inc state.burst 1
-if state.burst > 6 then drop "BBR_PACER_DROP: 突发流超限已丢弃保护队列"
+if state.burst > 6 then drop "BBR_PACER_DROP: Burst limit exceeded; dropped to protect queue"
 if state.burst > 3 then add_latency 18
 if state.burst > 3 then trace "BBR_PACING_18MS"`,
   },
@@ -194,10 +194,14 @@ function isValidConditionSyntax(expr: string): boolean {
   });
 }
 
+function stripQuotedLiterals(input: string): string {
+  return input.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '""');
+}
+
 export function validateMicroScript(source: string): { ok: true } | { ok: false; error: string } {
-  if (source.length > 4096) return { ok: false, error: '微脚本长度不能超过 4096 字符' };
+  if (source.length > 4096) return { ok: false, error: 'Micro-script length cannot exceed 4096 characters' };
   const lines = source.split(/\r?\n/);
-  if (lines.length > MAX_STEPS) return { ok: false, error: `微脚本行数不能超过 ${MAX_STEPS} 行` };
+  if (lines.length > MAX_STEPS) return { ok: false, error: `Micro-script cannot exceed ${MAX_STEPS} lines` };
 
   const executableLines: Array<{ lineNo: number; text: string }> = [];
   lines.forEach((raw, idx) => {
@@ -207,11 +211,11 @@ export function validateMicroScript(source: string): { ok: true } | { ok: false;
     }
   });
 
-  const executableOnly = executableLines.map((l) => l.text).join('\n');
+  const executableOnly = stripQuotedLiterals(executableLines.map((l) => l.text).join('\n'));
   if (FORBIDDEN_IDENTIFIERS.test(executableOnly)) {
     return {
       ok: false,
-      error: '沙盒安全拦截：禁止访问宿主环境或全局对象（window/process/eval/Function/__proto__）',
+      error: 'Sandbox security block: host environment or global objects (window/process/eval/Function/__proto__) are forbidden',
     };
   }
 
@@ -220,10 +224,10 @@ export function validateMicroScript(source: string): { ok: true } | { ok: false;
     if (/^if\b/i.test(text)) {
       const ifMatch = text.match(/^if\s+((?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^"'])+?)\s+then\s+(.+)$/i);
       if (!ifMatch?.[1] || !ifMatch[2]) {
-        return { ok: false, error: `第 ${lineNo} 行条件语句格式错误，应为: if <条件> then <动作>` };
+        return { ok: false, error: `Line ${lineNo}: invalid conditional syntax; expected: if <condition> then <action>` };
       }
       if (!isValidConditionSyntax(ifMatch[1])) {
-        return { ok: false, error: `第 ${lineNo} 行条件表达式语法无效: ${ifMatch[1]}` };
+        return { ok: false, error: `Line ${lineNo}: invalid conditional expression: ${ifMatch[1]}` };
       }
       actionStr = ifMatch[2].trim();
     }
@@ -231,7 +235,7 @@ export function validateMicroScript(source: string): { ok: true } | { ok: false;
     if (!actionValid) {
       return {
         ok: false,
-        error: `第 ${lineNo} 行存在未知指令或语法错误: "${actionStr}"（支持 inc/set/add_latency/trace/reply/redirect/drop）`,
+        error: `Line ${lineNo}: unknown instruction or syntax error: "${actionStr}" (supported: inc/set/add_latency/trace/reply/redirect/drop)`,
       };
     }
   }
@@ -269,7 +273,7 @@ export function runSandboxedMicroScript(
     if (!line || line.startsWith('#') || line.startsWith('//')) continue;
     base.stepsExecuted += 1;
     if (base.stepsExecuted > MAX_STEPS) {
-      return { ...base, ok: false, error: `超过最大执行步数限制 (${MAX_STEPS})` };
+      return { ...base, ok: false, error: `Exceeded maximum execution step limit (${MAX_STEPS})` };
     }
 
     let actionStr = line;

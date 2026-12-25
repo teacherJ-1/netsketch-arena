@@ -1,4 +1,5 @@
 import React from 'react';
+import { useBi } from '../../i18n';
 
 export type CrafterL7Kind = 'raw' | 'http' | 'dns' | 'icmp';
 export type CrafterHttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
@@ -55,20 +56,21 @@ export const PacketCrafterForm: React.FC<PacketCrafterFormProps> = React.memo(
     dnsQtype,
     onChangeDnsQtype,
   }) => {
+    const bi = useBi();
     return (
       <div className="stack-sm">
         <div className="grid-2">
           <div className="field-row">
-            <label>L3 伪造源 IP (留空=真实)</label>
+            <label>{bi('L3 Spoofed Src IP (blank = real)', 'L3 伪造源 IP (留空=真实)')}</label>
             <input
               className="sketch-input mono-sm"
               value={spoofedSrcIp}
               onChange={(e) => onChangeSpoofedSrcIp(e.target.value)}
-              placeholder="如 10.99.99.99"
+              placeholder={bi('e.g. 10.99.99.99', '如 10.99.99.99')}
             />
           </div>
           <div className="field-row">
-            <label>L3 TTL (设 1 测路由超时)</label>
+            <label>{bi('L3 TTL (1 = Time Exceeded)', 'L3 TTL (设 1 测路由超时)')}</label>
             <input
               type="number"
               min={1}
@@ -82,7 +84,7 @@ export const PacketCrafterForm: React.FC<PacketCrafterFormProps> = React.memo(
 
         <div className="grid-2">
           <div className="field-row">
-            <label>L4 源端口 (0=随机)</label>
+            <label>{bi('L4 Src Port (0 = ephemeral)', 'L4 源端口 (0=随机)')}</label>
             <input
               type="number"
               min={0}
@@ -93,15 +95,15 @@ export const PacketCrafterForm: React.FC<PacketCrafterFormProps> = React.memo(
             />
           </div>
           <div className="field-row">
-            <label>L7 结构化载荷</label>
+            <label>{bi('L7 Structured Payload', 'L7 结构化载荷')}</label>
             <select
               className="sketch-select"
               value={l7Kind}
               onChange={(e) => onChangeL7Kind(e.target.value as CrafterL7Kind)}
             >
-              <option value="raw">Raw 自由文本/载荷</option>
-              <option value="http">HTTP/HTTPS 请求构造器</option>
-              <option value="dns">DNS 报文构造器</option>
+              <option value="raw">{bi('Raw Text / Payload', 'Raw 自由文本/载荷')}</option>
+              <option value="http">{bi('HTTP/HTTPS Request Builder', 'HTTP/HTTPS 请求构造器')}</option>
+              <option value="dns">{bi('DNS Query Builder', 'DNS 报文构造器')}</option>
               <option value="icmp">ICMP Ping / Echo</option>
             </select>
           </div>
@@ -109,7 +111,7 @@ export const PacketCrafterForm: React.FC<PacketCrafterFormProps> = React.memo(
 
         <div>
           <label className="text-xs" style={{ fontWeight: 700, display: 'block', marginBottom: 3 }}>
-            L4 TCP Flags (留空默认):
+            {bi('L4 TCP Flags (blank = default):', 'L4 TCP Flags (留空默认):')}
           </label>
           <div className="row-wrap text-xs">
             {(['SYN', 'ACK', 'FIN', 'RST', 'PSH', 'URG'] as const).map((fl) => (
@@ -158,7 +160,7 @@ export const PacketCrafterForm: React.FC<PacketCrafterFormProps> = React.memo(
               rows={2}
               value={httpBody}
               onChange={(e) => onChangeHttpBody(e.target.value)}
-              placeholder="HTTP Body (可测试 JSON 或 SQLi)"
+              placeholder={bi('HTTP Body (JSON or SQLi probe)', 'HTTP Body (可测试 JSON 或 SQLi)')}
             />
           </div>
         )}

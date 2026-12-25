@@ -193,7 +193,7 @@ export class DiscreteSimEngine {
         this.recorder.record(
           this.tick,
           'flow_congestion',
-          `链路 ${tel.linkId} 拥塞告警 (${Math.round(tel.utilization * 100)}%, 尾丢包 ${Math.round(tel.queueDropRate * 100)}%)`,
+          `Link ${tel.linkId} congestion alert (${Math.round(tel.utilization * 100)}%, tail drop ${Math.round(tel.queueDropRate * 100)}%)`,
           { linkId: tel.linkId, utilization: tel.utilization, queueDropRate: tel.queueDropRate }
         );
       } else if (tel.utilization < 0.7 && this.congestedLinks.has(tel.linkId)) {
@@ -221,7 +221,7 @@ export class DiscreteSimEngine {
       if (!this.firedTriggerTicks.has(fired.id)) {
         this.firedTriggerTicks.set(fired.id, this.tick);
       }
-      this.recorder.record(this.tick, 'trigger_fired', `⚡ 触发混沌剧本：${fired.name}`, {
+      this.recorder.record(this.tick, 'trigger_fired', `⚡ Chaos trigger fired: ${fired.name}`, {
         triggerId: fired.id,
       });
     }
@@ -234,7 +234,7 @@ export class DiscreteSimEngine {
         this.recorder.record(
           this.tick,
           'link_state',
-          `链路 ${ch.linkId} ${ch.active ? '恢复 UP' : '中断 DOWN'}`,
+          `Link ${ch.linkId} ${ch.active ? 'restored UP' : 'cut DOWN'}`,
           ch
         );
       }
@@ -273,7 +273,7 @@ export class DiscreteSimEngine {
         this.recorder.record(
           this.tick,
           'bgp_announce',
-          `🌐 BGP 宣告 ${inj.prefix}${inj.community ? ` (${inj.community})` : ''}`,
+          `🌐 BGP announce ${inj.prefix}${inj.community ? ` (${inj.community})` : ''}`,
           inj
         );
       }
@@ -290,7 +290,7 @@ export class DiscreteSimEngine {
         revSet.has(n.id) && n.tlsCert ? { ...n, tlsCert: { ...n.tlsCert, revoked: true } } : n
       );
       for (const nid of effects.revokedCertNodeIds) {
-        this.recorder.record(this.tick, 'cert_revoked', `🔓 节点 ${nid} 的 TLS 证书已吊销`, { nodeId: nid });
+        this.recorder.record(this.tick, 'cert_revoked', `🔓 TLS certificate revoked on node ${nid}`, { nodeId: nid });
       }
     }
 
@@ -314,7 +314,7 @@ export class DiscreteSimEngine {
           this.recorder.record(
             this.tick,
             'assertion_flipped',
-            `断言「${r.label}」状态变化：${r.passed ? '✅ 通过' : '❌ 失败'} (${r.detail})`,
+            `Assertion "${r.label}" changed: ${r.passed ? '✅ PASS' : '❌ FAIL'} (${r.detail})`,
             { assertionId: r.assertionId, passed: r.passed }
           );
         }

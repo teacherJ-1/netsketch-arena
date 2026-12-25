@@ -1,6 +1,7 @@
 import React from 'react';
 import { Play, Pause, SkipForward, RotateCcw, X, History, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { useSimRuntimeStore } from '../../store/simRuntimeStore';
+import { useBi } from '../../i18n';
 
 interface ReplayTimelineBarProps {
   running: boolean;
@@ -17,6 +18,7 @@ export const ReplayTimelineBar: React.FC<ReplayTimelineBarProps> = ({
   onResetDvr,
   onClose,
 }) => {
+  const bi = useBi();
   const tick = useSimRuntimeStore((s) => s.tick);
   const dvrEvents = useSimRuntimeStore((s) => s.dvrEvents);
   const dvrTotalEvents = useSimRuntimeStore((s) => s.dvrTotalEvents);
@@ -54,7 +56,7 @@ export const ReplayTimelineBar: React.FC<ReplayTimelineBarProps> = ({
           <span
             style={{ fontWeight: 900, fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }}
           >
-            <History size={14} /> DVR 增量时间轴
+            <History size={14} /> {bi('Incremental DVR Timeline', 'DVR 增量时间轴')}
           </span>
           <span className="tag blue" style={{ fontFamily: 'var(--font-mono)' }}>
             T+{cursor} / {tick}
@@ -72,10 +74,12 @@ export const ReplayTimelineBar: React.FC<ReplayTimelineBarProps> = ({
               ) : (
                 <AlertTriangle size={11} />
               )}
-              断言 {passedCount}/{assertionResults.length}
+              {bi('Assertions', '断言')} {passedCount}/{assertionResults.length}
             </span>
           )}
-          <span className="tag gray">已录事件 {dvrTotalEvents}</span>
+          <span className="tag gray">
+            {bi(`Events ${dvrTotalEvents}`, `已录事件 ${dvrTotalEvents}`)}
+          </span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
@@ -83,21 +87,29 @@ export const ReplayTimelineBar: React.FC<ReplayTimelineBarProps> = ({
             <button
               className="sketch-btn sm teal"
               onClick={() => setReplayMode(false)}
-              title="回到实时仿真进度"
+              title={bi('Return to live simulation', '回到实时仿真进度')}
             >
-              回到实时
+              {bi('Live', '回到实时')}
             </button>
           )}
-          <button className="sketch-btn sm" onClick={onToggleRunning} title="暂停/继续离散时钟">
-            {running ? <Pause size={12} /> : <Play size={12} />} {running ? '暂停' : '继续'}
+          <button
+            className="sketch-btn sm"
+            onClick={onToggleRunning}
+            title={bi('Pause / resume discrete clock', '暂停/继续离散时钟')}
+          >
+            {running ? <Pause size={12} /> : <Play size={12} />} {running ? bi('Pause', '暂停') : bi('Resume', '继续')}
           </button>
-          <button className="sketch-btn sm" onClick={onStepOnce} title="单步推进 1 Tick">
-            <SkipForward size={12} /> 单步
+          <button className="sketch-btn sm" onClick={onStepOnce} title={bi('Advance 1 tick', '单步推进 1 Tick')}>
+            <SkipForward size={12} /> {bi('Step', '单步')}
           </button>
-          <button className="sketch-btn sm" onClick={onResetDvr} title="清空 DVR 录像并重置时钟">
-            <RotateCcw size={12} /> 重置
+          <button
+            className="sketch-btn sm"
+            onClick={onResetDvr}
+            title={bi('Clear DVR recording and reset clock', '清空 DVR 录像并重置时钟')}
+          >
+            <RotateCcw size={12} /> {bi('Reset', '重置')}
           </button>
-          <button className="sketch-btn sm" onClick={onClose} title="收起 DVR 时间轴">
+          <button className="sketch-btn sm" onClick={onClose} title={bi('Hide DVR timeline', '收起 DVR 时间轴')}>
             <X size={12} />
           </button>
         </div>
@@ -140,7 +152,7 @@ export const ReplayTimelineBar: React.FC<ReplayTimelineBarProps> = ({
                 fontSize: 10.5,
                 fontFamily: 'var(--font-mono)',
               }}
-              title="点击跳转到该事件时刻"
+              title={bi('Jump to this event tick', '点击跳转到该事件时刻')}
             >
               <b>T+{ev.tick}</b> {ev.summary}
             </button>
@@ -148,8 +160,10 @@ export const ReplayTimelineBar: React.FC<ReplayTimelineBarProps> = ({
         </div>
       ) : (
         <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
-          尚无 DVR 增量事件（可加载「BGP 路由泄漏 + RTBH 清洗」或在「⚡ v5 工坊」注入持续流量流 /
-          混沌触发器）。
+          {bi(
+            'No DVR events recorded yet (load "BGP Route Leak + RTBH" or inject flows / chaos triggers in Studio).',
+            '尚无 DVR 增量事件（可加载「BGP 路由泄漏 + RTBH 清洗」或在「⚡ 工坊」注入持续流量流 / 混沌触发器）。'
+          )}
         </div>
       )}
     </div>

@@ -2,6 +2,8 @@ import React from 'react';
 import { HostNode, StpSummary } from '../../engine/types';
 import { DEVICE_CATALOG } from '../../engine/catalog';
 import { NodeCallout } from '../../store/sessionStore';
+import { useBi, useLocale } from '../../i18n';
+import { getLocalizedCalloutText } from '../../i18n/scenarioLabels';
 import { CanvasTool } from '../layout/DevicePalette';
 import { CollapsedSubnetAnchor } from './CanvasGridAndSubnets';
 import { DrillScope } from './CanvasLinkLayer';
@@ -44,6 +46,8 @@ export const CanvasNodeLayer: React.FC<CanvasNodeLayerProps> = React.memo(
     onNodeMouseDown,
     onNodeContextMenu,
   }) => {
+    const bi = useBi();
+    const locale = useLocale();
     const nodeCursor = spaceHeld
       ? 'grab'
       : tool === 'connect'
@@ -177,7 +181,7 @@ export const CanvasNodeLayer: React.FC<CanvasNodeLayerProps> = React.memo(
                     strokeWidth={2}
                   />
                   <text x={0} y={3} textAnchor="middle" fontSize={10} fontWeight={900} fill="#DC3F3F">
-                    已隔离
+                    {bi('ISOLATED', '已隔离')}
                   </text>
                 </g>
               )}
@@ -212,7 +216,7 @@ export const CanvasNodeLayer: React.FC<CanvasNodeLayerProps> = React.memo(
                   fontFamily="var(--font-mono)"
                 >
                   {isExternalPortal
-                    ? '↗ 外部互联边界'
+                    ? bi('↗ External Border', '↗ 外部互联边界')
                     : node.anycastIp
                       ? `🌐 Anycast ${node.anycastIp}`
                       : `${node.asNumber ? `AS${node.asNumber} · ` : ''}${node.ip}`}
@@ -242,7 +246,8 @@ export const CanvasNodeLayer: React.FC<CanvasNodeLayerProps> = React.memo(
                 : c.tone === 'teal'
                   ? '#168A76'
                   : '#D48215';
-          const w = Math.max(120, Math.min(230, c.text.length * 9 + 26));
+          const labelText = getLocalizedCalloutText(c.text, locale);
+          const w = Math.max(120, Math.min(240, labelText.length * 8.2 + 26));
           return (
             <g key={c.id} transform={`translate(${pos.x}, ${pos.y - 68})`} style={{ pointerEvents: 'none' }}>
               <rect
@@ -257,7 +262,7 @@ export const CanvasNodeLayer: React.FC<CanvasNodeLayerProps> = React.memo(
               />
               <polygon points="-6,8 6,8 0,16" fill={bg} stroke={stroke} strokeWidth={1.8} />
               <text x={0} y={-1} textAnchor="middle" fontSize={10.5} fontWeight={800} fill="#1F2430">
-                {c.text}
+                {labelText}
               </text>
             </g>
           );

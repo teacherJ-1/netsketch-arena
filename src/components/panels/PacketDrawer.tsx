@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -9,13 +9,18 @@ import {
   Activity,
   Workflow,
   Download,
+  Filter,
+  X,
 } from 'lucide-react';
 import { BattleEvent, HostNode, SimPacket, TcpSession } from '../../engine/types';
 import { MEDIUM_CATALOG } from '../../engine/catalog';
 import { exportPacketsToPcap } from '../../engine/pcapExporter';
 import { useUiStore } from '../../store/uiStore';
-import { useT } from '../../i18n';
+import { useBi, useT } from '../../i18n';
 import { PacketStatusBadge, WiresharkDecodeTree } from './WiresharkDecodeTree';
+import { PacketHexDump } from './PacketHexDump';
+import { BattleTimelineTab, TcpSessionsTab } from './PacketDrawerTabs';
+import { matchesPacketDisplayFilter } from './packetFilter';
 
 interface PacketDrawerProps {
   packets: SimPacket[];
@@ -30,6 +35,8 @@ export const PacketDrawer: React.FC<PacketDrawerProps> = React.memo(
   ({ packets, events, tcpSessions, nodes, onReplayPacket, onClearPackets }) => {
     const [collapsed, setCollapsed] = useState(true);
     const [tab, setTab] = useState<'wireshark' | 'tcp' | 'timeline'>('wireshark');
+    const [detailMode, setDetailMode] = useState<'decode' | 'hex'>('decode');
+    const [displayFilter, setDisplayFilter] = useState('');
     const [selectedPacketId, setSelectedPacketId] = useState<string | null>(null);
     const [pcapHint, setPcapHint] = useState('');
     const drawerExpandSignal = useUiStore((s) => s.drawerExpandSignal);
@@ -38,6 +45,7 @@ export const PacketDrawer: React.FC<PacketDrawerProps> = React.memo(
     const locale = useUiStore((s) => s.locale);
     const isEn = locale === 'en-US';
     const t = useT();
+    const bi = useBi();
     const [resizingDrawer, setResizingDrawer] = useState(false);
 
     const handleStartResizeDrawer = (e: React.MouseEvent) => {
@@ -65,8 +73,12 @@ export const PacketDrawer: React.FC<PacketDrawerProps> = React.memo(
       }
     }, [drawerExpandSignal]);
 
-    const nodeMap = new Map(nodes.map((n) => [n.id, n]));
-    const selectedPacket = packets.find((p) => p.id === selectedPacketId) || packets[0] || null;
+    const nodeMap = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
+    const filteredPackets = useMemo(
+      () => (displayFilter.trim() ? packets.filter((p) => matchesPacketDisplayFilter(p, displayFilter, nodeMap)) : packets),
+      [packets, displayFilter, nodeMap]
+    );
+    const selectedPacket = filteredPackets.find((p) => p.id === selectedPacketId) || filteredPackets[0] || null;
 
     const handleExportPcap = async () => {
       if (packets.length === 0) return;
@@ -75,7 +87,7 @@ export const PacketDrawer: React.FC<PacketDrawerProps> = React.memo(
       if (window.netSketchBridge?.savePcapBinary) {
         const res = await window.netSketchBridge.savePcapBinary(filename, bytes);
         if (!res.canceled) {
-          setPcapHint(`已导出 ${bytes.length} B .pcap`);
+          setPcapHint(bi(`Exported ${bytes.length} B .pcap`, `已导出 ${bytes.length} B .pcap`));
           setTimeout(() => setPcapHint(''), 3500);
         }
         return;
@@ -87,7 +99,7 @@ export const PacketDrawer: React.FC<PacketDrawerProps> = React.memo(
       a.download = filename;
       a.click();
       URL.revokeObjectURL(url);
-      setPcapHint(`已下载 ${bytes.length} B .pcap`);
+      setPcapHint(bi(`Downloaded ${bytes.length} B .pcap`, `已下载 ${bytes.length} B .pcap`));
       setTimeout(() => setPcapHint(''), 3500);
     };
 
@@ -102,7 +114,7 @@ export const PacketDrawer: React.FC<PacketDrawerProps> = React.memo(
           <div
             className={`pane-splitter-h ${resizingDrawer ? 'dragging' : ''}`}
             data-testid="drawer-splitter"
-            title="上下拖拽调节抓包抽屉高度（双击恢复默认高度）"
+            title={bi('Drag vertically to resize capture drawer (double-click to reset)', '上下拖拽调节抓包抽屉高度（双击恢复默认高度）')}
             onMouseDown={handleStartResizeDrawer}
             onDoubleClick={() => setDrawerHeight(224)}
           />
@@ -145,7 +157,7 @@ export const PacketDrawer: React.FC<PacketDrawerProps> = React.memo(
             <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
               {pcapHint && (
                 <span
-                  style={{ fontSize: 11, fontWeight: 800, color: '#168A76', fontFamily: 'var(--font-mono)' }}
+                  style={{ fontSize: 11, fontWeight: 800, color: 'var(--teal)', fontFamily: 'var(--font-mono)' }}
                 >
                   {pcapHint}
                 </span>
@@ -175,7 +187,46 @@ export const PacketDrawer: React.FC<PacketDrawerProps> = React.memo(
 
           {!collapsed && tab === 'wireshark' && (
             <div className="drawer-body">
-              <div className="packet-table-wrap">
+              <div className="packet-table-wrap" style={{ display: 'flex', flexDirection: 'column' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '4px 8px',
+                    borderBottom: '1.5px solid var(--border-ink)',
+                    background: 'var(--paper-warm)',
+                  }}
+                >
+                  <Filter size={12} color="var(--blue)" />
+                  <input
+                    className="sketch-input mono-xs"
+                    style={{ flex: 1, padding: '2px 6px', fontSize: 11 }}
+                    aria-label={bi('Packet display filter', '抓包显示过滤器')}
+                    value={displayFilter}
+                    onChange={(e) => setDisplayFilter(e.target.value)}
+                    placeholder={bi(
+                      'Filter: proto:https  ip:10.0.20.10  port:443  status:blocked  or free text…',
+                      '过滤：proto:https  ip:10.0.20.10  port:443  status:blocked  或任意关键词…'
+                    )}
+                  />
+                  {displayFilter && (
+                    <>
+                      <span className="tag blue" style={{ fontSize: 10 }}>
+                        {filteredPackets.length}/{packets.length}
+                      </span>
+                      <button
+                        className="sketch-btn sm"
+                        style={{ padding: '1px 4px' }}
+                        onClick={() => setDisplayFilter('')}
+                        aria-label={bi('Clear filter', '清除过滤')}
+                      >
+                        <X size={11} />
+                      </button>
+                    </>
+                  )}
+                </div>
+                <div style={{ flex: 1, overflowY: 'auto' }}>
                 <table className="sketch-table">
                   <thead>
                     <tr>
@@ -188,17 +239,19 @@ export const PacketDrawer: React.FC<PacketDrawerProps> = React.memo(
                     </tr>
                   </thead>
                   <tbody>
-                    {packets.length === 0 ? (
+                    {filteredPackets.length === 0 ? (
                       <tr>
                         <td
                           colSpan={6}
                           style={{ textAlign: 'center', padding: 24, color: 'var(--ink-muted)' }}
                         >
-                          {t.drawerEmpty}
+                          {packets.length === 0
+                            ? t.drawerEmpty
+                            : bi('No captured frames match current display filter.', '没有符合当前过滤条件的抓包帧。')}
                         </td>
                       </tr>
                     ) : (
-                      packets.map((p) => {
+                      filteredPackets.map((p) => {
                         const srcName = nodeMap.get(p.sourceId)?.name || p.srcIp;
                         const dstName = nodeMap.get(p.targetId)?.name || p.dstIp;
                         const isSel = selectedPacket?.id === p.id;
@@ -243,141 +296,68 @@ export const PacketDrawer: React.FC<PacketDrawerProps> = React.memo(
                     )}
                   </tbody>
                 </table>
+                </div>
               </div>
 
               <div className="packet-detail-wrap selectable">
                 {!selectedPacket ? (
                   <div style={{ color: 'var(--ink-muted)', fontSize: 12, paddingTop: 12 }}>
-                    点击左侧任意一条抓包记录，查看 L1-L7 协议帧头、TCP SEQ/ACK/Window、NAT
-                    映射、真实十六进制密文及红蓝对照视图。
+                    {bi(
+                      'Select any captured frame on the left to inspect L1-L7 headers, TCP SEQ/ACK/Window, NAT mappings, raw hex ciphertext, and Red vs. Blue views.',
+                      '点击左侧任意一条抓包记录，查看 L1-L7 协议帧头、TCP SEQ/ACK/Window、NAT 映射、真实十六进制密文及红蓝对照视图。'
+                    )}
                   </div>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 11.5 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                       <div style={{ fontWeight: 900 }}>
                         {locale === 'en-US' ? 'Frame' : '帧'} #{selectedPacket.id.slice(-5)} ·{' '}
                         {selectedPacket.phaseLabel || selectedPacket.protocol} ({selectedPacket.sizeBytes} B)
                       </div>
-                      <button
-                        className="sketch-btn sm amber"
-                        onClick={() => onReplayPacket(selectedPacket)}
-                        title={
-                          locale === 'en-US'
-                            ? 'Replay Attack: re-inject this captured frame'
-                            : '模拟重放攻击：重新注入此捕获帧'
-                        }
-                      >
-                        <RefreshCw size={11} /> {locale === 'en-US' ? 'Replay Frame' : '重放此帧'}
-                      </button>
+                      <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                        <button
+                          className={`sketch-btn sm ${detailMode === 'decode' ? 'primary' : ''}`}
+                          style={{ padding: '2px 6px', fontSize: 10.5 }}
+                          onClick={() => setDetailMode('decode')}
+                        >
+                          {bi('Decode', '协议树')}
+                        </button>
+                        <button
+                          className={`sketch-btn sm ${detailMode === 'hex' ? 'primary' : ''}`}
+                          style={{ padding: '2px 6px', fontSize: 10.5 }}
+                          onClick={() => setDetailMode('hex')}
+                        >
+                          Hex + ASCII
+                        </button>
+                        <button
+                          className="sketch-btn sm amber"
+                          onClick={() => onReplayPacket(selectedPacket)}
+                          title={
+                            locale === 'en-US'
+                              ? 'Replay Attack: re-inject this captured frame'
+                              : '模拟重放攻击：重新注入此捕获帧'
+                          }
+                        >
+                          <RefreshCw size={11} /> {locale === 'en-US' ? 'Replay Frame' : '重放此帧'}
+                        </button>
+                      </div>
                     </div>
 
-                    <WiresharkDecodeTree packet={selectedPacket} nodeMap={nodeMap} />
+                    {detailMode === 'decode' ? (
+                      <WiresharkDecodeTree packet={selectedPacket} nodeMap={nodeMap} />
+                    ) : (
+                      <PacketHexDump packet={selectedPacket} />
+                    )}
                   </div>
                 )}
               </div>
             </div>
           )}
 
-          {!collapsed && tab === 'tcp' && (
-            <div className="drawer-body" style={{ overflowY: 'auto' }}>
-              <table className="sketch-table">
-                <thead>
-                  <tr>
-                    <th>会话端点 (Client ↔ Server)</th>
-                    <th>TCP 状态机</th>
-                    <th>TLS 1.3 状态</th>
-                    <th>SEQ / ACK</th>
-                    <th>拥塞窗口 cwnd / rwnd</th>
-                    <th>分段确认进度</th>
-                    <th>自动重传 (RTX)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {tcpSessions.length === 0 ? (
-                    <tr>
-                      <td colSpan={7} style={{ textAlign: 'center', padding: 24, color: 'var(--ink-muted)' }}>
-                        尚无 TCP 会话 — 在右侧「发信协议」点击「分步握手演示
-                        (TCP+TLS)」实时观察三次握手、滑动窗口分段、AIMD 丢包重传与四次挥手！
-                      </td>
-                    </tr>
-                  ) : (
-                    tcpSessions.map((s) => (
-                      <tr key={s.id}>
-                        <td>
-                          <b>{s.srcName}</b>:{s.srcPort} ↔ <b>{s.dstName}</b>:{s.dstPort}
-                        </td>
-                        <td>
-                          <span
-                            className={`tag ${
-                              s.state === 'ESTABLISHED' ? 'teal' : s.state === 'CLOSED' ? 'gray' : 'blue'
-                            }`}
-                          >
-                            {s.state}
-                          </span>
-                        </td>
-                        <td>
-                          <span className={`tag ${s.tlsState === 'ESTABLISHED' ? 'teal' : 'amber'}`}>
-                            {s.tlsState}
-                          </span>
-                        </td>
-                        <td>
-                          seq={s.seq} / ack={s.ack}
-                        </td>
-                        <td>
-                          cwnd=<b>{s.cwnd} MSS</b> | rwnd={s.rwnd} B
-                        </td>
-                        <td>
-                          {s.segmentsAcked} / {s.segmentsTotal} 段
-                        </td>
-                        <td>
-                          <span className={`tag ${s.retransmits > 0 ? 'red' : 'teal'}`}>
-                            {s.retransmits} 次重传
-                          </span>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
+          {!collapsed && tab === 'tcp' && <TcpSessionsTab tcpSessions={tcpSessions} />}
 
           {!collapsed && tab === 'timeline' && (
-            <div
-              className="drawer-body"
-              style={{ padding: '6px 12px', overflowY: 'auto', flexDirection: 'column', gap: 5 }}
-            >
-              {events.length === 0 ? (
-                <div style={{ color: 'var(--ink-muted)', padding: 16 }}>暂无战报记录。</div>
-              ) : (
-                events.map((ev) => (
-                  <div
-                    key={ev.id}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      padding: '4px 8px',
-                      borderRadius: 8,
-                      border: '1.5px solid var(--border-ink)',
-                      background: ev.side === 'red' ? '#FDEAEA' : ev.side === 'blue' ? '#E8F0FE' : '#FAF5E9',
-                      fontSize: 12,
-                    }}
-                  >
-                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--ink-muted)' }}>
-                      {formatTime(ev.timestamp)}
-                    </span>
-                    <span
-                      className={`tag ${ev.side === 'red' ? 'red' : ev.side === 'blue' ? 'blue' : 'gray'}`}
-                    >
-                      {ev.side === 'red' ? '🦊 红队' : ev.side === 'blue' ? '🦉 蓝队' : '⚙️ 系统'}
-                    </span>
-                    <b>{ev.title}</b>
-                    <span style={{ color: 'var(--ink-muted)' }}>{ev.detail}</span>
-                  </div>
-                ))
-              )}
-            </div>
+            <BattleTimelineTab events={events} formatTime={formatTime} />
           )}
         </section>
       </>

@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, RotateCcw, Download } from 'lucide-react';
+import { bi } from '../../i18n';
 
 interface PanelErrorBoundaryProps {
   panelName: string;
@@ -32,7 +33,7 @@ export class PanelErrorBoundary extends React.Component<PanelErrorBoundaryProps,
   static getDerivedStateFromError(error: Error): PanelErrorBoundaryState {
     return {
       hasError: true,
-      errorMessage: error?.message || '未知渲染异常',
+      errorMessage: error?.message || bi('Unknown rendering error', '未知渲染异常'),
       errorStack: error?.stack || '',
     };
   }
@@ -93,10 +94,18 @@ export class PanelErrorBoundary extends React.Component<PanelErrorBoundaryProps,
           }}
         >
           <AlertTriangle size={18} />
-          <span>局部熔断保护：「{this.props.panelName}」面板发生渲染异常</span>
+          <span>
+            {bi(
+              `Fault Isolation: "${this.props.panelName}" encountered a render error`,
+              `局部熔断保护：「${this.props.panelName}」面板发生渲染异常`
+            )}
+          </span>
         </div>
         <div style={{ fontSize: 12, color: '#4B5563', lineHeight: 1.5 }}>
-          已隔离该面板故障，画布数据与其他功能区不受影响。错误信息：
+          {bi(
+            'This panel fault has been isolated without affecting canvas state or other panels. Details:',
+            '已隔离该面板故障，画布数据与其他功能区不受影响。错误信息：'
+          )}
           <code
             style={{
               display: 'block',
@@ -116,11 +125,11 @@ export class PanelErrorBoundary extends React.Component<PanelErrorBoundaryProps,
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button className="sketch-btn sm primary" onClick={this.handleReset}>
-            <RotateCcw size={13} /> 重置当前面板
+            <RotateCcw size={13} /> {bi('Reset Panel', '重置当前面板')}
           </button>
           {this.props.onExportDiagnostics && (
             <button className="sketch-btn sm" onClick={this.props.onExportDiagnostics}>
-              <Download size={13} /> 导出脱敏诊断包
+              <Download size={13} /> {bi('Export Diagnostics', '导出脱敏诊断包')}
             </button>
           )}
         </div>

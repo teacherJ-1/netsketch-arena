@@ -166,7 +166,7 @@ export function buildHttpServiceResponse(
           dstPort: ctx.srcPort,
           tcpFlags: 'PSH,ACK',
           payload: `HTTP/1.1 200 OK\n${hdrLines}\n\n${matched.responseBody}`,
-          phaseLabel: isHijack ? 'HTTP 200 (⚠️会话劫持!)' : 'HTTP 200 (Session OK)',
+          phaseLabel: isHijack ? 'HTTP 200 (⚠️ Session Hijacked!)' : 'HTTP 200 (Session OK)',
           wirePacket: {
             l7: {
               kind: 'http',

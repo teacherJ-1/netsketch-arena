@@ -1,5 +1,5 @@
 import { PipelineStage, PacketContext, SimWorld, StageOutcome } from './types';
-import { longestPrefixMatch, parseCidr, isIpInCidr } from '../subnet';
+import { computeEcmpFiveTupleHash, longestPrefixMatch, parseCidr, isIpInCidr } from '../subnet';
 import { RouteEntry } from '../types';
 
 /**
@@ -19,7 +19,7 @@ export const lpmRoutingStage: PipelineStage = {
 
     ctx.ttl -= 1;
     if (ctx.ttl <= 0) {
-      ctx.dropReason = `TTL_EXCEEDED: ${node.name} TTL 归零（路由追踪跳数耗尽 / 三层路由环路）`;
+      ctx.dropReason = `TTL_EXCEEDED: ${node.name} TTL reached zero (hop limit exceeded / L3 routing loop)`;
       ctx.droppedByNodeId = node.id;
       ctx.generatedResponse = {
         protocol: 'ICMP',
@@ -41,7 +41,7 @@ export const lpmRoutingStage: PipelineStage = {
       if (rtbhHits.length > 0) {
         // Pick longest prefix among RTBH entries
         rtbhHits.sort((a, b) => (parseCidr(b.prefix)?.prefix ?? 0) - (parseCidr(a.prefix)?.prefix ?? 0));
-        ctx.dropReason = `RTBH_BLACKHOLED: ${node.name} 命中 BGP 65535:666 黑洞清洗 (${rtbhHits[0]?.prefix ?? ''})`;
+        ctx.dropReason = `RTBH_BLACKHOLED: ${node.name} matched BGP 65535:666 blackhole (${rtbhHits[0]?.prefix ?? ''})`;
         ctx.droppedByNodeId = node.id;
         return 'drop';
       }
@@ -77,12 +77,12 @@ export const lpmRoutingStage: PipelineStage = {
 
     const best = longestPrefixMatch(ctx.dstIp, unified);
     if (!best) {
-      ctx.dropReason = `NO_ROUTE_TO_HOST: ${node.name} 路由表无匹配 ${ctx.dstIp} 的表项`;
+      ctx.dropReason = `NO_ROUTE_TO_HOST: ${node.name} has no route matching ${ctx.dstIp}`;
       ctx.droppedByNodeId = node.id;
       return 'drop';
     }
 
-    // 3. ECMP: if multiple routes share identical longest prefix & best metric, hash 5-tuple across them
+    // 3. ECMP: if multiple unique next-hops share identical longest prefix & best metric, hash 5-tuple across them
     const bestPrefix = parseCidr(best.destinationCidr)?.prefix ?? 0;
     const ecmpCandidates = unified.filter(
       (r) =>
@@ -91,8 +91,11 @@ export const lpmRoutingStage: PipelineStage = {
         r.proto === best.proto &&
         r.metric === best.metric
     );
-    const hash = (ctx.srcPort * 31 + ctx.dstPort * 17 + ctx.srcIp.charCodeAt(ctx.srcIp.length - 1)) >>> 0;
-    const chosen = (ecmpCandidates.length > 1 ? ecmpCandidates[hash % ecmpCandidates.length] : best) ?? best;
+    const uniqueEcmp = ecmpCandidates.filter(
+      (r, idx, arr) => arr.findIndex((x) => x.nextHop === r.nextHop) === idx
+    );
+    const hash = computeEcmpFiveTupleHash(ctx.srcIp, ctx.dstIp, ctx.srcPort, ctx.dstPort, ctx.protocol);
+    const chosen = (uniqueEcmp.length > 1 ? uniqueEcmp[hash % uniqueEcmp.length] : best) ?? best;
 
     if (chosen.proto === 'C' || chosen.nextHop === '0.0.0.0') {
       ctx.nextHopNodeId = ctx.targetId;
@@ -106,7 +109,7 @@ export const lpmRoutingStage: PipelineStage = {
           (n.ip === chosen.nextHop || n.interfaces?.some((nic) => nic.ip === chosen.nextHop))
       );
       if (!nh) {
-        ctx.dropReason = `GATEWAY_UNREACHABLE: ${node.name} 下一跳 ${chosen.nextHop} 不存在`;
+        ctx.dropReason = `GATEWAY_UNREACHABLE: ${node.name} next hop ${chosen.nextHop} unreachable`;
         ctx.droppedByNodeId = node.id;
         return 'drop';
       }

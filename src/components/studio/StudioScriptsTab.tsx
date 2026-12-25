@@ -1,20 +1,53 @@
 import React, { useState } from 'react';
 import { MICRO_SCRIPT_TEMPLATES, validateMicroScript } from '../../engine/sandboxScriptEngine';
 import { useTopologyStore } from '../../store/topologyStore';
+import { useBi, useLocale } from '../../i18n';
+
+const EN_SCRIPT_TEMPLATES: Record<string, { name: string; script: string }> = {
+  'modbus-scada': {
+    name: '🏭 ICS Modbus-TCP Protocol Guard',
+    script: `# Modbus-TCP SCADA Security Guard (Zero-Host Sandbox)
+inc state.modbus_seen 1
+if pkt.payload contains "FC=0x06" then drop "MODBUS_ILLEGAL_WRITE: Unauthorized PLC register write!"
+if pkt.payload contains "FC=0x05" then drop "MODBUS_ILLEGAL_COIL: Blocked illegal coil write!"
+if pkt.payload contains "FC=0x03" then reply "MODBUS_RESP FC=0x03 TEMP=42.6C VALVE=OPEN"
+trace "MODBUS_OK"`,
+  },
+  'mini-bbr-pacer': {
+    name: '⚡ Mini-BBR Pacer & Burst Limiter',
+    script: `# Mini-BBR Pacing & Burst Guard
+inc state.burst 1
+if state.burst > 6 then drop "BBR_PACER_DROP: Burst threshold exceeded"
+if state.burst > 3 then add_latency 18
+if state.burst > 3 then trace "BBR_PACING_18MS"`,
+  },
+};
 
 export const StudioScriptsTab: React.FC = () => {
+  const locale = useLocale();
+  const bi = useBi();
+  const isEn = locale === 'en-US';
   const nodes = useTopologyStore((s) => s.nodes);
   const setNodes = useTopologyStore((s) => s.setNodes);
   const markDirty = useTopologyStore((s) => s.markDirty);
 
+  const defaultTpl = MICRO_SCRIPT_TEMPLATES[0];
+  const initialScript =
+    (isEn && defaultTpl ? EN_SCRIPT_TEMPLATES[defaultTpl.id]?.script : defaultTpl?.script) ?? '';
+
   const [scriptNodeId, setScriptNodeId] = useState('');
-  const [scriptBody, setScriptBody] = useState(MICRO_SCRIPT_TEMPLATES[0]?.script ?? '');
+  const [scriptBody, setScriptBody] = useState(initialScript);
   const [scriptMsg, setScriptMsg] = useState('');
 
   return (
     <div className="sketch-card teal-tint">
       <div className="section-label">
-        <span>受限沙盒微脚本引擎（无 eval / DOM / Node 权限，单包最多 128 步，支持 &amp;&amp; 与 ||）</span>
+        <span>
+          {bi(
+            'Sandboxed Micro-Script Engine (No eval / DOM / Node access, max 128 steps/pkt, && / || supported)',
+            '受限沙盒微脚本引擎（无 eval / DOM / Node 权限，单包最多 128 步，支持 && 与 ||）'
+          )}
+        </span>
       </div>
       <div className="row-wrap" style={{ marginBottom: 8 }}>
         <select
@@ -30,22 +63,27 @@ export const StudioScriptsTab: React.FC = () => {
         >
           {nodes.map((n) => (
             <option key={n.id} value={n.id}>
-              挂载目标节点: {n.name} ({n.ip}){n.microScript ? ' [已挂载]' : ''}
+              {bi('Target Node:', '挂载目标节点:')} {n.name} ({n.ip})
+              {n.microScript ? bi(' [Mounted]', ' [已挂载]') : ''}
             </option>
           ))}
         </select>
-        {MICRO_SCRIPT_TEMPLATES.map((tpl) => (
-          <button
-            key={tpl.id}
-            className="sketch-btn sm"
-            onClick={() => {
-              setScriptBody(tpl.script);
-              setScriptMsg(`已载入模板：${tpl.name}`);
-            }}
-          >
-            {tpl.name}
-          </button>
-        ))}
+        {MICRO_SCRIPT_TEMPLATES.map((tpl) => {
+          const tplName = isEn ? EN_SCRIPT_TEMPLATES[tpl.id]?.name || tpl.name : tpl.name;
+          const tplScript = isEn ? EN_SCRIPT_TEMPLATES[tpl.id]?.script || tpl.script : tpl.script;
+          return (
+            <button
+              key={tpl.id}
+              className="sketch-btn sm"
+              onClick={() => {
+                setScriptBody(tplScript);
+                setScriptMsg(bi(`Loaded template: ${tplName}`, `已载入模板：${tplName}`));
+              }}
+            >
+              {tplName}
+            </button>
+          );
+        })}
       </div>
       <textarea
         className="sketch-input mono-sm"
@@ -53,7 +91,10 @@ export const StudioScriptsTab: React.FC = () => {
         style={{ marginBottom: 6 }}
         value={scriptBody}
         onChange={(e) => setScriptBody(e.target.value)}
-        placeholder='示例: if pkt.dstPort == 502 || pkt.payload contains "FC=0x06" then drop "MODBUS_DENY"'
+        placeholder={bi(
+          'e.g. if pkt.dstPort == 502 || pkt.payload contains "FC=0x06" then drop "MODBUS_DENY"',
+          '示例: if pkt.dstPort == 502 || pkt.payload contains "FC=0x06" then drop "MODBUS_DENY"'
+        )}
       />
       <div className="row-sm">
         <button
@@ -70,10 +111,13 @@ export const StudioScriptsTab: React.FC = () => {
               prev.map((n) => (n.id === targetId ? { ...n, microScript: scriptBody, scriptState: {} } : n))
             );
             markDirty();
-            setScriptMsg(`已安全挂载微脚本到节点 ${nodes.find((x) => x.id === targetId)?.name}`);
+            const targetName = nodes.find((x) => x.id === targetId)?.name;
+            setScriptMsg(
+              bi(`Micro-script safely mounted on ${targetName}`, `已安全挂载微脚本到节点 ${targetName}`)
+            );
           }}
         >
-          校验并挂载到节点
+          {bi('Validate & Mount to Node', '校验并挂载到节点')}
         </button>
         <button
           className="sketch-btn sm danger"
@@ -84,10 +128,10 @@ export const StudioScriptsTab: React.FC = () => {
               prev.map((n) => (n.id === targetId ? { ...n, microScript: undefined, scriptState: {} } : n))
             );
             markDirty();
-            setScriptMsg('已卸载该节点微脚本');
+            setScriptMsg(bi('Unmounted micro-script from node', '已卸载该节点微脚本'));
           }}
         >
-          卸载脚本
+          {bi('Unmount Script', '卸载脚本')}
         </button>
         {scriptMsg && (
           <span className="text-xs" style={{ fontWeight: 700 }}>

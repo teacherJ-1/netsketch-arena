@@ -65,17 +65,28 @@ async function main() {
   };
   fs.writeFileSync(path.join(appDir, 'package.json'), JSON.stringify(prodPkg, null, 2), 'utf8');
 
-  for (const f of ['main.cjs', 'preload.cjs', 'diagnostics.cjs', 'updater.cjs']) {
-    fs.copyFileSync(path.join(ROOT, 'electron', f), path.join(appDir, 'electron', f));
+  const electronDir = path.join(ROOT, 'electron');
+  const electronFiles = fs.readdirSync(electronDir).filter((f) => f.endsWith('.cjs') && f !== 'cryptoBackend.cjs');
+  for (const f of electronFiles) {
+    fs.copyFileSync(path.join(electronDir, f), path.join(appDir, 'electron', f));
   }
   await esbuild.build({
-    entryPoints: [path.join(ROOT, 'electron', 'cryptoBackend.cjs')],
+    entryPoints: [path.join(electronDir, 'cryptoBackend.cjs')],
     outfile: path.join(appDir, 'electron', 'cryptoBackend.cjs'),
     bundle: true,
     platform: 'node',
     format: 'cjs',
     target: 'node20',
   });
+  for (const f of electronFiles) {
+    const src = fs.readFileSync(path.join(electronDir, f), 'utf8');
+    for (const match of src.matchAll(/require\(\s*['"](\.\/[^'"]+)['"]\s*\)/g)) {
+      const target = path.resolve(appDir, 'electron', match[1]);
+      if (!fs.existsSync(target)) {
+        throw new Error(`Bundled electron/${f} requires missing relative module: ${match[1]}`);
+      }
+    }
+  }
   fs.cpSync(DIST_SRC, path.join(appDir, 'dist'), { recursive: true });
 
   console.log('[3/4] Stamping custom icon & version info...');

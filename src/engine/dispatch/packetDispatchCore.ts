@@ -1,4 +1,5 @@
 import { CryptoAlgorithm } from '../types';
+import { bi } from '../../i18n';
 import { openAndVerifyWireFrame, SealedWireEnvelope, sealWireFrame, tamperWireFrame } from '../cryptoEngine';
 import { isAttackerAbleToRead, planPacketRoute, resolveAnycastTarget } from '../routerEngine';
 import { findTraversedVpnTunnel, selectLoadBalancerBackend } from '../cloudInfraEngine';
@@ -30,7 +31,7 @@ export async function dispatchPacketCore(
   const curWalls = runtime.getWalls();
   const source = curNodes.find((n) => n.id === req.sourceId);
   let target = curNodes.find((n) => n.id === req.targetId);
-  if (!source || !target) return { ok: false, blocked: false, dropped: true, summary: '源或目标节点不存在' };
+  if (!source || !target) return { ok: false, blocked: false, dropped: true, summary: bi('Source or target node not found', '源或目标节点不存在') };
   let lbNote = '';
   if (!req.isReply && target.type === 'load_balancer') {
     const pick = selectLoadBalancerBackend(target, curNodes, curLinks);
@@ -41,7 +42,7 @@ export async function dispatchPacketCore(
       runtime.setNodes((prev) =>
         prev.map((n) => (n.id === lbNode.id ? { ...n, lbCursor: pick.nextCursor } : n))
       );
-      runtime.pushCallout(lbNode.id, `⚖️ 分发 → ${target.name}`, 'blue');
+      runtime.pushCallout(lbNode.id, bi(`⚖️ LB → ${target.name}`, `⚖️ 分发 → ${target.name}`), 'blue');
     }
   }
   const wp = req.wirePacket;
@@ -69,8 +70,8 @@ export async function dispatchPacketCore(
       });
       if (anycastRes.selectedTarget) {
         target = anycastRes.selectedTarget;
-        anycastNote = `🌐 Anycast(${target.anycastIp}) → 最近 PoP: ${target.name}`;
-        if (!req.quietLog) runtime.pushCallout(target.id, '🌐 Anycast 就近接入', 'teal');
+        anycastNote = bi(`🌐 Anycast(${target.anycastIp}) → Nearest PoP: ${target.name}`, `🌐 Anycast(${target.anycastIp}) → 最近 PoP: ${target.name}`);
+        if (!req.quietLog) runtime.pushCallout(target.id, bi('🌐 Anycast Nearest PoP', '🌐 Anycast 就近接入'), 'teal');
       }
     }
   }
@@ -98,12 +99,12 @@ export async function dispatchPacketCore(
       runtime.pushEvent(
         'system',
         'warning',
-        `路由不可达 (${source.name} → ${target.name})`,
-        plan.reason || '无可用链路',
+        bi(`Route Unreachable (${source.name} → ${target.name})`, `路由不可达 (${source.name} → ${target.name})`),
+        plan.reason || bi('No available link', '无可用链路'),
         source.id
       );
-      runtime.pushCallout(source.id, '❌ 路由不可达', 'red');
-      return { ok: false, blocked: false, dropped: true, summary: `发送失败: ${plan.reason}` };
+      runtime.pushCallout(source.id, bi('❌ Unreachable', '❌ 路由不可达'), 'red');
+      return { ok: false, blocked: false, dropped: true, summary: bi(`Send failed: ${plan.reason}`, `发送失败: ${plan.reason}`) };
     }
     const pipeOut = runPipelineWithRedirects({
       runtime,
@@ -161,12 +162,12 @@ export async function dispatchPacketCore(
       plan.pathLinkIds = plan.pathLinkIds.slice(0, Math.max(0, plan.pathNodeIds.length - 1));
       const cdnHopId = pipeRes.traversedNodeIds[pipeRes.traversedNodeIds.length - 1] ?? target.id;
       const cdnNode = curNodes.find((n) => n.id === cdnHopId);
-      runtime.pushCallout(cdnHopId, '⚡ CDN 缓存命中!', 'teal');
+      runtime.pushCallout(cdnHopId, bi('⚡ CDN Cache HIT!', '⚡ CDN 缓存命中!'), 'teal');
       runtime.pushEvent(
         'blue',
         'success',
-        '⚡ CDN 边缘命中 (HIT · 2ms)',
-        `${cdnNode?.name || cdnHopId} 直接返回缓存资源`,
+        bi('⚡ CDN Edge HIT (2ms)', '⚡ CDN 边缘命中 (HIT · 2ms)'),
+        bi(`${cdnNode?.name || cdnHopId} served cached response directly`, `${cdnNode?.name || cdnHopId} 直接返回缓存资源`),
         cdnHopId
       );
     }
@@ -183,12 +184,12 @@ export async function dispatchPacketCore(
     const wireCryptoForSeal: CryptoAlgorithm =
       effectiveCryptoReq === 'none' && vpnTunnel ? vpnTunnel.cipher : effectiveCryptoReq;
     if (effectiveCryptoReq === 'none' && vpnTunnel && i === 0 && !req.quietLog) {
-      runtime.pushCallout(vpnTunnel.peerAId, '🔒 VPN 隧道封装!', 'teal');
+      runtime.pushCallout(vpnTunnel.peerAId, bi('🔒 VPN Tunnel Sealed!', '🔒 VPN 隧道封装!'), 'teal');
       runtime.pushEvent(
         'blue',
         'success',
-        '🔒 Site-to-Site VPN 隧道封装',
-        `公网段已封装进 ${vpnTunnel.cipher}（注：网关内侧局域网仍遵循原始应用加密策略）。`,
+        bi('🔒 Site-to-Site VPN Encapsulation', '🔒 Site-to-Site VPN 隧道封装'),
+        bi(`WAN transit sealed with ${vpnTunnel.cipher} (LAN segments still follow app-layer crypto policy).`, `公网段已封装进 ${vpnTunnel.cipher}（注：网关内侧局域网仍遵循原始应用加密策略）。`),
         vpnTunnel.peerAId
       );
     }
@@ -250,8 +251,8 @@ export async function dispatchPacketCore(
       natDirtyNodeIds,
     });
     for (const mirrored of pipeRes.spanMirroredPackets) {
-      runtime.pushEvent('blue', 'info', '🪞 SPAN 镜像抓包', `${mirrored.srcIp} → ${mirrored.dstIp} ${mirrored.protocol}`, mirrored.mirrorNodeId);
-      runtime.pushCallout(mirrored.mirrorNodeId, '🪞 SPAN 镜像抓包', 'teal');
+      runtime.pushEvent('blue', 'info', bi('🪞 SPAN Port Mirror', '🪞 SPAN 镜像抓包'), `${mirrored.srcIp} → ${mirrored.dstIp} ${mirrored.protocol}`, mirrored.mirrorNodeId);
+      runtime.pushCallout(mirrored.mirrorNodeId, bi('🪞 SPAN Mirror', '🪞 SPAN 镜像抓包'), 'teal');
     }
     const pktId = `pkt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const pkt = buildDispatchedPacket({

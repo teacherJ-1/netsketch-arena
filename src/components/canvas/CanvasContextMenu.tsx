@@ -2,6 +2,8 @@ import React from 'react';
 import { DeviceType, HostNode, NetworkLink } from '../../engine/types';
 import { MEDIUM_CATALOG } from '../../engine/catalog';
 import { CanvasViewMode } from '../../store/uiStore';
+import { useBi, useLocale } from '../../i18n';
+import { localizeMediumLabel } from '../../i18n/catalogLabels';
 import { CanvasTool } from '../layout/DevicePalette';
 
 export type CanvasContextMenuState =
@@ -47,6 +49,9 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = React.memo(
     onFitView,
     onToggleMacroView,
   }) => {
+    const locale = useLocale();
+    const bi = useBi();
+
     return (
       <div
         className="context-menu-card"
@@ -73,7 +78,7 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = React.memo(
                         onClose();
                       }}
                     >
-                      <span>📤 从此主机发包</span>
+                      <span>📤 {bi('Send Packet from Host', '从此主机发包')}</span>
                     </button>
                     <button
                       className="context-menu-item"
@@ -82,7 +87,7 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = React.memo(
                         onClose();
                       }}
                     >
-                      <span>⚙️ 配置接口 / 路由 / WAF</span>
+                      <span>⚙️ {bi('Configure NIC / Routing / WAF', '配置接口 / 路由 / WAF')}</span>
                     </button>
                   </>
                 )}
@@ -94,7 +99,7 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = React.memo(
                     onClose();
                   }}
                 >
-                  <span>🔗 从此节点拉出连线</span>
+                  <span>🔗 {bi('Draw Link from Node', '从此节点拉出连线')}</span>
                   <span className="context-menu-kbd">C</span>
                 </button>
                 {onDuplicateNode && (
@@ -105,7 +110,7 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = React.memo(
                       onClose();
                     }}
                   >
-                    <span>📋 复制节点（自动分配 IP）</span>
+                    <span>📋 {bi('Duplicate Node (Auto IP)', '复制节点（自动分配 IP）')}</span>
                     <span className="context-menu-kbd">Ctrl+D</span>
                   </button>
                 )}
@@ -117,7 +122,11 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = React.memo(
                       onClose();
                     }}
                   >
-                    <span>{target.status === 'quarantined' ? '🔓 解除隔离恢复在线' : '🔒 隔离此节点'}</span>
+                    <span>
+                      {target.status === 'quarantined'
+                        ? bi('🔓 Release Quarantine', '🔓 解除隔离恢复在线')
+                        : bi('🔒 Quarantine Node', '🔒 隔离此节点')}
+                    </span>
                   </button>
                 )}
                 {onDeleteNodeById && (
@@ -128,7 +137,7 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = React.memo(
                       onClose();
                     }}
                   >
-                    <span>🗑️ 删除节点</span>
+                    <span>🗑️ {bi('Delete Node', '删除节点')}</span>
                     <span className="context-menu-kbd">Del</span>
                   </button>
                 )}
@@ -143,8 +152,8 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = React.memo(
             return (
               <>
                 <div className="context-menu-header">
-                  <span>链路控制</span>
-                  <span>{MEDIUM_CATALOG[lk.medium].label}</span>
+                  <span>{bi('Link Controls', '链路控制')}</span>
+                  <span>{localizeMediumLabel(lk.medium, MEDIUM_CATALOG[lk.medium].label, locale)}</span>
                 </div>
                 {onToggleLinkJammed && (
                   <button
@@ -154,7 +163,11 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = React.memo(
                       onClose();
                     }}
                   >
-                    <span>{lk.jammed ? '✅ 解除中断/干扰' : '⚡ 模拟断线/干扰'}</span>
+                    <span>
+                      {lk.jammed
+                        ? bi('✅ Restore Link', '✅ 解除中断/干扰')
+                        : bi('⚡ Jam / Cut Link', '⚡ 模拟断线/干扰')}
+                    </span>
                   </button>
                 )}
                 {onDeleteLinkById && (
@@ -165,7 +178,7 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = React.memo(
                       onClose();
                     }}
                   >
-                    <span>🗑️ 删除链路</span>
+                    <span>🗑️ {bi('Delete Link', '删除链路')}</span>
                     <span className="context-menu-kbd">Del</span>
                   </button>
                 )}
@@ -176,7 +189,7 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = React.memo(
         {menu.kind === 'canvas' && (
           <>
             <div className="context-menu-header">
-              <span>画布快捷操作</span>
+              <span>{bi('Canvas Actions', '画布快捷操作')}</span>
               <span className="mono">
                 ({menu.worldX}, {menu.worldY})
               </span>
@@ -190,7 +203,7 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = React.memo(
                     onClose();
                   }}
                 >
-                  <span>💻 在此新建主机 PC</span>
+                  <span>💻 {bi('Add Host PC Here', '在此新建主机 PC')}</span>
                 </button>
                 <button
                   className="context-menu-item"
@@ -199,7 +212,7 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = React.memo(
                     onClose();
                   }}
                 >
-                  <span>🔀 在此新建路由器</span>
+                  <span>🔀 {bi('Add Router Here', '在此新建路由器')}</span>
                 </button>
                 <button
                   className="context-menu-item"
@@ -208,7 +221,7 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = React.memo(
                     onClose();
                   }}
                 >
-                  <span>🛡️ 在此新建防火墙</span>
+                  <span>🛡️ {bi('Add Firewall Here', '在此新建防火墙')}</span>
                 </button>
                 <button
                   className="context-menu-item"
@@ -217,7 +230,7 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = React.memo(
                     onClose();
                   }}
                 >
-                  <span>🖥️ 在此新建业务服务器</span>
+                  <span>🖥️ {bi('Add Server Here', '在此新建业务服务器')}</span>
                 </button>
               </>
             )}
@@ -228,7 +241,7 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = React.memo(
                 onClose();
               }}
             >
-              <span>🎯 适应画布居中</span>
+              <span>🎯 {bi('Fit All to Canvas', '适应画布居中')}</span>
               <span className="context-menu-kbd">Ctrl+0</span>
             </button>
             <button
@@ -238,7 +251,12 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = React.memo(
                 onClose();
               }}
             >
-              <span>🌐 {canvasViewMode === 'as_macro' ? '切回平面拓扑图' : '切换 AS 宏观分层视图'}</span>
+              <span>
+                🌐{' '}
+                {canvasViewMode === 'as_macro'
+                  ? bi('Switch to Flat Topology', '切回平面拓扑图')
+                  : bi('Switch to AS Macro View', '切换 AS 宏观分层视图')}
+              </span>
             </button>
           </>
         )}

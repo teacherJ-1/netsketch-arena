@@ -146,6 +146,27 @@ function registerIpc() {
   ipcMain.handle('updater:checkNow', async (_evt, overrideUrl) =>
     updater ? updater.checkForUpdates(overrideUrl) : null
   );
+  ipcMain.handle('updater:downloadAndVerify', async (_evt, downloadUrl, expectedSha256) => {
+    if (!updater) return { ok: false, verified: false, error: 'Updater service unavailable' };
+    try {
+      const buf = await updater.downloadAndVerifyUpdate(downloadUrl, expectedSha256);
+      const parsed = new URL(downloadUrl);
+      const baseName = path.basename(parsed.pathname) || `NetSketch-Arena-update.exe`;
+      const res = await dialog.showSaveDialog({
+        title: 'Save SHA-256 Verified Update Installer',
+        defaultPath: baseName,
+      });
+      if (res.canceled || !res.filePath) {
+        return { ok: true, verified: true, canceled: true, bytes: buf.length };
+      }
+      atomicWriteBinary(res.filePath, buf);
+      logger?.info('updater:downloadAndVerify', `Saved SHA-256 verified update (${buf.length} B)`);
+      return { ok: true, verified: true, canceled: false, filePath: res.filePath, bytes: buf.length };
+    } catch (err) {
+      logger?.warn('updater:downloadAndVerify', err.message || String(err));
+      return { ok: false, verified: false, error: err.message || String(err) };
+    }
+  });
 
   ipcMain.handle('plugins:list', () => {
     try {
@@ -178,7 +199,7 @@ function createWindow() {
     minWidth: 1120,
     minHeight: 720,
     show: false,
-    title: 'NetSketch Arena 网络沙盘',
+    title: 'NetSketch Arena',
     backgroundColor: '#FAF5E9',
     icon: fs.existsSync(ICON_PATH) ? ICON_PATH : undefined,
     autoHideMenuBar: true,
@@ -227,10 +248,10 @@ function createWindow() {
     if (details.reason !== 'clean-exit' && !process.env.NETSKETCH_CAPTURE_OUT && !process.env.NETSKETCH_E2E) {
       const choice = dialog.showMessageBoxSync(win, {
         type: 'error',
-        title: 'NetSketch Arena 渲染进程恢复',
-        message: `渲染进程异常退出 (${details.reason})`,
+        title: 'NetSketch Arena Renderer Recovery',
+        message: `Renderer process exited unexpectedly (${details.reason})`,
         detail: 'Crash details were written to the local log. Reload to restore the latest autosave.',
-        buttons: ['重新加载沙盘', '关闭应用'],
+        buttons: ['Reload Sandbox', 'Quit App'],
         defaultId: 0,
       });
       if (choice === 0) win.reload();

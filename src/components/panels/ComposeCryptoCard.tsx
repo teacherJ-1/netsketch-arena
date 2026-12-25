@@ -9,6 +9,7 @@ import {
   SIGNATURE_CATALOG,
 } from '../../engine/catalog';
 import { useT } from '../../i18n';
+import { localizeCryptoName } from '../../i18n/catalogLabels';
 import { useUiStore } from '../../store/uiStore';
 
 interface ComposeTransportAndCryptoProps {
@@ -125,7 +126,9 @@ export const ComposeTransportAndCrypto: React.FC<ComposeTransportAndCryptoProps>
           >
             {Object.values(CRYPTO_CATALOG).map((c) => (
               <option key={c.id} value={c.id}>
-                {locale === 'en-US' ? `${c.name} (${c.standard})` : `[${c.category}] ${c.name}`}
+                {locale === 'en-US'
+                  ? `${localizeCryptoName(c, locale)} (${c.standard})`
+                  : `[${c.category}] ${c.name}`}
               </option>
             ))}
           </select>

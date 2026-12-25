@@ -45,7 +45,8 @@ export function useKeyboardShortcuts(opts: UseKeyboardShortcutsOptions) {
         }
       } else if (mod && key === 'z') {
         e.preventDefault();
-        topo.undo();
+        if (e.shiftKey) topo.redo();
+        else topo.undo();
       } else if (mod && key === 'y') {
         e.preventDefault();
         topo.redo();

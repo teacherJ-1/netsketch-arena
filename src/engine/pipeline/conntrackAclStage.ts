@@ -32,7 +32,7 @@ export const conntrackAclStage: PipelineStage = {
     if (!node || node.id === ctx.sourceId) return 'continue';
 
     if (ctx.ingressIf?.status === 'DOWN') {
-      ctx.dropReason = `INTERFACE_DOWN: ${node.name}/${ctx.ingressIf.id} 接口已关闭`;
+      ctx.dropReason = `INTERFACE_DOWN: ${node.name}/${ctx.ingressIf.id} interface is DOWN`;
       ctx.droppedByNodeId = node.id;
       return 'drop';
     }
@@ -63,7 +63,7 @@ export const conntrackAclStage: PipelineStage = {
 
     // 2. SYN Cookie protection against SYN Flood
     if (ctx.attackKind === 'syn_flood' && node.synCookieEnabled) {
-      ctx.dropReason = `SYN_COOKIE_MITIGATED: ${node.name} 启用 SYN Cookie 拦截伪造半连接泛洪`;
+      ctx.dropReason = `SYN_COOKIE_MITIGATED: ${node.name} SYN Cookie mitigated spoofed half-open flood`;
       ctx.droppedByNodeId = node.id;
       ctx.trace.push(`SYN_COOKIE_DROP:${node.name}`);
       return 'drop';
@@ -88,7 +88,7 @@ export const conntrackAclStage: PipelineStage = {
       const portMatch = rule.port === 'ANY' || rule.port === ctx.dstPort;
       if (srcMatch && dstMatch && protoMatch && portMatch) {
         if (rule.action === 'DENY') {
-          ctx.dropReason = `ACL_DENY: ${node.name}${ctx.ingressIf ? `/${ctx.ingressIf.id}` : ''} 规则拦截 (${rule.comment || rule.sourceIp})`;
+          ctx.dropReason = `ACL_DENY: ${node.name}${ctx.ingressIf ? `/${ctx.ingressIf.id}` : ''} rule blocked (${rule.comment || rule.sourceIp})`;
           ctx.droppedByNodeId = node.id;
           ctx.trace.push(`ACL_DENY:${node.name}`);
           return 'drop';
@@ -97,7 +97,7 @@ export const conntrackAclStage: PipelineStage = {
           rule.action === 'RATE_LIMIT' &&
           (ctx.attackKind === 'syn_flood' || ctx.attackKind === 'port_scan')
         ) {
-          ctx.dropReason = `ACL_RATE_LIMIT: ${node.name} 触发限速丢弃 (${rule.comment || rule.sourceIp})`;
+          ctx.dropReason = `ACL_RATE_LIMIT: ${node.name} rate-limit drop (${rule.comment || rule.sourceIp})`;
           ctx.droppedByNodeId = node.id;
           ctx.trace.push(`ACL_RATELIMIT:${node.name}`);
           return 'drop';

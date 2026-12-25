@@ -26,5 +26,7 @@ contextBridge.exposeInMainWorld('netSketchBridge', {
   getUpdaterStatus: () => ipcRenderer.invoke('updater:getStatus'),
   setUpdateFeedUrl: (url) => ipcRenderer.invoke('updater:setFeedUrl', url),
   checkUpdatesNow: (overrideUrl) => ipcRenderer.invoke('updater:checkNow', overrideUrl),
+  downloadAndVerifyUpdate: (downloadUrl, expectedSha256) =>
+    ipcRenderer.invoke('updater:downloadAndVerify', downloadUrl, expectedSha256),
   listPluginPacks: () => ipcRenderer.invoke('plugins:list'),
 });

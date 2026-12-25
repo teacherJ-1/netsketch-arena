@@ -8,7 +8,7 @@ import {
   RouteEntry,
   VpnTunnel,
 } from './types';
-import { isIpInCidr, longestPrefixMatch, parseCidr, sameSubnet } from './subnet';
+import { computeEcmpFiveTupleHash, isIpInCidr, longestPrefixMatch, parseCidr, sameSubnet } from './subnet';
 import { DEFAULT_L3_TTL_HOPS } from '../config/constants';
 import { findL2SegmentPath, isL3Forwarder } from './routing/linkDiscovery';
 import { evaluatePathSecurityAndInterceptions, HopInterception } from './routing/interceptionEngine';
@@ -109,10 +109,10 @@ export function planPacketRoute(params: {
   });
 
   if (source.status === 'offline' || source.status === 'quarantined') {
-    return fail(`源主机 ${source.name} 当前已隔离或离线`);
+    return fail(`Source host ${source.name} is offline or quarantined`);
   }
   if (target.status === 'offline' || target.status === 'quarantined') {
-    return fail(`目标主机 ${target.name} 当前已隔离或离线`);
+    return fail(`Target host ${target.name} is offline or quarantined`);
   }
 
   const adj = new Map<string, { to: string; link: NetworkLink }[]>();
@@ -143,13 +143,13 @@ export function planPacketRoute(params: {
   if (!crossSubnet) {
     if (source.vlanId !== target.vlanId && !isL3Forwarder(source) && !isL3Forwarder(target)) {
       return fail(
-        `二层 VLAN 隔离：${source.name} (VLAN ${source.vlanId}) 与 ${target.name} (VLAN ${target.vlanId}) 不可直通`,
+        `L2 VLAN isolation: ${source.name} (VLAN ${source.vlanId}) cannot reach ${target.name} (VLAN ${target.vlanId}) directly`,
         false
       );
     }
     const seg = findL2SegmentPath(source.id, target.id, source.vlanId, nodeMap, adj);
     if (!seg) {
-      return fail('同子网二层不可达（链路断开、无线超出半径、被墙体阻挡或 VLAN 端口不匹配）', false);
+      return fail('Same-subnet L2 unreachable (link down, out of wireless range, blocked by wall, or VLAN port mismatch)', false);
     }
     pathNodeIds.push(...seg.nodeIds.slice(1));
     pathLinks.push(...seg.links);
@@ -161,7 +161,7 @@ export function planPacketRoute(params: {
     while (current.id !== target.id) {
       if (ttl-- <= 0) {
         return fail(
-          `TTL_EXCEEDED: 检测到三层路由环路（经过 ${pathNodeIds.map((id) => nodeMap.get(id)?.name).join(' → ')}）`,
+          `TTL_EXCEEDED: L3 routing loop detected (via ${pathNodeIds.map((id) => nodeMap.get(id)?.name).join(' → ')})`,
           true
         );
       }
@@ -172,7 +172,7 @@ export function planPacketRoute(params: {
         )
       ) {
         return fail(
-          `RTBH_BLACKHOLED: ${current.name} 命中 BGP 65535:666 黑洞清洗策略，已丢弃发往 ${target.ip} 的流量`,
+          `RTBH_BLACKHOLED: ${current.name} matched BGP 65535:666 blackhole scrubbing policy; dropped traffic to ${target.ip}`,
           true
         );
       }
@@ -181,7 +181,7 @@ export function planPacketRoute(params: {
       const unifiedRoutes = buildUnifiedL3Routes(current);
       let matched = longestPrefixMatch(target.ip, unifiedRoutes);
       if (!matched) {
-        return fail(`NO_ROUTE_TO_HOST: ${current.name} 路由表中无匹配 ${target.ip} 的路由（黑洞路由）`, true);
+        return fail(`NO_ROUTE_TO_HOST: ${current.name} has no matching route for ${target.ip}`, true);
       }
 
       const baseMatched = matched;
@@ -199,12 +199,8 @@ export function planPacketRoute(params: {
       if (uniqueEcmp.length > 1) {
         const tupleHash =
           ecmpHashSeed !== undefined
-            ? Math.abs(ecmpHashSeed)
-            : (srcPort * 31 +
-                dstPort * 17 +
-                source.ip.charCodeAt(source.ip.length - 1) +
-                target.ip.charCodeAt(target.ip.length - 1)) >>>
-              0;
+            ? Math.abs(ecmpHashSeed) >>> 0
+            : computeEcmpFiveTupleHash(source.ip, target.ip, srcPort, dstPort, protocol);
         const pickIdx = tupleHash % uniqueEcmp.length;
         matched = uniqueEcmp[pickIdx] ?? matched;
         if (uniqueEcmp.length > maxEcmpGroupSize) {
@@ -223,7 +219,7 @@ export function planPacketRoute(params: {
         }
         if (isL3Forwarder(current)) {
           return fail(
-            `HOST_UNREACHABLE: ${current.name} 命中直连路由 (${matched.destinationCidr}) 但无法二层到达 ${target.name} (${target.ip})，请检查网线或 VLAN`,
+            `HOST_UNREACHABLE: ${current.name} matched connected route (${matched.destinationCidr}) but cannot reach ${target.name} (${target.ip}) at L2; check link or VLAN`,
             true
           );
         }
@@ -233,7 +229,7 @@ export function planPacketRoute(params: {
       }
 
       if (!nextHopNode) {
-        return fail(`GATEWAY_UNREACHABLE: ${current.name} 下一跳 ${matched.nextHop} 不存在或已离线`, true);
+        return fail(`GATEWAY_UNREACHABLE: ${current.name} next hop ${matched.nextHop} does not exist or is offline`, true);
       }
 
       const hopSeg =
@@ -241,13 +237,13 @@ export function planPacketRoute(params: {
         findL2SegmentPath(current.id, nextHopNode.id, nextHopNode.vlanId, nodeMap, adj);
       if (!hopSeg) {
         return fail(
-          `NEXT_HOP_UNREACHABLE: ${current.name} 无法到达下一跳 ${nextHopNode.name} (${matched.nextHop})`,
+          `NEXT_HOP_UNREACHABLE: ${current.name} cannot reach next hop ${nextHopNode.name} (${matched.nextHop})`,
           true
         );
       }
 
       if (visitedL3.has(nextHopNode.id)) {
-        return fail(`TTL_EXCEEDED: 路由表在 ${current.name} ↔ ${nextHopNode.name} 之间形成环路`, true);
+        return fail(`TTL_EXCEEDED: routing loop between ${current.name} ↔ ${nextHopNode.name}`, true);
       }
       visitedL3.add(nextHopNode.id);
       pathNodeIds.push(...hopSeg.nodeIds.slice(1));

@@ -324,7 +324,7 @@ describe('Schema Validation, Migrations, Prefabs, Extension Packs, Diagnostics &
         fetchImpl: maliciousFetch,
       }).checkForUpdates('https://updates.corp.internal/manifest.json');
       expect(badRes.status).toBe('error');
-      expect(badRes.error).toContain('非法下载协议');
+      expect(badRes.error).toContain('unsupported download protocol');
 
       const relFetch = async () => ({
         ok: true,

@@ -1,6 +1,7 @@
 import { HostNode, SubnetZone } from '../../engine/types';
 import { DEVICE_CATALOG } from '../../engine/catalog';
 import { Locale } from '../../i18n';
+import { getLocalizedSubnetName } from '../../i18n/detectLocale';
 import { ThemeMode } from '../../store/uiStore';
 
 export interface PaletteItem {
@@ -88,7 +89,7 @@ export function buildCommandPaletteItems(input: PaletteBuilderInput): PaletteIte
     {
       id: 'act-locale',
       category: 'action',
-      title: locale === 'zh-CN' ? 'Switch UI Language to English (en-US)' : '切换界面语言为简体中文 (zh-CN)',
+      title: locale === 'zh-CN' ? 'Switch UI Language to English (en-US)' : 'Switch UI Language to Chinese (zh-CN)',
       subtitle: isEn
         ? 'Toggle between English and Simplified Chinese UI'
         : 'Bilingual EN / 中文 interface toggle',
@@ -267,16 +268,19 @@ export function buildCommandPaletteItems(input: PaletteBuilderInput): PaletteIte
     run: () => onFocusNode(n.id),
   }));
 
-  const subnetItems: PaletteItem[] = subnets.map((s) => ({
-    id: `sub-${s.id}`,
-    category: 'subnet',
-    title: isEn ? `Drill into Sub-Canvas: ${s.name} (${s.cidr})` : `钻入子画布：${s.name} (${s.cidr})`,
-    subtitle: `${s.asNumber ? `AS${s.asNumber} · ` : ''}VLAN ${s.vlanId} · ${isEn ? 'GW' : '网关'} ${s.gateway}`,
-    badge: s.asNumber ? `AS${s.asNumber}` : isEn ? 'Subnet' : '子网',
-    keywords:
-      `${s.name} ${s.cidr} ${s.asNumber ? `as${s.asNumber}` : ''} vlan${s.vlanId} subnet drill`.toLowerCase(),
-    run: () => onDrillDownSubnet(s.id),
-  }));
+  const subnetItems: PaletteItem[] = subnets.map((s) => {
+    const subName = getLocalizedSubnetName(s.name, locale);
+    return {
+      id: `sub-${s.id}`,
+      category: 'subnet',
+      title: isEn ? `Drill into Sub-Canvas: ${subName} (${s.cidr})` : `钻入子画布：${subName} (${s.cidr})`,
+      subtitle: `${s.asNumber ? `AS${s.asNumber} · ` : ''}VLAN ${s.vlanId} · ${isEn ? 'GW' : '网关'} ${s.gateway}`,
+      badge: s.asNumber ? `AS${s.asNumber}` : isEn ? 'Subnet' : '子网',
+      keywords:
+        `${subName} ${s.name} ${s.cidr} ${s.asNumber ? `as${s.asNumber}` : ''} vlan${s.vlanId} subnet drill`.toLowerCase(),
+      run: () => onDrillDownSubnet(s.id),
+    };
+  });
 
   const all = [...nodeItems, ...subnetItems, ...actions];
   const q = query.trim().toLowerCase();
