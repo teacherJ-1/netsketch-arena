@@ -85,16 +85,17 @@ jobs:
           name: release-linux
           path: release/installers/*.AppImage
 
-  publish-release:
-    needs: [build-windows, build-macos, build-linux]
+  publish-win-linux:
+    needs: [build-windows, build-linux]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
+          pattern: release-*
           path: dist-release
           merge-multiple: true
-      - name: Compute unified SHA256SUMS.txt and publish GitHub Release
+      - name: Compute SHA256SUMS.txt and publish Windows + Linux GitHub Release immediately
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REL_TAG: ${{ inputs.tag || github.ref_name }}
@@ -109,3 +110,23 @@ jobs:
               --title "NetSketch Arena $REL_TAG" \
               --generate-notes
           fi
+
+  publish-macos-addon:
+    needs: [build-macos, publish-win-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist-release
+          merge-multiple: true
+      - name: Append macOS DMGs and refresh unified 3-platform SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REL_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          cd dist-release
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release upload "$REL_TAG" * --clobber
