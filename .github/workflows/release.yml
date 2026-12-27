@@ -43,7 +43,7 @@ jobs:
           Remove-Item -Path "NetSketch Arena\logs" -Recurse -Force -ErrorAction SilentlyContinue
           tar.exe -a -c -f "artifacts/$zipName" "NetSketch Arena"
           Copy-Item "installers/*.exe" "artifacts/" -Force
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-windows
           path: release/artifacts/*
@@ -63,7 +63,7 @@ jobs:
       - run: npm run build
       - name: Build macOS DMG (Apple Silicon + Intel) with electron-builder
         run: npx --yes electron-builder@25.1.8 --mac dmg --publish never
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-macos
           path: release/installers/*.dmg
@@ -80,7 +80,7 @@ jobs:
       - run: npm run build
       - name: Build Linux AppImage with electron-builder
         run: npx --yes electron-builder@25.1.8 --linux AppImage --publish never
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-linux
           path: release/installers/*.AppImage
