@@ -8,7 +8,13 @@ import {
   MEDIUM_CATALOG,
   SIGNATURE_CATALOG,
 } from '../../engine/catalog';
-import { useT } from '../../i18n';
+import {
+  MODERN_INTERNET_PROTOCOLS,
+  PROTOCOL_CATALOG,
+  VPN_CIRCUMVENTION_PROTOCOLS,
+} from '../../engine/protocols/protocolCatalog';
+import { useProtocolStore } from '../../store/protocolStore';
+import { useBi, useT } from '../../i18n';
 import { localizeCryptoName } from '../../i18n/catalogLabels';
 import { useUiStore } from '../../store/uiStore';
 
@@ -43,7 +49,12 @@ export const ComposeTransportAndCrypto: React.FC<ComposeTransportAndCryptoProps>
 }) => {
   const cryptoMeta = CRYPTO_CATALOG[crypto];
   const t = useT();
+  const bi = useBi();
   const locale = useUiStore((s) => s.locale);
+  const customProtocols = useProtocolStore((s) => s.customProtocols);
+  const activeCustomProtocolId = useProtocolStore((s) => s.activeCustomProtocolId);
+  const activeCustom =
+    customProtocols.find((p) => p.id === activeCustomProtocolId) ?? customProtocols[0];
 
   return (
     <>
@@ -60,17 +71,53 @@ export const ComposeTransportAndCrypto: React.FC<ComposeTransportAndCryptoProps>
               onChange={(e) => {
                 const next = e.target.value as AppProtocol;
                 onChangeProtocol(next);
-                const found = APP_PROTOCOLS.find((p) => p.id === next);
-                if (found) onChangeDstPort(found.defaultPort);
-                if (next === 'HTTP') onChangeCrypto('none');
-                if (next === 'HTTPS') onChangeCrypto('tls13-aes-256-gcm');
+                if (next === 'CUSTOM' && activeCustom) {
+                  onChangeDstPort(activeCustom.defaultPort);
+                  onChangeCrypto(activeCustom.cipher);
+                  return;
+                }
+                const spec = PROTOCOL_CATALOG[next];
+                if (spec) {
+                  onChangeDstPort(spec.defaultPort);
+                  onChangeCrypto(spec.defaultCrypto);
+                } else {
+                  const found = APP_PROTOCOLS.find((p) => p.id === next);
+                  if (found) onChangeDstPort(found.defaultPort);
+                }
               }}
             >
-              {APP_PROTOCOLS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.id} ({p.layer} · :{p.defaultPort})
+              <optgroup label={bi('Classic & Core Protocols', '经典基础协议')}>
+                {APP_PROTOCOLS.filter((p) => p.id !== 'CUSTOM').map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.id} ({p.layer} · :{p.defaultPort})
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label={bi('VPN / Tunnel / Circumvention', 'VPN 加密隧道与突破 DPI 协议')}>
+                {VPN_CIRCUMVENTION_PROTOCOLS.map((id) => {
+                  const p = PROTOCOL_CATALOG[id];
+                  return (
+                    <option key={id} value={id}>
+                      {p.label} (:{p.defaultPort})
+                    </option>
+                  );
+                })}
+              </optgroup>
+              <optgroup label={bi('Modern Web / Enterprise / Overlay', '现代互联网、企业域控与叠加网')}>
+                {MODERN_INTERNET_PROTOCOLS.map((id) => {
+                  const p = PROTOCOL_CATALOG[id];
+                  return (
+                    <option key={id} value={id}>
+                      {p.label} (:{p.defaultPort})
+                    </option>
+                  );
+                })}
+              </optgroup>
+              <optgroup label={bi('User Custom Protocol Forge', '自定义协议工坊')}>
+                <option value="CUSTOM">
+                  CUSTOM · {activeCustom?.name ?? 'Custom Protocol'} (:{activeCustom?.defaultPort ?? 443})
                 </option>
-              ))}
+              </optgroup>
             </select>
           </div>
           <div className="field-row">

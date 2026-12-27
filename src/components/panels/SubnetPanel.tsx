@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Network, Plus, Trash2, CheckCircle2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Network, Plus, Trash2, CheckCircle2, Pencil, Check, X } from 'lucide-react';
 import { HostNode, SubnetZone } from '../../engine/types';
 import { allocateNextIp, parseCidr, parseLanSubnetCidr } from '../../engine/subnet';
 import { useBi, useLocale } from '../../i18n';
@@ -9,6 +9,7 @@ interface SubnetPanelProps {
   subnets: SubnetZone[];
   nodes: HostNode[];
   onAddSubnet: (subnet: SubnetZone) => void;
+  onUpdateSubnet?: (id: string, patch: Partial<SubnetZone>) => void;
   onDeleteSubnet: (id: string) => void;
   onAssignHostToSubnet: (hostId: string, subnet: SubnetZone) => void;
 }
@@ -19,27 +20,61 @@ export const SubnetPanel: React.FC<SubnetPanelProps> = ({
   subnets,
   nodes,
   onAddSubnet,
+  onUpdateSubnet,
   onDeleteSubnet,
   onAssignHostToSubnet,
 }) => {
   const locale = useLocale();
   const bi = useBi();
-  const [name, setName] = useState(locale === 'en-US' ? 'R&D Lab Subnet (VLAN 30)' : '研发测试子网 (VLAN 30)');
+  const defaultSubnetName = locale === 'en-US' ? 'R&D Lab Subnet (VLAN 30)' : '研发测试子网 (VLAN 30)';
+  const [name, setName] = useState(defaultSubnetName);
+  useEffect(() => {
+    setName((prev) =>
+      prev === 'R&D Lab Subnet (VLAN 30)' || prev === '研发测试子网 (VLAN 30)' ? defaultSubnetName : prev
+    );
+  }, [defaultSubnetName]);
   const [cidr, setCidr] = useState('172.16.30.0/26');
   const [vlanId, setVlanId] = useState(30);
+  const [asNumber, setAsNumber] = useState('');
+  const [ipv6Cidr, setIpv6Cidr] = useState('');
   const [color, setColor] = useState<string>(SUBNET_COLORS[2] ?? '#168A76');
   const [assignHostId, setAssignHostId] = useState(nodes[0]?.id || '');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState<{
+    name: string;
+    cidr: string;
+    gateway: string;
+    vlanId: number;
+    asNumber: string;
+    ipv6Cidr: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (nodes.length > 0 && !nodes.some((n) => n.id === assignHostId)) {
+      setAssignHostId(nodes[0]?.id || '');
+    }
+  }, [nodes, assignHostId]);
+
+  useEffect(() => {
+    if (editingId && !subnets.some((s) => s.id === editingId)) {
+      setEditingId(null);
+      setEditDraft(null);
+    }
+  }, [subnets, editingId]);
 
   const parsedPreview = parseLanSubnetCidr(cidr);
 
   const handleCreate = () => {
     if (!parsedPreview) return;
+    const parsedAs = Number(asNumber);
     const newZone: SubnetZone = {
       id: `sub-${Date.now()}`,
       name: name.trim() || `${bi('Subnet', '子网')} ${parsedPreview.cidr}`,
       cidr: parsedPreview.cidr,
       gateway: parsedPreview.firstHost,
       vlanId,
+      asNumber: Number.isInteger(parsedAs) && parsedAs > 0 ? parsedAs : undefined,
+      ipv6Cidr: ipv6Cidr.trim() || undefined,
       color,
       description: bi(
         `${parsedPreview.usableHosts} usable hosts (${parsedPreview.firstHost} - ${parsedPreview.lastHost})`,
@@ -49,6 +84,35 @@ export const SubnetPanel: React.FC<SubnetPanelProps> = ({
     onAddSubnet(newZone);
     setName(bi(`Service Subnet (VLAN ${vlanId + 10})`, `业务子网 (VLAN ${vlanId + 10})`));
     setVlanId(vlanId + 10);
+  };
+
+  const beginEdit = (s: SubnetZone) => {
+    setEditingId(s.id);
+    setEditDraft({
+      name: getLocalizedSubnetName(s.name, locale),
+      cidr: s.cidr,
+      gateway: s.gateway,
+      vlanId: s.vlanId,
+      asNumber: s.asNumber !== undefined ? String(s.asNumber) : '',
+      ipv6Cidr: s.ipv6Cidr ?? '',
+    });
+  };
+
+  const commitEdit = (id: string) => {
+    if (!editDraft || !onUpdateSubnet) return;
+    const valid = parseLanSubnetCidr(editDraft.cidr);
+    if (!valid) return;
+    const parsedAs = Number(editDraft.asNumber);
+    onUpdateSubnet(id, {
+      name: editDraft.name.trim() || valid.cidr,
+      cidr: valid.cidr,
+      gateway: editDraft.gateway.trim() || valid.firstHost,
+      vlanId: Math.max(1, Math.min(4094, editDraft.vlanId || 1)),
+      asNumber: Number.isInteger(parsedAs) && parsedAs > 0 ? parsedAs : undefined,
+      ipv6Cidr: editDraft.ipv6Cidr.trim() || undefined,
+    });
+    setEditingId(null);
+    setEditDraft(null);
   };
 
   return (
@@ -87,6 +151,29 @@ export const SubnetPanel: React.FC<SubnetPanelProps> = ({
               min={1}
               max={4094}
               onChange={(e) => setVlanId(Number(e.target.value) || 1)}
+            />
+          </div>
+        </div>
+
+        <div className="grid-2" style={{ marginBottom: 6 }}>
+          <div className="field-row">
+            <label>{bi('AS Number (optional)', '自治系统 AS#（可选）')}</label>
+            <input
+              type="number"
+              className="sketch-input"
+              placeholder="e.g. 65100"
+              value={asNumber}
+              onChange={(e) => setAsNumber(e.target.value)}
+            />
+          </div>
+          <div className="field-row">
+            <label>{bi('IPv6 Prefix (optional)', 'IPv6 前缀（可选）')}</label>
+            <input
+              className="sketch-input"
+              style={{ fontFamily: 'var(--font-mono)' }}
+              placeholder="2001:db8:30::/48"
+              value={ipv6Cidr}
+              onChange={(e) => setIpv6Cidr(e.target.value)}
             />
           </div>
         </div>
@@ -158,26 +245,114 @@ export const SubnetPanel: React.FC<SubnetPanelProps> = ({
           s.cidr,
           nodes.map((n) => n.ip)
         );
+        const isEditing = editingId === s.id && editDraft !== null;
         return (
           <div key={s.id} className="sketch-card" style={{ borderLeft: `6px solid ${s.color}` }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
               <div style={{ fontWeight: 900, fontSize: 12.5 }}>{getLocalizedSubnetName(s.name, locale)}</div>
-              {subnets.length > 1 && (
-                <button
-                  className="sketch-btn sm"
-                  onClick={() => onDeleteSubnet(s.id)}
-                  title={bi('Delete subnet', '删除子网')}
-                >
-                  <Trash2 size={12} />
-                </button>
-              )}
+              <div className="row-xs">
+                {onUpdateSubnet && !isEditing && (
+                  <button
+                    className="sketch-btn sm"
+                    onClick={() => beginEdit(s)}
+                    title={bi('Edit subnet', '编辑子网')}
+                  >
+                    <Pencil size={11} />
+                  </button>
+                )}
+                {subnets.length > 1 && (
+                  <button
+                    className="sketch-btn sm"
+                    onClick={() => onDeleteSubnet(s.id)}
+                    title={bi('Delete subnet', '删除子网')}
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                )}
+              </div>
             </div>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, marginTop: 4 }}>
-              CIDR: <b>{s.cidr}</b> | GW: <b>{s.gateway}</b> | VLAN {s.vlanId}
-              <br />
-              {bi('Mask:', '掩码:')} {parsed?.netmask} | {bi('Nodes:', '节点:')}{' '}
-              {bi(`${members.length}`, `${members.length} 台`)} | {bi('Next DHCP:', '下一个 DHCP:')} {nextIp}
-            </div>
+
+            {isEditing ? (
+              <div className="stack-xs" style={{ marginTop: 6 }}>
+                <input
+                  className="sketch-input"
+                  value={editDraft.name}
+                  onChange={(e) => setEditDraft({ ...editDraft, name: e.target.value })}
+                  placeholder={bi('Subnet Name', '子网名称')}
+                />
+                <div className="grid-2">
+                  <input
+                    className="sketch-input mono-xs"
+                    value={editDraft.cidr}
+                    onChange={(e) => setEditDraft({ ...editDraft, cidr: e.target.value })}
+                    placeholder="CIDR"
+                  />
+                  <input
+                    className="sketch-input mono-xs"
+                    value={editDraft.gateway}
+                    onChange={(e) => setEditDraft({ ...editDraft, gateway: e.target.value })}
+                    placeholder="Gateway"
+                  />
+                </div>
+                <div className="grid-2">
+                  <input
+                    type="number"
+                    min={1}
+                    max={4094}
+                    className="sketch-input mono-xs"
+                    value={editDraft.vlanId}
+                    onChange={(e) => setEditDraft({ ...editDraft, vlanId: Number(e.target.value) || 1 })}
+                    placeholder="VLAN"
+                  />
+                  <input
+                    type="number"
+                    className="sketch-input mono-xs"
+                    value={editDraft.asNumber}
+                    onChange={(e) => setEditDraft({ ...editDraft, asNumber: e.target.value })}
+                    placeholder="AS#"
+                  />
+                </div>
+                <input
+                  className="sketch-input mono-xs"
+                  value={editDraft.ipv6Cidr}
+                  onChange={(e) => setEditDraft({ ...editDraft, ipv6Cidr: e.target.value })}
+                  placeholder="IPv6 CIDR (e.g. 2001:db8:1::/48)"
+                />
+                <div className="row-xs">
+                  <button
+                    className="sketch-btn sm teal"
+                    style={{ flex: 1 }}
+                    disabled={!parseLanSubnetCidr(editDraft.cidr)}
+                    onClick={() => commitEdit(s.id)}
+                  >
+                    <Check size={12} /> {bi('Save', '保存')}
+                  </button>
+                  <button
+                    className="sketch-btn sm"
+                    onClick={() => {
+                      setEditingId(null);
+                      setEditDraft(null);
+                    }}
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, marginTop: 4 }}>
+                CIDR: <b>{s.cidr}</b> | GW: <b>{s.gateway}</b> | VLAN {s.vlanId}
+                {s.asNumber ? ` | AS${s.asNumber}` : ''}
+                {s.ipv6Cidr ? (
+                  <>
+                    <br />
+                    IPv6: <b>{s.ipv6Cidr}</b>
+                  </>
+                ) : null}
+                <br />
+                {bi('Mask:', '掩码:')} {parsed?.netmask} | {bi('Nodes:', '节点:')}{' '}
+                {bi(`${members.length}`, `${members.length} 台`)} | {bi('Next DHCP:', '下一个 DHCP:')} {nextIp}
+              </div>
+            )}
 
             {nodes.length > 0 && (
               <div style={{ display: 'flex', gap: 5, marginTop: 7 }}>

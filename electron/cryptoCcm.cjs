@@ -6,8 +6,11 @@ const SUPPORTED_CIPHERS = new Set(nodeCrypto.getCiphers());
  * AES-128-CBC (zero-IV CBC-MAC) + AES-128-CTR. Used when Electron's BoringSSL
  * omits OpenSSL's `aes-128-ccm`, and verified byte-for-byte against OpenSSL 3.
  */
+const MAX_CCM_LEN = 0x00ffffff; // RFC 3610 max message length for L = 3 (12-byte nonce)
+
 function ccmBuildMac(key, iv, aad, plaintext) {
   if (iv.length !== 12) throw new Error('INVALID_CCM_IV_LENGTH');
+  if (plaintext.length > MAX_CCM_LEN) throw new Error('CCM_PLAINTEXT_TOO_LARGE');
   const L = 15 - iv.length; // 12-byte nonce => L = 3
   const t = 16;
   const flags = (aad.length > 0 ? 0x40 : 0) | (((t - 2) / 2) << 3) | (L - 1);
@@ -64,6 +67,7 @@ function aes128CcmEncryptFallback(key, iv, aad, plaintext) {
 
 function aes128CcmDecryptFallback(key, iv, aad, ciphertext, tag) {
   if (iv.length !== 12) throw new Error('INVALID_CCM_IV_LENGTH');
+  if (ciphertext.length > MAX_CCM_LEN) throw new Error('CCM_PLAINTEXT_TOO_LARGE');
   if (tag.length !== 16) throw new Error('Invalid AES-128-CCM authTag length');
   const ctr = nodeCrypto.createDecipheriv('aes-128-ctr', key, ccmCounterBlock(iv, 1));
   const plaintext = Buffer.concat([ctr.update(ciphertext), ctr.final()]);

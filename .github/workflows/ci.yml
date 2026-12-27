@@ -6,8 +6,8 @@ on:
   pull_request:
 
 jobs:
-  build-test-e2e:
-    runs-on: windows-latest
+  lint-test-build-linux:
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
@@ -31,10 +31,61 @@ jobs:
       - name: Run unit + RTL component tests with V8 coverage
         run: npm run test:coverage
 
+      - name: Verify exported .pcap captures with real tshark dissector
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq tshark >/dev/null
+          npx tsx -e "
+            import fs from 'node:fs';
+            import { exportPacketsToPcap } from './src/engine/pcapExporter';
+            import { createEnterpriseZeroTrustPreset } from './src/engine/presets';
+            const p = createEnterpriseZeroTrustPreset();
+            const n0 = p.nodes[0], n1 = p.nodes[1];
+            const base = { timestamp: Date.now(), sourceId: n0.id, targetId: n1.id, srcIp: n0.ip, dstIp: n1.ip, srcMac: n0.mac, dstMac: n1.mac, srcPort: 54321, dstPort: 443, medium: 'ethernet', plaintext: 'GET / HTTP/1.1', deliveredText: 'GET / HTTP/1.1', crypto: { backend: 'webcrypto-ts', algorithm: 'none', keyBits: 0, ivHex: '', authTagHex: '', ciphertextHex: '474554', ciphertextBase64: '', decryptedPreview: '', hashAlgo: 'sha256', digestHex: '', signatureMode: 'none', signatureHex: '', signatureValid: true, keyExchangeInfo: '' }, pathNodeIds: [n0.id, n1.id], hopIndex: 1, progress: 1, status: 'delivered', interceptedBy: [], attackerReadable: true, attackKind: 'none', ttl: 64, sizeBytes: 74 };
+            const buf = exportPacketsToPcap([
+              { ...base, id: 't1', protocol: 'HTTP', dstPort: 80, vlanTag: 10 },
+              { ...base, id: 't2', protocol: 'DNS', dstPort: 53 },
+              { ...base, id: 't3', protocol: 'QUIC', dstPort: 443 },
+              { ...base, id: 't4', protocol: 'GRE' },
+              { ...base, id: 't5', protocol: 'OSPF' },
+            ]);
+            fs.writeFileSync('/tmp/netsketch-ci-check.pcap', buf);
+          "
+          tshark -r /tmp/netsketch-ci-check.pcap -V | tee /tmp/tshark.out >/dev/null
+          if [ ! -s /tmp/tshark.out ]; then
+            echo "ERROR: tshark produced empty output!"
+            exit 1
+          fi
+          if grep -qi "Malformed Packet" /tmp/tshark.out; then
+            echo "ERROR: tshark detected Malformed Packet!"
+            grep -i -C 2 "Malformed Packet" /tmp/tshark.out
+            exit 1
+          fi
+          echo "tshark verified all exported .pcap frames with 0 Malformed Packets."
+
       - name: Build chunked production Vite bundle
         run: npm run build
 
-      - name: Run 15 Playwright Electron E2E tests
+  windows-e2e:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build chunked production Vite bundle
+        run: npm run build
+
+      - name: Run Playwright Electron E2E tests
         env:
           NETSKETCH_E2E: '1'
         run: npm run test:e2e

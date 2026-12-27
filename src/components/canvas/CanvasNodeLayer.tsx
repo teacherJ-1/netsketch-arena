@@ -23,6 +23,7 @@ interface CanvasNodeLayerProps {
   getRenderPos: (node: HostNode) => { x: number; y: number; hidden: boolean };
   marqueeDraft: { x1: number; y1: number; x2: number; y2: number } | null;
   viewScale: number;
+  lodCompact?: boolean;
   onNodeMouseDown: (e: React.MouseEvent, node: HostNode) => void;
   onNodeContextMenu: (node: HostNode, clientX: number, clientY: number) => void;
 }
@@ -43,6 +44,7 @@ export const CanvasNodeLayer: React.FC<CanvasNodeLayerProps> = React.memo(
     getRenderPos,
     marqueeDraft,
     viewScale,
+    lodCompact = false,
     onNodeMouseDown,
     onNodeContextMenu,
   }) => {
@@ -122,7 +124,7 @@ export const CanvasNodeLayer: React.FC<CanvasNodeLayerProps> = React.memo(
                 width={66}
                 height={66}
                 opacity={node.status === 'quarantined' || node.status === 'offline' ? 0.45 : 1}
-                filter="url(#sketchShadow)"
+                filter={lodCompact ? undefined : 'url(#sketchShadow)'}
               />
 
               <g transform="translate(20, -32)">
@@ -176,11 +178,11 @@ export const CanvasNodeLayer: React.FC<CanvasNodeLayerProps> = React.memo(
                     width={68}
                     height={20}
                     rx={4}
-                    fill="#FDEAEA"
-                    stroke="#DC3F3F"
+                    fill="var(--red-soft)"
+                    stroke="var(--red)"
                     strokeWidth={2}
                   />
-                  <text x={0} y={3} textAnchor="middle" fontSize={10} fontWeight={900} fill="#DC3F3F">
+                  <text x={0} y={3} textAnchor="middle" fontSize={10} fontWeight={900} fill="var(--red)">
                     {bi('ISOLATED', '已隔离')}
                   </text>
                 </g>
@@ -232,20 +234,20 @@ export const CanvasNodeLayer: React.FC<CanvasNodeLayerProps> = React.memo(
           const pos = getRenderPos(node);
           const bg =
             c.tone === 'red'
-              ? '#FDEAEA'
+              ? 'var(--red-soft)'
               : c.tone === 'blue'
-                ? '#E8F0FE'
+                ? 'var(--blue-soft)'
                 : c.tone === 'teal'
-                  ? '#E4F6F2'
-                  : '#FEF4E2';
+                  ? 'var(--teal-soft)'
+                  : 'var(--amber-soft)';
           const stroke =
             c.tone === 'red'
-              ? '#DC3F3F'
+              ? 'var(--red)'
               : c.tone === 'blue'
-                ? '#2563EB'
+                ? 'var(--blue)'
                 : c.tone === 'teal'
-                  ? '#168A76'
-                  : '#D48215';
+                  ? 'var(--teal)'
+                  : 'var(--amber)';
           const labelText = getLocalizedCalloutText(c.text, locale);
           const w = Math.max(120, Math.min(240, labelText.length * 8.2 + 26));
           return (
@@ -261,7 +263,7 @@ export const CanvasNodeLayer: React.FC<CanvasNodeLayerProps> = React.memo(
                 strokeWidth={2}
               />
               <polygon points="-6,8 6,8 0,16" fill={bg} stroke={stroke} strokeWidth={1.8} />
-              <text x={0} y={-1} textAnchor="middle" fontSize={10.5} fontWeight={800} fill="#1F2430">
+              <text x={0} y={-1} textAnchor="middle" fontSize={10.5} fontWeight={800} fill="var(--ink)">
                 {labelText}
               </text>
             </g>

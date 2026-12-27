@@ -26,7 +26,7 @@ export function createGlobalAnycastEcmpLabPreset(): ScenarioPreset {
     },
     {
       id: 'sub-anycast-west',
-      name: '美西 Anycast PoP (AS65031)',
+      name: '美西 Anycast PoP (Area 0)',
       cidr: '100.64.11.0/24',
       gateway: '100.64.11.1',
       vlanId: 31,
@@ -37,7 +37,7 @@ export function createGlobalAnycastEcmpLabPreset(): ScenarioPreset {
     },
     {
       id: 'sub-anycast-eu',
-      name: '欧洲 Anycast PoP (AS65032)',
+      name: '欧洲 Anycast PoP (Area 1 Stub)',
       cidr: '100.64.22.0/24',
       gateway: '100.64.22.1',
       vlanId: 32,

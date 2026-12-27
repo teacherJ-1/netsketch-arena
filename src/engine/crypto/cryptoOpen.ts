@@ -1,5 +1,8 @@
-import { sm2, sm4 } from 'sm-crypto';
+import { sm2, sm3, sm4 } from 'sm-crypto';
 import { chacha20poly1305 } from '@noble/ciphers/chacha.js';
+import { x25519 } from '@noble/curves/ed25519.js';
+import { hkdf } from '@noble/hashes/hkdf.js';
+import { sha256 } from '@noble/hashes/sha2.js';
 import {
   bytesToBase64,
   bytesToHex,
@@ -8,14 +11,17 @@ import {
   getLocalNonceWindow,
   getSm2KeyPair,
   getWebKeys,
+  getX25519KeyPair,
   hexToBytes,
   LocalKeyRecord,
   lruGetLocalKey,
   OpenVerifyOutcome,
   recordLocalSeenNonce,
+  requiresElectronSm2Sig,
   SealedWireEnvelope,
   td,
   te,
+  toArrayBuf,
   verifyWireDecoupled,
 } from './cryptoPrimitives';
 
@@ -33,12 +39,23 @@ export function tamperWireFrame(envelope: SealedWireEnvelope, forgedPayload: str
   if (buf.length > 0) {
     const idx = envelope.algorithm === 'sm2-ecc' ? buf.length - 1 : Math.floor(buf.length / 2);
     buf[idx] = (buf[idx] ?? 0) ^ 0xff;
+    return {
+      ...envelope,
+      ciphertextHex: bytesToHex(buf),
+      ciphertextBase64: bytesToBase64(buf),
+    };
   }
-  return {
-    ...envelope,
-    ciphertextHex: bytesToHex(buf),
-    ciphertextBase64: bytesToBase64(buf),
-  };
+  const tagBuf = hexToBytes(envelope.authTagHex);
+  if (tagBuf.length > 0) {
+    tagBuf[0] = (tagBuf[0] ?? 0) ^ 0xff;
+    return { ...envelope, authTagHex: bytesToHex(tagBuf) };
+  }
+  const ivBuf = hexToBytes(envelope.ivHex);
+  if (ivBuf.length > 0) {
+    ivBuf[0] = (ivBuf[0] ?? 0) ^ 0xff;
+    return { ...envelope, ivHex: bytesToHex(ivBuf) };
+  }
+  return envelope;
 }
 
 /**
@@ -49,13 +66,27 @@ export async function openAndVerifyWireFrame(
   envelope: SealedWireEnvelope,
   checkReplay = true
 ): Promise<OpenVerifyOutcome> {
-  const wireBuf = hexToBytes(envelope.ciphertextHex);
+  let wireBuf: Uint8Array<ArrayBuffer>;
+  try {
+    wireBuf = hexToBytes(envelope.ciphertextHex);
+  } catch {
+    return { ok: false, replayRejected: false, signatureValid: false, decryptedText: '', error: 'INVALID_WIRE_HEX' };
+  }
 
   if (
     envelope.backend === 'node-openssl' &&
     typeof window !== 'undefined' &&
     window.netSketchBridge?.openCrypto
   ) {
+    if (requiresElectronSm2Sig(envelope.envelopeId) && envelope.signatureMode !== 'sm2-sig') {
+      return {
+        ok: false,
+        replayRejected: false,
+        signatureValid: false,
+        decryptedText: '',
+        error: 'SIGNATURE_INVALID: SM2 signature mode was stripped in transit',
+      };
+    }
     if (envelope.signatureMode === 'sm2-sig') {
       const okSm2 = await verifyWireDecoupled(
         envelope.ciphertextHex,
@@ -91,19 +122,28 @@ export async function openAndVerifyWireFrame(
     });
   }
 
+  const isStrictHex = (s: string) => s.length === 0 || (s.length % 2 === 0 && /^[0-9a-fA-F]+$/.test(s));
+  if (
+    !isStrictHex(envelope.ciphertextHex) ||
+    !isStrictHex(envelope.ivHex) ||
+    !isStrictHex(envelope.authTagHex) ||
+    !isStrictHex(envelope.wrappedKeyHex)
+  ) {
+    return { ok: false, replayRejected: false, signatureValid: false, decryptedText: '', error: 'INVALID_WIRE_HEX' };
+  }
   const meta = lruGetLocalKey(envelope.envelopeId);
-  if (!meta && envelope.algorithm !== 'none') {
+  if (!meta) {
     return {
       ok: false,
       replayRejected: false,
       signatureValid: false,
       decryptedText: '',
-      error: 'KEY_EXPIRED_OR_UNKNOWN: Local session key expired or evicted; ciphertext rejected',
+      error: 'KEY_EXPIRED_OR_UNKNOWN: Local session key expired or unknown envelope; rejected',
     };
   }
-  const effectiveMeta: LocalKeyRecord = meta || { mode: 'none', usesNonceReplay: false };
+  const effectiveMeta: LocalKeyRecord = meta;
 
-  const replayKey = effectiveMeta.mode === 'sm2-ecc' ? envelope.nonceHex : (envelope.ivHex || '').toLowerCase();
+  const replayKey = effectiveMeta.mode === 'sm2-ecc' ? (envelope.nonceHex || '').toLowerCase() : (envelope.ivHex || '').toLowerCase();
   if (checkReplay && effectiveMeta.usesNonceReplay && !replayKey) {
     return { ok: false, replayRejected: true, signatureValid: false, decryptedText: '', error: 'REPLAY_KEY_MISSING' };
   }
@@ -139,6 +179,7 @@ export async function openAndVerifyWireFrame(
     };
   }
 
+  // Do NOT include authTagHex here so AEAD / constantTimeEqualHex MAC checks always run authentically.
   const binding = JSON.stringify([
     envelope.algorithm,
     envelope.senderId,
@@ -146,7 +187,7 @@ export async function openAndVerifyWireFrame(
     envelope.signatureMode,
     envelope.ivHex,
     envelope.nonceHex,
-    envelope.authTagHex,
+    envelope.wrappedKeyHex,
   ]);
   if (meta && meta.binding !== binding) {
     const isSigned = envelope.signatureMode !== 'none';
@@ -169,6 +210,12 @@ export async function openAndVerifyWireFrame(
     if (effectiveMeta.mode === 'none') {
       decryptedText = td.decode(wireBuf);
     } else if (effectiveMeta.mode === 'sm4-cbc' && effectiveMeta.sm4KeyHex) {
+      if (effectiveMeta.smMacKeyHex) {
+        const expectedMac = sm3(`${envelope.ivHex}:${envelope.ciphertextHex}`, { mode: 'hmac', key: effectiveMeta.smMacKeyHex });
+        if (!constantTimeEqualHex(expectedMac, envelope.authTagHex)) {
+          throw new Error('SM4-CBC Encrypt-then-MAC HMAC-SM3 verification failed');
+        }
+      }
       decryptedText = sm4.decrypt(envelope.ciphertextHex, effectiveMeta.sm4KeyHex, {
         mode: 'cbc',
         iv: envelope.ivHex,
@@ -176,8 +223,36 @@ export async function openAndVerifyWireFrame(
       if (typeof decryptedText !== 'string') throw new Error('SM4 plaintext is invalid');
     } else if (effectiveMeta.mode === 'sm2-ecc') {
       const recvKp = getSm2KeyPair(envelope.receiverId);
+      const c3Tag = envelope.ciphertextHex.slice(128, 192);
+      if (c3Tag.length !== 64 || envelope.authTagHex.length !== 64 || !constantTimeEqualHex(c3Tag, envelope.authTagHex)) {
+        throw new Error('SM2 C3 authentication tag mismatch');
+      }
       decryptedText = sm2.doDecrypt(envelope.ciphertextHex, recvKp.privateKey, 1);
-      if (typeof decryptedText !== 'string') throw new Error('SM2 plaintext is invalid');
+      // sm-crypto returns empty string "" instead of throwing when C3 verification fails on tampered ciphertext.
+      if (typeof decryptedText !== 'string' || (effectiveMeta.plaintextNonEmpty && decryptedText.length === 0)) {
+        throw new Error('SM2 C1C3C2 integrity verification failed');
+      }
+    } else if (
+      (effectiveMeta.mode === 'x25519-aes-gcm' || effectiveMeta.mode === 'x25519-chacha20') &&
+      effectiveMeta.ephPubKey &&
+      effectiveMeta.hkdfSalt &&
+      effectiveMeta.algorithm
+    ) {
+      const recvKp = getX25519KeyPair(effectiveMeta.receiverId || envelope.receiverId);
+      const shared = x25519.getSharedSecret(recvKp.secretKey, effectiveMeta.ephPubKey);
+      const derivedKey = hkdf(sha256, shared, effectiveMeta.hkdfSalt, te.encode(effectiveMeta.algorithm), 32);
+      const tag = hexToBytes(envelope.authTagHex);
+      if (tag.length !== 16) throw new Error('Invalid AEAD authTag length');
+      const full = new Uint8Array(wireBuf.length + tag.length);
+      full.set(wireBuf, 0);
+      full.set(tag, wireBuf.length);
+      if (effectiveMeta.mode === 'x25519-chacha20') {
+        decryptedText = td.decode(chacha20poly1305(derivedKey, hexToBytes(envelope.ivHex)).decrypt(full));
+      } else {
+        const aesKey = await globalThis.crypto.subtle.importKey('raw', toArrayBuf(derivedKey), { name: 'AES-GCM' }, false, ['decrypt']);
+        const plainBuf = await globalThis.crypto.subtle.decrypt({ name: 'AES-GCM', iv: hexToBytes(envelope.ivHex) }, aesKey, full);
+        decryptedText = td.decode(plainBuf);
+      }
     } else if (effectiveMeta.mode === 'rsa-hybrid') {
       const recv = await getWebKeys(envelope.receiverId);
       const rawDek = await globalThis.crypto.subtle.decrypt(
@@ -190,6 +265,7 @@ export async function openAndVerifyWireFrame(
       ]);
       const ct = hexToBytes(envelope.ciphertextHex);
       const tag = hexToBytes(envelope.authTagHex);
+      if (tag.length !== 16) throw new Error('Invalid RSA-Hybrid AES-GCM authTag length');
       const full = new Uint8Array(ct.length + tag.length);
       full.set(ct, 0);
       full.set(tag, ct.length);
@@ -225,6 +301,7 @@ export async function openAndVerifyWireFrame(
       decryptedText = td.decode(plainBuf);
     } else if (effectiveMeta.mode === 'chacha20-poly1305' && effectiveMeta.rawKey) {
       const tag = hexToBytes(envelope.authTagHex);
+      if (tag.length !== 16) throw new Error('Invalid ChaCha20-Poly1305 authTag length');
       const full = new Uint8Array(wireBuf.length + tag.length);
       full.set(wireBuf, 0);
       full.set(tag, wireBuf.length);
@@ -233,6 +310,7 @@ export async function openAndVerifyWireFrame(
     } else if (effectiveMeta.mode === 'aes-gcm' && effectiveMeta.aesKey) {
       const ct = hexToBytes(envelope.ciphertextHex);
       const tag = hexToBytes(envelope.authTagHex);
+      if (tag.length !== 16) throw new Error('Invalid AES-GCM authTag length');
       const full = new Uint8Array(ct.length + tag.length);
       full.set(ct, 0);
       full.set(tag, ct.length);

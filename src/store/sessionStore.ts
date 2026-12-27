@@ -18,6 +18,7 @@ import {
   MAX_CAPTURED_ENVELOPES,
   MAX_CAPTURED_PACKETS,
 } from '../config/constants';
+import { bi } from '../i18n';
 
 export type { NodeCallout };
 
@@ -118,8 +119,11 @@ export const useSessionStore = create<SessionStoreState>((set) => ({
       timestamp: Date.now(),
       side: 'system',
       severity: 'info',
-      title: `NetSketch Arena v${__APP_VERSION__} Ready`,
-      detail: 'Web Worker discrete-event engine, 9-stage pipeline, BGP policy engine & DVR replay initialized.',
+      title: bi(`NetSketch Arena v${__APP_VERSION__} Ready`, `NetSketch Arena v${__APP_VERSION__} 已就绪`),
+      detail: bi(
+        'Web Worker discrete-event engine, 9-stage pipeline, BGP policy engine & DVR replay initialized.',
+        'Web Worker 离散事件引擎、9 阶段管线、BGP 策略引擎与 DVR 回放已就绪。'
+      ),
     },
   ],
   toast: null,

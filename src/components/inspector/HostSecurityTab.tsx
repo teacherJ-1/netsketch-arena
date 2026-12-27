@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Plus, Shield } from 'lucide-react';
 import { AppProtocol, CustomIdsRule, HostNode } from '../../engine/types';
 import { useBi, useLocale } from '../../i18n';
+import { HostDpiSection } from './HostDpiSection';
 
 interface HostSecurityTabProps {
   node: HostNode;
@@ -17,8 +18,16 @@ export const HostSecurityTab: React.FC<HostSecurityTabProps> = ({ node, allNodes
   const [newAclProto, setNewAclProto] = useState<AppProtocol | 'ANY'>('ANY');
   const [newAclAction, setNewAclAction] = useState<'DENY' | 'ALLOW' | 'RATE_LIMIT' | 'MIRROR_SPAN'>('DENY');
   const [newAclState, setNewAclState] = useState<'ANY' | 'NEW' | 'ESTABLISHED'>('ANY');
+  const [newAclDir, setNewAclDir] = useState<'IN' | 'OUT'>('IN');
+  const [newAclPort, setNewAclPort] = useState('ANY');
 
-  const [wafName, setWafName] = useState(locale === 'en-US' ? 'Block SQLi / /admin' : '拦截 SQLi / /admin');
+  const defaultWafName = locale === 'en-US' ? 'Block SQLi / /admin' : '拦截 SQLi / /admin';
+  const [wafName, setWafName] = useState(defaultWafName);
+  useEffect(() => {
+    setWafName((prev) =>
+      prev === 'Block SQLi / /admin' || prev === '拦截 SQLi / /admin' ? defaultWafName : prev
+    );
+  }, [defaultWafName]);
   const [wafPhase, setWafPhase] = useState<CustomIdsRule['matchPhase']>('any');
   const [wafPattern, setWafPattern] = useState('UNION SELECT|/admin');
   const [wafAction, setWafAction] = useState<CustomIdsRule['action']>('drop');
@@ -27,6 +36,7 @@ export const HostSecurityTab: React.FC<HostSecurityTabProps> = ({ node, allNodes
   return (
     <div className="stack-sm">
       {/* Defense toggles & active Conntrack */}
+      <HostDpiSection node={node} onUpdateNode={onUpdateNode} />
       <div className="sketch-card stack-xs">
         <div className="section-label">
           <span>{bi('Host Defense & Anti-Attack Toggles', '主机安全与抗攻击开关')}</span>
@@ -66,7 +76,7 @@ export const HostSecurityTab: React.FC<HostSecurityTabProps> = ({ node, allNodes
           </label>
         </div>
         {node.conntrack && node.conntrack.length > 0 && (
-          <div className="mono-box mono-xs" style={{ background: '#EEF5FF' }}>
+          <div className="mono-box mono-xs" style={{ background: 'var(--blue-soft)' }}>
             <b>
               {bi(
                 `Stateful Conntrack (${node.conntrack.length}):`,
@@ -101,10 +111,11 @@ export const HostSecurityTab: React.FC<HostSecurityTabProps> = ({ node, allNodes
                   onUpdateNode(node.id, {
                     tlsCert: {
                       subjectCn: `${node.name.toLowerCase()}.netsketch.local`,
-                      issuerCaId: 'ca-corp',
+                      issuerCaId: 'corp-pki-root',
                       validFromTick: 0,
                       validToTick: 5000,
                       revoked: false,
+                      fingerprint: `sha256:${node.keyFingerprint}`,
                       pinnedFingerprint: `sha256:${node.keyFingerprint}`,
                     },
                   })
@@ -259,6 +270,22 @@ export const HostSecurityTab: React.FC<HostSecurityTabProps> = ({ node, allNodes
             onChange={(e) => setNewAclDstIp(e.target.value)}
             placeholder={bi('Dst IP / ANY', '目的 IP/ANY')}
           />
+          <input
+            className="sketch-input mono-xs"
+            style={{ width: 62 }}
+            value={newAclPort}
+            onChange={(e) => setNewAclPort(e.target.value)}
+            placeholder="Port"
+          />
+          <select
+            className="sketch-select"
+            style={{ width: 58, fontSize: 10.5 }}
+            value={newAclDir}
+            onChange={(e) => setNewAclDir(e.target.value as 'IN' | 'OUT')}
+          >
+            <option value="IN">IN</option>
+            <option value="OUT">OUT</option>
+          </select>
         </div>
         <div className="row-xs">
           <select
@@ -307,14 +334,14 @@ export const HostSecurityTab: React.FC<HostSecurityTabProps> = ({ node, allNodes
                   {
                     id: `acl-${Date.now()}`,
                     action: newAclAction,
-                    direction: 'IN',
+                    direction: newAclDir,
                     sourceIp: newAclIp.trim() || 'ANY',
                     dstIp: newAclDstIp.trim() || 'ANY',
                     protocol: newAclProto,
-                    port: 'ANY',
+                    port: /^\d+$/.test(newAclPort.trim()) ? Number(newAclPort.trim()) : 'ANY',
                     connState: newAclState,
                     enabled: true,
-                    comment: `${newAclAction} ${newAclIp}`,
+                    comment: `${newAclAction} ${newAclDir} ${newAclIp}:${newAclPort}`,
                   },
                 ],
               })
@@ -329,9 +356,12 @@ export const HostSecurityTab: React.FC<HostSecurityTabProps> = ({ node, allNodes
           </div>
         ) : (
           node.firewallRules.map((r) => (
-            <div key={r.id} className="sub-row-card row-between mono-xs" style={{ background: '#fdeaea' }}>
+            <div key={r.id} className="sub-row-card row-between mono-xs" style={{ background: 'var(--red-soft)' }}>
               <span>
-                <b>{r.action}</b> {r.sourceIp} [{r.protocol}]
+                <b>
+                  {r.action} {r.direction}
+                </b>{' '}
+                {r.sourceIp}→{r.dstIp || 'ANY'}:{String(r.port)} [{r.protocol}]
               </span>
               <button
                 className="sketch-btn sm"

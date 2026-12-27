@@ -120,6 +120,49 @@ export interface NetSketchBridge {
     error?: string;
   }>;
   listPluginPacks?: () => Promise<Array<{ fileName: string; raw: unknown }>>;
+  startLanNodeBridge?: (preferredPort?: number) => Promise<LanNodeBridgeStatus>;
+  stopLanNodeBridge?: () => Promise<LanNodeBridgeStatus>;
+  getLanNodeBridgeStatus?: () => Promise<LanNodeBridgeStatus>;
+  onLanNodeRequest?: (handler: (req: LanNodeBridgeRequest) => void) => () => void;
+  replyLanNodeRequest?: (reqId: string, body: unknown) => void;
+  startLanArenaServer?: (preferredPort?: number) => Promise<LanArenaServerStatus>;
+  stopLanArenaServer?: () => Promise<LanArenaServerStatus>;
+  getLanArenaStatus?: () => Promise<LanArenaServerStatus>;
+  pushLanArenaSnapshot?: (playerId: string, snapshot: unknown) => void;
+  kickLanArenaPlayer?: (playerId: string, reason?: string) => void;
+  onLanArenaRequest?: (handler: (req: LanArenaClientRequest) => void) => () => void;
+  replyLanArenaRequest?: (reqId: string, body: unknown) => void;
+}
+
+export interface LanArenaServerStatus {
+  running: boolean;
+  port: number;
+  token: string;
+  addresses: string[];
+  joinUrl: string;
+  connectedClients: number;
+}
+
+export interface LanArenaClientRequest {
+  reqId: string;
+  kind: 'info' | 'join' | 'action' | 'sync_request' | 'disconnect';
+  payload: Record<string, unknown>;
+  clientIp: string;
+}
+
+export interface LanNodeBridgeStatus {
+  running: boolean;
+  port: number;
+  token: string;
+  addresses: string[];
+  joinUrl: string;
+}
+
+export interface LanNodeBridgeRequest {
+  reqId: string;
+  action: 'register' | 'poll' | 'actions';
+  payload: Record<string, unknown>;
+  clientIp: string;
 }
 
 declare global {

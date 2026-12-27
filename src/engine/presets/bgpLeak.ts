@@ -210,12 +210,16 @@ export function createBgpRouteLeakRtbhPreset(): ScenarioPreset {
       type: 'red_attacker',
       x: 340,
       y: 390,
-      ip: '198.51.100.66',
-      cidr: '198.51.100.0/24',
+      ip: '198.51.250.66',
+      cidr: '198.51.250.0/24',
       gateway: '198.51.100.1',
       vlanId: 100,
-      asNumber: 65100,
+      asNumber: 65666,
       sniffing: true,
+      routes: [
+        { destinationCidr: '198.51.250.0/24', nextHop: '0.0.0.0', interfaceName: 'eth0', metric: 0, proto: 'C' },
+        { destinationCidr: '0.0.0.0/0', nextHop: '198.51.100.1', interfaceName: 'eth0', metric: 10, proto: 'S' },
+      ],
     }),
   ];
 

@@ -65,15 +65,19 @@ function worldPayload(opts: UseWorkerBridgeOptions): SimWorldSyncPayload {
 
 export function useWorkerBridge(opts: UseWorkerBridgeOptions) {
   const current = useRef(opts);
-  current.current = opts;
   const workerRef = useRef<Worker | null>(null);
   const fallbackEngineRef = useRef<DiscreteSimEngine | null>(null);
   const fallbackTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const speedRef = useRef<number>(opts.speed);
-  speedRef.current = opts.speed;
   const lastScenarioKeyRef = useRef<number>(opts.scenarioLoadKey);
   const pushCalloutRef = useRef(opts.pushCallout);
-  pushCalloutRef.current = opts.pushCallout;
+  const topologyRevision = useTopologyStore((s) => s.topologyRevision);
+
+  useEffect(() => {
+    current.current = opts;
+    speedRef.current = opts.speed;
+    pushCalloutRef.current = opts.pushCallout;
+  }, [opts]);
 
   const handleTickResult = useCallback((res: TickStepResult | WorkerMessage) => {
     useSimRuntimeStore.getState().applyWorkerDigest(res.digest);
@@ -151,16 +155,15 @@ export function useWorkerBridge(opts: UseWorkerBridgeOptions) {
         handleTickResult(eng.stepTick());
       } else if (cmd.type === 'UPSERT_FLOW') {
         eng.upsertFlow(cmd.flow);
-        handleTickResult(eng.stepTick());
+        useSimRuntimeStore.getState().applyWorkerDigest(eng.recomputeSnapshot());
       } else if (cmd.type === 'REMOVE_FLOW') {
         eng.removeFlow(cmd.flowId);
-        handleTickResult(eng.stepTick());
+        useSimRuntimeStore.getState().applyWorkerDigest(eng.recomputeSnapshot());
       } else if (cmd.type === 'NOTIFY_PACKET') {
         eng.observePacket(cmd.packet);
       } else if (cmd.type === 'RESET_DVR') {
-        eng.tick = 0;
-        eng.recorder.clear();
-        handleTickResult(eng.stepTick());
+        eng.resetDvr();
+        useSimRuntimeStore.getState().applyWorkerDigest(eng.recomputeSnapshot());
       }
     },
     [handleTickResult, rescheduleFallbackTimer]
@@ -216,7 +219,7 @@ export function useWorkerBridge(opts: UseWorkerBridgeOptions) {
     };
   }, [handleTickResult, postCmd]);
 
-  // Sync world payload into Worker whenever topology / triggers / assertions / flows change
+  // Sync world payload into Worker only on structural changes (not periodic CPU cooldown ticks).
   useEffect(() => {
     const resetClock = lastScenarioKeyRef.current !== opts.scenarioLoadKey;
     lastScenarioKeyRef.current = opts.scenarioLoadKey;
@@ -226,11 +229,12 @@ export function useWorkerBridge(opts: UseWorkerBridgeOptions) {
     const payload = worldPayload(current.current);
     postCmd({ type: 'SYNC_WORLD', payload, resetClock });
   }, [
+    topologyRevision,
     opts.assertions,
     opts.effectiveLinks,
     opts.flows,
     opts.mitmSessions,
-    opts.nodes,
+    opts.nodes.length,
     opts.scenarioLoadKey,
     opts.subnets,
     opts.triggers,

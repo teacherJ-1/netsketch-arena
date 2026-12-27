@@ -70,6 +70,8 @@ export function createPrefabFromSelection(params: {
       ...deepClone(w),
       x1: Math.round(w.x1 - cx),
       y1: Math.round(w.y1 - cy),
+      x2: Math.round(w.x2 - cx),
+      y2: Math.round(w.y2 - cy),
     }));
 
   return {
@@ -169,6 +171,26 @@ export function instantiatePrefab(params: {
     return asMap.get(oldAs)!;
   };
 
+  // Pre-seed cidrMap for every subnet/node CIDR so cross-subnet route nextHops remap accurately.
+  for (const s of prefab.subnets) getMappedCidr(s.cidr);
+  for (const n of prefab.nodes) {
+    getMappedCidr(n.cidr);
+    for (const nic of n.interfaces ?? []) getMappedCidr(nic.cidr);
+  }
+  const ipMap = new Map<string, string>();
+  for (const n of prefab.nodes) {
+    ipMap.set(n.ip, remapIpToCidr(n.ip, getMappedCidr(n.cidr)));
+    for (const nic of n.interfaces ?? []) {
+      ipMap.set(nic.ip, remapIpToCidr(nic.ip, getMappedCidr(nic.cidr)));
+    }
+  }
+  const remapKnownIp = (ip: string, fallbackCidr: string): string => {
+    if (!ip || ip === '0.0.0.0' || ip === 'ANY') return ip;
+    if (ipMap.has(ip)) return ipMap.get(ip)!;
+    if (ip.includes('/')) return cidrMap.get(ip) || ip;
+    return remapIpToCidr(ip, fallbackCidr);
+  };
+
   const newSubnets: SubnetZone[] = prefab.subnets.map((s, idx) => {
     const mappedCidr = getMappedCidr(s.cidr);
     const mappedAs = getMappedAs(s.asNumber);
@@ -176,7 +198,7 @@ export function instantiatePrefab(params: {
       ...deepClone(s),
       id: `sub-${stamp}-${idx}`,
       cidr: mappedCidr,
-      gateway: remapIpToCidr(s.gateway, mappedCidr),
+      gateway: remapKnownIp(s.gateway, mappedCidr),
       asNumber: mappedAs,
     };
   });
@@ -191,9 +213,19 @@ export function instantiatePrefab(params: {
     const newId = nodeIdMap.get(n.id)!;
     const mappedCidr = getMappedCidr(n.cidr);
     const mappedIp = remapIpToCidr(n.ip, mappedCidr);
-    const mappedGw = n.gateway ? remapIpToCidr(n.gateway, mappedCidr) : remapIpToCidr('0.0.0.1', mappedCidr);
+    const mappedGw = n.gateway ? remapKnownIp(n.gateway, mappedCidr) : remapIpToCidr('0.0.0.1', mappedCidr);
     const mappedAs = getMappedAs(n.asNumber);
+    const newMac = generateMac();
     const cloned = deepClone(n);
+    const remappedInterfaces = cloned.interfaces?.map((nic, idx) => {
+      const nicCidr = getMappedCidr(nic.cidr);
+      return {
+        ...nic,
+        mac: idx === 0 ? newMac : generateMac(),
+        ip: idx === 0 ? mappedIp : remapIpToCidr(nic.ip, nicCidr),
+        cidr: nicCidr,
+      };
+    });
     const updated = ensureNodeInterfaces({
       ...cloned,
       id: newId,
@@ -202,21 +234,27 @@ export function instantiatePrefab(params: {
       ip: mappedIp,
       cidr: mappedCidr,
       gateway: mappedGw,
-      mac: generateMac(),
+      mac: newMac,
       asNumber: mappedAs,
       vpnPeerNodeId: n.vpnPeerNodeId ? nodeIdMap.get(n.vpnPeerNodeId) : undefined,
+      spanMirrorToNodeId: n.spanMirrorToNodeId ? nodeIdMap.get(n.spanMirrorToNodeId) : undefined,
       lbPoolNodeIds: n.lbPoolNodeIds?.map((pid) => nodeIdMap.get(pid) || pid),
       bgpPeers: n.bgpPeers?.map((bp) => ({
         ...bp,
         peerNodeId: nodeIdMap.get(bp.peerNodeId) || bp.peerNodeId,
         peerAs: getMappedAs(bp.peerAs) ?? bp.peerAs,
       })),
+      firewallRules: (cloned.firewallRules ?? []).map((r) => ({
+        ...r,
+        sourceIp: r.sourceIp === 'ANY' ? 'ANY' : remapKnownIp(r.sourceIp, mappedCidr),
+        dstIp: r.dstIp && r.dstIp !== 'ANY' ? remapKnownIp(r.dstIp, mappedCidr) : r.dstIp,
+      })),
       routes: n.routes.map((r) => ({
         ...r,
         destinationCidr: cidrMap.get(r.destinationCidr) || r.destinationCidr,
-        nextHop: r.nextHop === '0.0.0.0' ? '0.0.0.0' : remapIpToCidr(r.nextHop, mappedCidr),
+        nextHop: r.nextHop === '0.0.0.0' ? '0.0.0.0' : remapKnownIp(r.nextHop, mappedCidr),
       })),
-      interfaces: undefined, // re-derived cleanly below from new IP/CIDR/MAC
+      interfaces: remappedInterfaces,
     });
     return updated;
   });

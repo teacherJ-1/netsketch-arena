@@ -1,5 +1,8 @@
 import { sm2, sm3, sm4 } from 'sm-crypto';
 import { chacha20poly1305 } from '@noble/ciphers/chacha.js';
+import { x25519 } from '@noble/curves/ed25519.js';
+import { hkdf } from '@noble/hashes/hkdf.js';
+import { sha256 } from '@noble/hashes/sha2.js';
 import { CryptoAlgorithm, CryptoResult, HashAlgo, SignatureMode } from './types';
 import { CRYPTO_CATALOG } from './catalog';
 import {
@@ -9,9 +12,11 @@ import {
   computeHashDecoupled,
   getSm2KeyPair,
   getWebKeys,
+  getX25519KeyPair,
   hexToBytes,
   lruSetLocalKey,
   randomBytes,
+  recordElectronSm2SigEnvelope,
   SealedWireEnvelope,
   signWireDecoupled,
   te,
@@ -60,6 +65,9 @@ export async function sealWireFrame(req: {
             'sm2-sig', buildWireSignaturePayload({ ...sealed, senderId, receiverId, algorithm }, hexToBytes(sealed.ciphertextHex))
           )
         : sealed.signatureHex;
+    if (signatureMode === 'sm2-sig') {
+      recordElectronSm2SigEnvelope(sealed.envelopeId);
+    }
     return {
       ...sealed,
       senderId,
@@ -72,7 +80,8 @@ export async function sealWireFrame(req: {
   }
 
   const digestHex = await computeHashDecoupled(plaintext, data, hashAlgo);
-  const envelopeId = `loc-${Date.now()}-${bytesToHex(randomBytes(5))}`;
+  const envPrefix = algorithm === 'none' ? 'loc-clr' : 'loc-enc';
+  const envelopeId = `${envPrefix}-${Date.now()}-${bytesToHex(randomBytes(5))}`;
   const meta = CRYPTO_CATALOG[algorithm];
 
   let backend: CryptoResult['backend'] = 'webcrypto-ts';
@@ -85,15 +94,20 @@ export async function sealWireFrame(req: {
   let wrappedKeyHex = '';
   let keyExchangeInfo = '';
 
+  const makeBinding = () =>
+    JSON.stringify([algorithm, senderId, receiverId, signatureMode, ivHex, nonceHex, wrappedKeyHex]);
+
   if (algorithm === 'sm4-cbc') {
     backend = 'sm-crypto-gb';
-    actualPrimitive = 'GB/T 32907 SM4-CBC (128-bit)';
+    actualPrimitive = 'GB/T 32907 SM4-CBC (128-bit) + EtM SM3 MAC';
     const keyHex = bytesToHex(randomBytes(16));
+    const smMacKeyHex = bytesToHex(randomBytes(32));
     ivHex = bytesToHex(randomBytes(16));
     ciphertextHex = sm4.encrypt(plaintext, keyHex, { mode: 'cbc', iv: ivHex });
     wireCipherBytes = hexToBytes(ciphertextHex);
-    keyExchangeInfo = 'GB/T 32907 SM4-CBC-128';
-    lruSetLocalKey(envelopeId, { binding: JSON.stringify([algorithm, senderId, receiverId, signatureMode, ivHex, nonceHex, authTagHex]), mode: 'sm4-cbc', sm4KeyHex: keyHex, usesNonceReplay: true });
+    authTagHex = sm3(`${ivHex}:${ciphertextHex}`, { mode: 'hmac', key: smMacKeyHex });
+    keyExchangeInfo = 'GB/T 32907 SM4-CBC-128 + EtM HMAC-SM3';
+    lruSetLocalKey(envelopeId, { binding: makeBinding(), mode: 'sm4-cbc', sm4KeyHex: keyHex, smMacKeyHex, usesNonceReplay: true });
   } else if (algorithm === 'sm2-ecc') {
     backend = 'sm-crypto-gb';
     actualPrimitive = 'GB/T 32918 SM2 256-bit ECC (C1C3C2 + Nonce)';
@@ -103,7 +117,7 @@ export async function sealWireFrame(req: {
     wireCipherBytes = hexToBytes(ciphertextHex);
     authTagHex = ciphertextHex.slice(128, 192);
     keyExchangeInfo = `SM2 Pub: ${recvKp.publicKey.slice(0, 14)}…`;
-    lruSetLocalKey(envelopeId, { binding: JSON.stringify([algorithm, senderId, receiverId, signatureMode, ivHex, nonceHex, authTagHex]), mode: 'sm2-ecc', receiverId, usesNonceReplay: true });
+    lruSetLocalKey(envelopeId, { binding: makeBinding(), mode: 'sm2-ecc', receiverId, plaintextNonEmpty: plaintext.length > 0, usesNonceReplay: true });
   } else if (algorithm === 'rsa-2048-oaep') {
     const recv = await getWebKeys(receiverId);
     if (!recv.rsa) {
@@ -134,7 +148,7 @@ export async function sealWireFrame(req: {
     wrappedKeyHex = bytesToHex(new Uint8Array(wrappedBuf));
     actualPrimitive = 'WebCrypto RSA-2048-OAEP KeyWrap + AES-256-GCM Envelope';
     keyExchangeInfo = 'RSA-2048-OAEP Hybrid Envelope';
-    lruSetLocalKey(envelopeId, { binding: JSON.stringify([algorithm, senderId, receiverId, signatureMode, ivHex, nonceHex, authTagHex]), mode: 'rsa-hybrid', receiverId, usesNonceReplay: true });
+    lruSetLocalKey(envelopeId, { binding: makeBinding(), mode: 'rsa-hybrid', receiverId, usesNonceReplay: true });
   } else if (algorithm === '5g-nea2') {
     const aesKey = await globalThis.crypto.subtle.generateKey({ name: 'AES-CTR', length: 128 }, false, [
       'encrypt',
@@ -158,7 +172,7 @@ export async function sealWireFrame(req: {
     nonceHex = ivHex;
     authTagHex = bytesToHex(mac);
     actualPrimitive = 'WebCrypto AES-128-CTR (NEA2) + HMAC-SHA256';
-    lruSetLocalKey(envelopeId, { binding: JSON.stringify([algorithm, senderId, receiverId, signatureMode, ivHex, nonceHex, authTagHex]), mode: 'aes-ctr-hmac', aesKey, macKey, usesNonceReplay: true });
+    lruSetLocalKey(envelopeId, { binding: makeBinding(), mode: 'aes-ctr-hmac', aesKey, macKey, usesNonceReplay: true });
   } else if (algorithm === 'aes-128-cbc-hmac') {
     const aesKey = await globalThis.crypto.subtle.generateKey({ name: 'AES-CBC', length: 128 }, false, [
       'encrypt',
@@ -181,12 +195,49 @@ export async function sealWireFrame(req: {
     ivHex = bytesToHex(iv);
     authTagHex = bytesToHex(mac);
     actualPrimitive = 'WebCrypto AES-128-CBC + Encrypt-then-MAC HMAC-SHA256';
-    lruSetLocalKey(envelopeId, { binding: JSON.stringify([algorithm, senderId, receiverId, signatureMode, ivHex, nonceHex, authTagHex]), mode: 'aes-cbc-hmac', aesKey, macKey, usesNonceReplay: true });
+    lruSetLocalKey(envelopeId, { binding: makeBinding(), mode: 'aes-cbc-hmac', aesKey, macKey, usesNonceReplay: true });
   } else if (
-    algorithm === 'chacha20-poly1305' ||
+    algorithm === 'x25519-aes-256-gcm' ||
+    algorithm === 'tls13-aes-256-gcm' ||
     algorithm === 'tls13-chacha20' ||
     algorithm === 'wireguard-noise'
   ) {
+    // Real ephemeral X25519 ECDH (PFS) + HKDF-SHA256 in browser via @noble/curves & @noble/hashes.
+    const eph = x25519.keygen();
+    const recvKp = getX25519KeyPair(receiverId);
+    const shared = x25519.getSharedSecret(eph.secretKey, recvKp.publicKey);
+    const salt = randomBytes(16);
+    const derivedKey = hkdf(sha256, shared, salt, te.encode(algorithm), 32);
+    const nonce = randomBytes(12);
+    const useChaCha = algorithm === 'tls13-chacha20' || algorithm === 'wireguard-noise';
+    if (useChaCha) {
+      const full = chacha20poly1305(derivedKey, nonce).encrypt(data);
+      wireCipherBytes = toArrayBuf(full.subarray(0, full.length - 16));
+      authTagHex = bytesToHex(full.subarray(full.length - 16));
+    } else {
+      const aesKey = await globalThis.crypto.subtle.importKey('raw', toArrayBuf(derivedKey), { name: 'AES-GCM' }, false, ['encrypt']);
+      const full = new Uint8Array(await globalThis.crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, aesKey, data));
+      wireCipherBytes = toArrayBuf(full.subarray(0, full.length - 16));
+      authTagHex = bytesToHex(full.subarray(full.length - 16));
+    }
+    ciphertextHex = bytesToHex(wireCipherBytes);
+    ivHex = bytesToHex(nonce);
+    nonceHex = ivHex;
+    const ephFp = bytesToHex(sha256(eph.publicKey)).slice(0, 12).toUpperCase();
+    actualPrimitive = useChaCha
+      ? 'Ephemeral X25519 + HKDF-SHA256 + ChaCha20-Poly1305 (@noble/*)'
+      : 'Ephemeral X25519 + HKDF-SHA256 + WebCrypto AES-256-GCM';
+    keyExchangeInfo = `Ephemeral X25519 (PFS) + HKDF-SHA256 (EphPub FP: ${ephFp})`;
+    lruSetLocalKey(envelopeId, {
+      binding: makeBinding(),
+      mode: useChaCha ? 'x25519-chacha20' : 'x25519-aes-gcm',
+      ephPubKey: eph.publicKey,
+      hkdfSalt: salt,
+      algorithm,
+      receiverId,
+      usesNonceReplay: true,
+    });
+  } else if (algorithm === 'chacha20-poly1305') {
     const rawKey = randomBytes(32);
     const nonce = randomBytes(12);
     const full = chacha20poly1305(rawKey, nonce).encrypt(data);
@@ -195,14 +246,9 @@ export async function sealWireFrame(req: {
     authTagHex = bytesToHex(full.subarray(full.length - 16));
     ivHex = bytesToHex(nonce);
     nonceHex = ivHex;
-    const needsEcdh = algorithm === 'tls13-chacha20' || algorithm === 'wireguard-noise';
-    actualPrimitive = needsEcdh
-      ? 'RFC 8439 ChaCha20-Poly1305 (@noble/ciphers, Web Fallback: random key, no X25519 ECDH)'
-      : 'RFC 8439 ChaCha20-Poly1305 (@noble/ciphers)';
-    keyExchangeInfo = needsEcdh
-      ? 'Web Fallback: ephemeral random 256-bit key (X25519 ECDH requires Electron OpenSSL)'
-      : meta.standard;
-    lruSetLocalKey(envelopeId, { binding: JSON.stringify([algorithm, senderId, receiverId, signatureMode, ivHex, nonceHex, authTagHex]), mode: 'chacha20-poly1305', rawKey, usesNonceReplay: true });
+    actualPrimitive = 'RFC 8439 ChaCha20-Poly1305 (@noble/ciphers)';
+    keyExchangeInfo = meta.standard;
+    lruSetLocalKey(envelopeId, { binding: makeBinding(), mode: 'chacha20-poly1305', rawKey, usesNonceReplay: true });
   } else if (algorithm !== 'none') {
     const bits = meta.keyBits >= 256 ? 256 : 128;
     const aesKey = await globalThis.crypto.subtle.generateKey({ name: 'AES-GCM', length: bits }, false, [
@@ -219,24 +265,21 @@ export async function sealWireFrame(req: {
     ivHex = bytesToHex(iv);
     nonceHex = ivHex;
     if (algorithm === 'zigbee-ccm' || algorithm === 'ble-sc') {
-      actualPrimitive = 'WebCrypto AES-128-GCM (Web Fallback — NIST AES-128-CCM requires Electron OpenSSL)';
-      keyExchangeInfo = 'Web Fallback: AES-128-GCM substituted for CCM (WebCrypto lacks AES-CCM)';
-    } else if (algorithm === 'x25519-aes-256-gcm' || algorithm === 'tls13-aes-256-gcm') {
-      actualPrimitive = 'WebCrypto AES-256-GCM (Web Fallback — random key, no X25519 ECDH)';
-      keyExchangeInfo = 'Web Fallback: ephemeral random 256-bit key (X25519 ECDH requires Electron OpenSSL)';
+      actualPrimitive = 'WebCrypto AES-128-GCM (Web Fallback — NIST AES-128-CCM uses Electron OpenSSL)';
+      keyExchangeInfo = 'Web Fallback: AES-128-GCM AEAD (WebCrypto lacks native AES-CCM)';
     } else if (algorithm === 'wpa3-sae') {
-      actualPrimitive = 'WebCrypto AES-256-GCM (Web Fallback for WPA3 GCMP-256)';
+      actualPrimitive = 'WebCrypto AES-256-GCM (WPA3 GCMP-256 AEAD)';
       keyExchangeInfo = meta.standard;
     } else {
       actualPrimitive = `WebCrypto AES-${bits}-GCM AEAD`;
       keyExchangeInfo = meta.standard;
     }
-    lruSetLocalKey(envelopeId, { binding: JSON.stringify([algorithm, senderId, receiverId, signatureMode, ivHex, nonceHex, authTagHex]), mode: 'aes-gcm', aesKey, usesNonceReplay: true });
+    lruSetLocalKey(envelopeId, { binding: makeBinding(), mode: 'aes-gcm', aesKey, usesNonceReplay: true });
   } else {
-    lruSetLocalKey(envelopeId, { binding: JSON.stringify([algorithm, senderId, receiverId, signatureMode, ivHex, nonceHex, authTagHex]), mode: 'none', usesNonceReplay: false });
+    lruSetLocalKey(envelopeId, { binding: makeBinding(), mode: 'none', usesNonceReplay: false });
   }
 
-  const signaturePayload = buildWireSignaturePayload({ algorithm, senderId, receiverId, ivHex, nonceHex, authTagHex }, wireCipherBytes);
+  const signaturePayload = buildWireSignaturePayload({ algorithm, senderId, receiverId, ivHex, nonceHex, authTagHex, wrappedKeyHex }, wireCipherBytes);
   const signatureHex = await signWireDecoupled(
     ciphertextHex,
     wireCipherBytes,

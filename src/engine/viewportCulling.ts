@@ -45,8 +45,9 @@ export function computeWorldViewportBounds(
   return { minX, maxX, minY, maxY };
 }
 
-function pointInBounds(x: number, y: number, b: ViewportBounds): boolean {
-  return x >= b.minX && x <= b.maxX && y >= b.minY && y <= b.maxY;
+function circleIntersectsBounds(x: number, y: number, radius: number, b: ViewportBounds): boolean {
+  const r = Math.max(0, radius);
+  return x + r >= b.minX && x - r <= b.maxX && y + r >= b.minY && y - r <= b.maxY;
 }
 
 function segmentIntersectsBounds(x1: number, y1: number, x2: number, y2: number, b: ViewportBounds): boolean {
@@ -81,7 +82,8 @@ export function cullTopologyToViewport(params: {
   for (const n of nodes) {
     const p = posOf(n);
     posMap.set(n.id, p);
-    if (pinnedNodeIds?.has(n.id) || pointInBounds(p.x, p.y, bounds)) {
+    const radioPad = n.wirelessRadius > 0 ? n.wirelessRadius : 0;
+    if (pinnedNodeIds?.has(n.id) || circleIntersectsBounds(p.x, p.y, radioPad, bounds)) {
       visibleNodes.push(n);
     }
   }

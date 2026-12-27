@@ -1,15 +1,16 @@
 import { create } from 'zustand';
 import { DeviceType, MediumType, WallMaterial } from '../engine/types';
 import { SCENARIO_PRESETS } from '../engine/presets';
-import { CanvasTool } from '../components/layout/DevicePalette';
+import { CanvasTool } from './uiTypes';
 import { LAYOUT_BOUNDS, LAYOUT_STORAGE_KEY } from '../config/constants';
 import { Locale } from '../i18n/types';
+import { setActiveLocale } from '../i18n/localeState';
 import { detectInitialLocale, parseThemeParam } from '../i18n/detectLocale';
 
 const DEFAULT_PRESET = SCENARIO_PRESETS[0]!;
 
 export type DockTab = 'compose' | 'warfare' | 'host' | 'subnets' | 'crypto' | 'missions';
-export type HostSubTab = 'overview' | 'routing' | 'security' | 'services';
+export type HostSubTab = 'overview' | 'routing' | 'security' | 'services' | 'compute' | 'terminal';
 export type UiMode = 'standard' | 'architect';
 export type CanvasViewMode = 'flat' | 'as_macro';
 export type ThemeMode = 'light' | 'dark';
@@ -43,6 +44,7 @@ function loadSavedPrefs(): { theme: ThemeMode; locale: Locale } {
 }
 
 function syncDocumentPrefs(theme: ThemeMode, locale: Locale): void {
+  setActiveLocale(locale);
   if (typeof document === 'undefined') return;
   document.documentElement.dataset.theme = theme;
   document.documentElement.lang = locale;
@@ -58,8 +60,25 @@ function persistPrefs(next: { theme: ThemeMode; locale: Locale }): void {
     if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(next));
     }
+    if (typeof window !== 'undefined' && window.history?.replaceState && window.location?.search) {
+      const params = new URLSearchParams(window.location.search);
+      let changed = false;
+      if (params.has('lang') || params.has('locale')) {
+        params.set('lang', next.locale === 'en-US' ? 'en' : 'zh');
+        params.delete('locale');
+        changed = true;
+      }
+      if (params.has('theme')) {
+        params.set('theme', next.theme);
+        changed = true;
+      }
+      if (changed) {
+        const nextUrl = `${window.location.pathname}?${params.toString()}${window.location.hash}`;
+        window.history.replaceState(null, '', nextUrl);
+      }
+    }
   } catch {
-    // ignore storage quota errors
+    // ignore storage or history errors
   }
 }
 
@@ -145,6 +164,10 @@ export interface UiStoreState {
   diagnosticsOpen: boolean;
   studioOpen: boolean;
   dvrBarOpen: boolean;
+  snapToGridEnabled: boolean;
+  postMortemOpen: boolean;
+  congestionLabOpen: boolean;
+  onboardingOpen: boolean;
 
   setTool: (tool: CanvasTool) => void;
   setPlaceDeviceType: (t: DeviceType) => void;
@@ -169,6 +192,11 @@ export interface UiStoreState {
   setDiagnosticsOpen: (v: boolean) => void;
   setStudioOpen: (v: boolean) => void;
   setDvrBarOpen: (v: boolean) => void;
+  toggleSnapToGrid: () => void;
+  setPostMortemOpen: (v: boolean) => void;
+  setCongestionLabOpen: (v: boolean) => void;
+  setOnboardingOpen: (v: boolean) => void;
+  dismissOnboarding: () => void;
   setUiMode: (m: UiMode) => void;
   toggleUiMode: () => void;
   setCanvasViewMode: (m: CanvasViewMode) => void;
@@ -224,13 +252,18 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   diagnosticsOpen: false,
   studioOpen: false,
   dvrBarOpen: false,
+  snapToGridEnabled: false,
+  postMortemOpen: false,
+  congestionLabOpen: false,
+  onboardingOpen: false,
 
   setTool: (tool) => set({ tool }),
   setPlaceDeviceType: (placeDeviceType) => set({ placeDeviceType }),
   setConnectMedium: (connectMedium) => set({ connectMedium }),
   setWallMaterial: (wallMaterial) => set({ wallMaterial }),
   setActiveSubnetId: (activeSubnetId) => set({ activeSubnetId }),
-  setSelectedNodeId: (selectedNodeId) => set({ selectedNodeId }),
+  setSelectedNodeId: (selectedNodeId) =>
+    set({ selectedNodeId, selectedNodeIds: selectedNodeId ? [selectedNodeId] : [] }),
   setSelectedNodeIds: (selectedNodeIds) => set({ selectedNodeIds }),
   setSelectedLinkId: (selectedLinkId) => set({ selectedLinkId }),
   setSelectedWallId: (selectedWallId) => set({ selectedWallId }),
@@ -252,6 +285,20 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   setDiagnosticsOpen: (diagnosticsOpen) => set({ diagnosticsOpen }),
   setStudioOpen: (studioOpen) => set({ studioOpen }),
   setDvrBarOpen: (dvrBarOpen) => set({ dvrBarOpen }),
+  toggleSnapToGrid: () => set((s) => ({ snapToGridEnabled: !s.snapToGridEnabled })),
+  setPostMortemOpen: (postMortemOpen) => set({ postMortemOpen }),
+  setCongestionLabOpen: (congestionLabOpen) => set({ congestionLabOpen }),
+  setOnboardingOpen: (onboardingOpen) => set({ onboardingOpen }),
+  dismissOnboarding: () => {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem('netsketch_onboarding_done_v1', '1');
+      }
+    } catch {
+      // ignore storage errors
+    }
+    set({ onboardingOpen: false });
+  },
   setUiMode: (uiMode) => set({ uiMode }),
   toggleUiMode: () => set((s) => ({ uiMode: s.uiMode === 'standard' ? 'architect' : 'standard' })),
   setCanvasViewMode: (canvasViewMode) => set({ canvasViewMode, drillDownSubnetId: null }),
@@ -316,3 +363,10 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
     persistPrefs({ theme: get().theme, locale: next });
   },
 }));
+
+// Keep zero-dependency localeState synced even when tests mutate store via setState().
+useUiStore.subscribe((state, prev) => {
+  if (state.locale !== prev.locale) {
+    setActiveLocale(state.locale);
+  }
+});

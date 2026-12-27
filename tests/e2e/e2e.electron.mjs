@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -13,7 +15,8 @@ const electronPath = require('electron');
 
 async function run() {
   const pageErrors = [];
-  console.log('[E2E] Launching real Electron app with sandbox: true...');
+  const isolatedSavesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'netsketch-e2e-saves-'));
+  console.log(`[E2E] Launching real Electron app with sandbox: true (saves isolated in ${isolatedSavesDir})...`);
 
   const app = await electron.launch({
     executablePath: electronPath,
@@ -21,6 +24,7 @@ async function run() {
     env: {
       ...process.env,
       NETSKETCH_E2E: '1',
+      NETSKETCH_SAVES_DIR: isolatedSavesDir,
     },
   });
 
@@ -30,13 +34,17 @@ async function run() {
     await win.waitForLoadState('domcontentloaded');
     await win.waitForTimeout(900);
 
-    // E2E 1: Window boot, Sandbox IPC Bridge, and SVG Topology Canvas rendering
+    // E2E 1: Window boot, Privileged app:// Protocol, Sandbox IPC Bridge, and SVG Topology Canvas rendering
     const title = await win.title();
     assert.ok(title.includes('NetSketch Arena'), `Unexpected title: ${title}`);
-    const bridgeOk = await win.evaluate(() =>
-      Boolean(window.netSketchBridge?.isElectron && window.netSketchBridge?.sealCrypto)
-    );
-    assert.equal(bridgeOk, true, 'Electron preload bridge must be exposed under sandbox: true');
+    const bootMeta = await win.evaluate(() => ({
+      protocol: window.location.protocol,
+      hasWorker: typeof Worker === 'function',
+      bridgeOk: Boolean(window.netSketchBridge?.isElectron && window.netSketchBridge?.sealCrypto),
+    }));
+    assert.equal(bootMeta.protocol, 'app:', `Expected privileged app:// protocol, got ${bootMeta.protocol}`);
+    assert.equal(bootMeta.hasWorker, true, 'Web Worker API must be available under app:// origin');
+    assert.equal(bootMeta.bridgeOk, true, 'Electron preload bridge must be exposed under sandbox: true');
 
     // Reset to deterministic default preset regardless of any prior local autosave.json
     await win.locator('header select').first().selectOption('preset:global-isp-cloud');
@@ -44,7 +52,7 @@ async function run() {
 
     const initialImages = await win.locator('svg image').count();
     assert.ok(initialImages >= 4, `Expected >= 4 topology nodes on canvas, got ${initialImages}`);
-    console.log(`  [PASS 1/15] Boot, Sandbox Bridge & SVG Canvas (${initialImages} nodes rendered)`);
+    console.log(`  [PASS 1/20] Boot (app://), Sandbox Bridge & SVG Canvas (${initialImages} nodes rendered)`);
 
     // E2E 2: Send real encrypted packet -> open Mini-Wireshark -> verify capture row, auto bidirectional reply & PCAP export ready
     const sendBtn = win.getByRole('button', { name: /快速单包发送/ });
@@ -391,19 +399,89 @@ async function run() {
     assert.equal(langAttr, 'en-US', `Expected lang="en-US", got ${langAttr}`);
     const dockEnText = await win.locator('.dock-tabs').innerText();
     assert.ok(
-      dockEnText.includes('Host') && dockEnText.includes('Crypto'),
-      `Expected English dock tabs, got ${dockEnText}`
+      dockEnText.includes('Host') && dockEnText.includes('Subnets'),
+      `Expected focused NetSim English dock tabs, got ${dockEnText}`
     );
     // Restore light & zh-CN so user's local preference stays clean
     await win.getByTestId('toggle-theme-btn').click();
     await win.getByTestId('toggle-locale-btn').click();
     await win.waitForTimeout(150);
-    console.log('  [PASS 15/15] Dark Sketch Mode (`data-theme="dark"`) & EN/ZH Bilingual i18n Toggle');
+    console.log('  [PASS 15/20] Dark Sketch Mode (`data-theme="dark"`) & EN/ZH Bilingual i18n Toggle');
+
+    // E2E 16: Navigate back to Main Launcher Hub & verify all 5 Independent Workspace entry cards
+    await win.getByTestId('back-to-hub-btn').click();
+    await win.waitForTimeout(300);
+    assert.equal(await win.getByTestId('workspace-hub').isVisible(), true, 'Main Hub must render');
+    for (const wsId of ['net-sim', 'crypto-lab', 'dpi-range', 'pvp-arena', 'compute-grid']) {
+      assert.equal(
+        await win.getByTestId(`enter-workspace-${wsId}`).isVisible(),
+        true,
+        `Hub must render entry card for ${wsId}`
+      );
+    }
+    console.log('  [PASS 16/20] Main Launcher Hub & All 5 Independent Workspace Cards Rendered');
+
+    // E2E 17: Independent Crypto Lab -> Seal Envelope -> Flip Ciphertext -> Receiver Catches Tamper
+    await win.getByTestId('enter-workspace-crypto-lab').click();
+    await win.waitForTimeout(400);
+    assert.equal(await win.getByTestId('workspace-crypto-lab').isVisible(), true, 'Crypto Lab must open');
+    await win.getByTestId('crypto-seal-btn').click();
+    await win.waitForTimeout(300);
+    await win.getByTestId('crypto-tamper-ct-btn').click();
+    await win.waitForTimeout(150);
+    await win.getByTestId('crypto-verify-btn').click();
+    await win.waitForTimeout(300);
+    const cryptoVerdict = await win.getByTestId('crypto-verify-verdict').innerText();
+    assert.ok(
+      cryptoVerdict.includes('拦截') || cryptoVerdict.includes('CAUGHT'),
+      `Expected receiver to catch tampered ciphertext, got: ${cryptoVerdict}`
+    );
+    await win.getByTestId('back-to-hub-btn').click();
+    await win.waitForTimeout(250);
+    console.log('  [PASS 17/20] Independent Crypto Lab (3-Stage Seal -> Tamper -> Auth Reject)');
+
+    // E2E 18: Independent DPI Range -> Fire Probe -> PCAP Replay Audit
+    await win.getByTestId('enter-workspace-dpi-range').click();
+    await win.waitForTimeout(400);
+    assert.equal(await win.getByTestId('workspace-dpi-range').isVisible(), true, 'DPI Range must open');
+    await win.getByTestId('dpi-fire-probe-btn').click();
+    await win.waitForTimeout(200);
+    const dpiVerdict = await win.getByTestId('dpi-probe-verdict').innerText();
+    assert.ok(dpiVerdict.includes('H='), `Expected DPI verdict with Shannon entropy, got: ${dpiVerdict}`);
+    await win.getByTestId('back-to-hub-btn').click();
+    await win.waitForTimeout(250);
+    console.log('  [PASS 18/20] Independent GFW DPI & Protocol Forge Range Live Probe');
+
+    // E2E 19: Independent PVP Arena -> Focused 3-tab dock & LAN Lobby trigger
+    await win.getByTestId('enter-workspace-pvp-arena').click();
+    await win.waitForTimeout(450);
+    assert.equal(await win.getByTestId('workspace-pvp-arena').isVisible(), true, 'PVP Arena must open');
+    assert.equal(await win.getByTestId('pvp-open-room-btn').isVisible(), true, 'LAN Room CTA must be visible');
+    await win.getByTestId('back-to-hub-btn').click();
+    await win.waitForTimeout(250);
+    console.log('  [PASS 19/20] Independent Red vs Blue LAN Cyber Arena Workspace');
+
+    // E2E 20: Independent JS Compute Grid -> Live Sandbox Validation, Deploy & Reset KV
+    await win.getByTestId('enter-workspace-compute-grid').click();
+    await win.waitForTimeout(450);
+    assert.equal(await win.getByTestId('workspace-compute-grid').isVisible(), true, 'Compute Grid must open');
+    const valBadge = await win.getByTestId('compute-code-validation').innerText();
+    assert.ok(valBadge.includes('✓'), `Expected valid sandbox indicator, got: ${valBadge}`);
+    await win.getByTestId('compute-deploy-btn').click();
+    await win.waitForTimeout(200);
+    await win.getByTestId('compute-reset-kv-btn').click();
+    await win.waitForTimeout(200);
+    console.log('  [PASS 20/20] Independent JS Distributed Compute Grid IDE, Deploy & Reset KV');
 
     assert.equal(pageErrors.length, 0, `Uncaught renderer page errors detected: ${pageErrors.join(' | ')}`);
-    console.log('\n[E2E OK] All 15 Playwright Electron end-to-end tests passed with 0 page errors!');
+    console.log('\n[E2E OK] All 20 Playwright Electron end-to-end tests passed with 0 page errors!');
   } finally {
     await app.close();
+    try {
+      fs.rmSync(isolatedSavesDir, { recursive: true, force: true });
+    } catch {
+      // Ignore Windows file-lock cleanup race on temp E2E dir
+    }
   }
 }
 

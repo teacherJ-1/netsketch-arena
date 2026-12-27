@@ -171,7 +171,7 @@ export const StudioChaosTab: React.FC<StudioChaosTabProps> = ({ onUpsertFlow, on
           ],
         },
       ]);
-    } else if (bgpSpeaker && victim) {
+    } else if (trgKind === 'rtbh_blackhole' && bgpSpeaker && victim) {
       const t: ScenarioTrigger = {
         id,
         name: bi(

@@ -2,6 +2,14 @@
 
 All notable changes to **NetSketch Arena** are documented in this file.
 
+## [2.0.0] - 2026-12-27
+
+### Enterprise Multi-Workspace Refactoring & Security Hardening
+- **1 Main Launcher Hub + 5 Physically Isolated Workspaces**: Refactored the single overloaded UI into a Main Hub (`src/workspaces/hub/`) routing via React lazy code-splitting into 5 dedicated workspaces — **Network Architecture Simulator** (`net-sim`), **Cryptography & PKI Lab** (`crypto-lab`), **GFW DPI & Protocol Forge Range** (`dpi-range`), **Red vs Blue LAN Cyber Arena** (`pvp-arena`), and **JS Distributed Compute Grid** (`compute-grid`) — enforced by ESLint cross-workspace import locks (`eslint.config.mjs`).
+- **OOP Encapsulated Shared Core (`src/core/`) & Artifact Exchange (`src/platform/`)**: Built framework-free disposable runtime classes (`CryptoRuntime`, `DpiEngine`, `NetworkWorld`, `ArenaMatchSession` with Dual-World Fog-of-War projection, and `ComputeClusterRuntime`) plus an immutable deep-cloned `ArtifactExchangeBus` for decoupled cross-workspace asset sharing.
+- **Privileged Electron `app://netsketch/` Origin & Enterprise Storage**: Replaced `file://` renderer loading with a custom privileged `app://netsketch/` scheme (fixing packaged Web Worker `SecurityError`), real Windows `Program Files` temp-file write probing, 16 MB save cap, and checksum-verified `.bak` autosave rotation.
+- **M0 Critical Security, Protocol & Engine Fixes**: Split PREROUTING DNAT (`dnat_prerouting`) from POSTROUTING NAT/PAT (10-stage pipeline), deferred CDN caching until non-4xx/5xx origin responses, implemented fail-closed cascade key eviction on nonce-window LRU rollover, strict hex validation, RFC 2104 HMAC-SM3 for SM4-CBC EtM, RFC 6125 single-label wildcard PKI checks, PCAP L7 payload stripping for DPI replay, non-hanging DisplayFilter parser, sandboxed JS worker primordial hardening, and 20-step Electron E2E + deterministic Parser Fuzz Suite.
+
 ## [1.0.0] - 2026-12-22
 
 ### Initial Public Release

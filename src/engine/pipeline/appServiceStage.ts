@@ -125,23 +125,37 @@ export const appServiceStage: PipelineStage = {
       !ctx.isReply &&
       (ctx.protocol === 'HTTP' || ctx.protocol === 'HTTPS' || ctx.protocol === 'CUSTOM')
     ) {
-      const key = `${ctx.targetId}:${ctx.protocol}:${ctx.payload.slice(0, 128)}`;
-      const res = evaluateCdnCache(node, key);
-      if (res.hit) {
-        ctx.cdnHit = true;
-        ctx.generatedResponse = {
-          protocol: ctx.protocol,
-          srcPort: ctx.dstPort || 443,
-          dstPort: ctx.srcPort,
-          tcpFlags: 'PSH,ACK',
-          payload: `HTTP/1.1 200 OK\nX-Cache: HIT (${node.name})\n\n{"cached":true,"edge":"${node.name}"}`,
-          phaseLabel: 'CDN HIT 200',
-        };
-        ctx.trace.push(`CDN_HIT:${node.name}`);
-        return 'consume';
+      // RFC 9111: Only cache safe GET/HEAD requests without Authorization or Cookie headers.
+      const httpMeta = ctx.wirePacket?.l7?.http;
+      const method = (httpMeta?.method || ctx.payload.match(/^(GET|POST|PUT|DELETE|PATCH|HEAD)\s/i)?.[1] || 'GET').toUpperCase();
+      const hasAuthOrCookie = Boolean(
+        (httpMeta?.headers && Object.keys(httpMeta.headers).some((k) => /^(authorization|cookie)$/i.test(k))) ||
+          /^(authorization|cookie)\s*:/im.test(ctx.payload)
+      );
+      if ((method === 'GET' || method === 'HEAD') && !hasAuthOrCookie) {
+        const key = httpMeta?.path
+          ? `${ctx.targetId}:${ctx.protocol}:${method} ${httpMeta.path}:${ctx.payload.slice(0, 128)}`
+          : `${ctx.targetId}:${ctx.protocol}:${ctx.payload.slice(0, 128)}`;
+        const res = evaluateCdnCache(node, key);
+        if (res.hit) {
+          ctx.cdnHit = true;
+          ctx.generatedResponse = {
+            protocol: ctx.protocol,
+            srcPort: ctx.dstPort || 443,
+            dstPort: ctx.srcPort,
+            tcpFlags: 'PSH,ACK',
+            payload: `HTTP/1.1 200 OK\nX-Cache: HIT (${node.name})\n\n{"cached":true,"edge":"${node.name}"}`,
+            phaseLabel: 'CDN HIT 200',
+          };
+          ctx.trace.push(`CDN_HIT:${node.name}`);
+          return 'consume';
+        }
+        // RFC 9111: Defer cache fill until origin confirms a cacheable 2xx response (never cache 401/403/404/5xx!)
+        ctx.pendingCdnCache = { nodeId: node.id, key, updatedCache: res.updatedCache };
+        ctx.trace.push(`CDN_MISS:${node.name}`);
+      } else {
+        ctx.trace.push(`CDN_BYPASS:${node.name}(${method})`);
       }
-      node.cdnCachedKeys = res.updatedCache;
-      ctx.trace.push(`CDN_MISS:${node.name}`);
     }
 
     if (node.honeypot && node.id === ctx.targetId && ctx.attackKind !== 'none') {
@@ -153,6 +167,17 @@ export const appServiceStage: PipelineStage = {
       if (resp) {
         ctx.generatedResponse = resp;
         ctx.trace.push(`APP_RESP:${node.name}(${resp.phaseLabel})`);
+        // Commit deferred CDN cache ONLY for cacheable 2xx responses (never cache 401/403/404/5xx auth failures)
+        if (ctx.pendingCdnCache) {
+          const isErrorStatus =
+            /^HTTP\/1\.[01]\s+[45]\d\d/i.test(resp.payload) ||
+            /\b(401|403|404|500|502|503)\b/.test(resp.phaseLabel);
+          if (!isErrorStatus) {
+            const cdnNode = world.nodes.find((n) => n.id === ctx.pendingCdnCache!.nodeId);
+            if (cdnNode) cdnNode.cdnCachedKeys = ctx.pendingCdnCache.updatedCache;
+          }
+          ctx.pendingCdnCache = undefined;
+        }
       }
     }
     return 'continue';

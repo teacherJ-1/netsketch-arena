@@ -1,7 +1,8 @@
-import { conntrackAclStage } from '../pipeline/conntrackAclStage';
-import { resolveBoundInterface } from '../pipeline/registry';
+import { defaultPipelineRegistry } from '../pipeline/registry';
 import type { PacketContext, SimWorld } from '../pipeline/types';
+import { evaluatePathDpi } from '../dpiEngine';
 import {
+  AppProtocol,
   AssertionEvalResult,
   HostNode,
   LinkLoadTelemetry,
@@ -12,7 +13,7 @@ import {
   TopologyAssertion,
   VpnTunnel,
 } from '../types';
-import { planPacketRoute } from '../routerEngine';
+import { planPacketRoute, RoutePlan } from '../routerEngine';
 
 export interface AssertionProbeContext {
   tick: number;
@@ -26,10 +27,93 @@ export interface AssertionProbeContext {
   slaDeliveryRate: number;
 }
 
+function runDryRunProbe(
+  assertionId: string,
+  src: HostNode,
+  dst: HostNode,
+  protocol: AppProtocol,
+  port: number | undefined,
+  ctx: AssertionProbeContext
+): RoutePlan {
+  const dstPort = port ?? (protocol === 'HTTPS' ? 443 : protocol === 'HTTP' ? 80 : 0);
+  const plan = planPacketRoute({
+    source: src,
+    target: dst,
+    nodes: ctx.nodes,
+    links: ctx.links,
+    walls: ctx.walls,
+    vpnTunnels: ctx.vpnTunnels,
+    mitmSessions: ctx.mitmSessions,
+    protocol,
+    dstPort,
+  });
+  if (!plan.reachable || plan.blockedBy) return plan;
+
+  const world: SimWorld = {
+    ...ctx,
+    subnets: [],
+    spanMirroredPackets: [],
+    nodes: ctx.nodes.map((n) => ({
+      ...n,
+      conntrack: n.conntrack?.map((c) => ({ ...c })),
+      natTable: n.natTable?.map((t) => ({ ...t })),
+      firewallRules: n.firewallRules.map((r) => ({ ...r })),
+      scriptState: n.scriptState ? { ...n.scriptState } : undefined,
+      sessionTable: n.sessionTable?.map((s) => ({ ...s })),
+      cdnCachedKeys: n.cdnCachedKeys ? [...n.cdnCachedKeys] : undefined,
+      macTable: n.macTable?.map((m) => ({ ...m })),
+      logs: [...n.logs],
+    })),
+  };
+
+  const packet: PacketContext = {
+    id: assertionId,
+    sourceId: src.id,
+    targetId: dst.id,
+    currentNodeId: src.id,
+    srcIp: src.ip,
+    dstIp: dst.ip,
+    srcPort: 40000,
+    dstPort,
+    protocol,
+    vlanId: src.vlanId,
+    ttl: 64,
+    sizeBytes: 54,
+    crypto: protocol === 'HTTPS' ? 'tls13-aes-256-gcm' : 'none',
+    attackKind: 'none',
+    payload: '',
+    extraLatencyMs: 0,
+    trace: [],
+  };
+  const pipeRes = defaultPipelineRegistry.runPath(packet, world, plan.pathNodeIds, plan.pathLinkIds);
+  if (pipeRes.outcome === 'drop') {
+    plan.blockedBy = pipeRes.droppedByNodeId;
+    plan.blockReason = pipeRes.dropReason;
+    return plan;
+  }
+  const dpiRes = evaluatePathDpi({
+    pathNodeIds: plan.pathNodeIds,
+    worldNodes: world.nodes,
+    protocol,
+    payload: '',
+    dstPort,
+    srcIp: src.ip,
+    targetNode: dst,
+    tick: ctx.tick,
+    vpnRanges: plan.vpnRanges,
+    stateless: true,
+  });
+  if (dpiRes.blocked) {
+    plan.blockedBy = dpiRes.droppedByNodeId;
+    plan.blockReason = dpiRes.dropReason;
+  }
+  return plan;
+}
+
 /**
  * Universal Side-Effect-Free Dry-Run Topology Assertion Engine.
- * Replaces rigid hardcoded mission rules so scenario authors can assert ANY architectural property:
- * reachability with latency/path constraints, isolation, SLA delivery rate, link utilization caps, or zero plaintext leaks.
+ * Evaluates reachability through the full 9-stage pipeline + DPI, isolation, SLA delivery rate,
+ * link utilization caps, and zero plaintext leak guarantees.
  */
 export function evaluateTopologyAssertions(
   assertions: TopologyAssertion[],
@@ -52,37 +136,7 @@ export function evaluateTopologyAssertions(
         });
         continue;
       }
-      const plan = planPacketRoute({
-        source: src,
-        target: dst,
-        nodes: ctx.nodes,
-        links: ctx.links,
-        walls: ctx.walls,
-        vpnTunnels: ctx.vpnTunnels,
-        mitmSessions: ctx.mitmSessions,
-        protocol: a.protocol,
-        dstPort: a.port ?? (a.protocol === 'HTTPS' ? 443 : a.protocol === 'HTTP' ? 80 : 0),
-      });
-      const world: SimWorld = { ...ctx, subnets: [], spanMirroredPackets: [],
-        nodes: ctx.nodes.map(n => ({ ...n, conntrack: n.conntrack?.map(c => ({ ...c })) })) };
-      for (const [i, id] of plan.pathNodeIds.entries()) {
-        const hop = world.nodes.find(n => n.id === id);
-        if (!hop) continue;
-        const packet: PacketContext = {
-          id: a.id, sourceId: src.id, targetId: dst.id, currentNodeId: id,
-          ingressIf: resolveBoundInterface(hop, plan.pathLinkIds[i - 1], world),
-          egressIf: resolveBoundInterface(hop, plan.pathLinkIds[i], world),
-          srcIp: src.ip, dstIp: dst.ip, srcPort: 40000, dstPort: a.port ?? (a.protocol === 'HTTPS' ? 443 : a.protocol === 'HTTP' ? 80 : 0),
-          protocol: a.protocol, vlanId: src.vlanId, ttl: 64, sizeBytes: 54, crypto: 'none', attackKind: 'none',
-          payload: '', extraLatencyMs: 0, trace: [],
-        };
-        if (conntrackAclStage.process(packet, world) === 'drop') {
-          plan.blockedBy = id;
-          plan.blockReason = packet.dropReason;
-          break;
-        }
-      }
-
+      const plan = runDryRunProbe(a.id, src, dst, a.protocol, a.port, ctx);
       const extraQueueLatency = plan.pathLinkIds.reduce(
         (sum, lid) => sum + (ctx.linkLoads[lid]?.extraLatencyMs || 0),
         0
@@ -120,42 +174,13 @@ export function evaluateTopologyAssertions(
         results.push({
           assertionId: a.id,
           label: a.label,
-          passed: true,
-          detail: 'Node isolated / not found',
+          passed: false,
+          detail: `Invalid assertion endpoint not found (${a.fromId} -> ${a.toId})`,
           checkedAtTick: ctx.tick,
         });
         continue;
       }
-      const plan = planPacketRoute({
-        source: src,
-        target: dst,
-        nodes: ctx.nodes,
-        links: ctx.links,
-        walls: ctx.walls,
-        vpnTunnels: ctx.vpnTunnels,
-        mitmSessions: ctx.mitmSessions,
-        protocol: a.protocol,
-        dstPort: a.port ?? (a.protocol === 'HTTPS' ? 443 : a.protocol === 'HTTP' ? 80 : 0),
-      });
-      const world: SimWorld = { ...ctx, subnets: [], spanMirroredPackets: [],
-        nodes: ctx.nodes.map(n => ({ ...n, conntrack: n.conntrack?.map(c => ({ ...c })) })) };
-      for (const [i, id] of plan.pathNodeIds.entries()) {
-        const hop = world.nodes.find(n => n.id === id);
-        if (!hop) continue;
-        const packet: PacketContext = {
-          id: a.id, sourceId: src.id, targetId: dst.id, currentNodeId: id,
-          ingressIf: resolveBoundInterface(hop, plan.pathLinkIds[i - 1], world),
-          egressIf: resolveBoundInterface(hop, plan.pathLinkIds[i], world),
-          srcIp: src.ip, dstIp: dst.ip, srcPort: 40000, dstPort: a.port ?? (a.protocol === 'HTTPS' ? 443 : a.protocol === 'HTTP' ? 80 : 0),
-          protocol: a.protocol, vlanId: src.vlanId, ttl: 64, sizeBytes: 54, crypto: 'none', attackKind: 'none',
-          payload: '', extraLatencyMs: 0, trace: [],
-        };
-        if (conntrackAclStage.process(packet, world) === 'drop') {
-          plan.blockedBy = id;
-          plan.blockReason = packet.dropReason;
-          break;
-        }
-      }
+      const plan = runDryRunProbe(a.id, src, dst, a.protocol, a.port, ctx);
       const isolated = !plan.reachable || Boolean(plan.blockedBy);
       results.push({
         assertionId: a.id,

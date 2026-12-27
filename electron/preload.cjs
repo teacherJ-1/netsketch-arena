@@ -29,4 +29,26 @@ contextBridge.exposeInMainWorld('netSketchBridge', {
   downloadAndVerifyUpdate: (downloadUrl, expectedSha256) =>
     ipcRenderer.invoke('updater:downloadAndVerify', downloadUrl, expectedSha256),
   listPluginPacks: () => ipcRenderer.invoke('plugins:list'),
+  startLanNodeBridge: (preferredPort) => ipcRenderer.invoke('nodeRuntime:startLanBridge', preferredPort),
+  stopLanNodeBridge: () => ipcRenderer.invoke('nodeRuntime:stopLanBridge'),
+  getLanNodeBridgeStatus: () => ipcRenderer.invoke('nodeRuntime:getLanBridgeStatus'),
+  onLanNodeRequest: (handler) => {
+    const listener = (_evt, req) => handler(req);
+    ipcRenderer.on('nodeRuntime:lanRequest', listener);
+    return () => ipcRenderer.removeListener('nodeRuntime:lanRequest', listener);
+  },
+  replyLanNodeRequest: (reqId, body) => ipcRenderer.send('nodeRuntime:lanResponse', { reqId, body }),
+  startLanArenaServer: (preferredPort) => ipcRenderer.invoke('arena:startServer', preferredPort),
+  stopLanArenaServer: () => ipcRenderer.invoke('arena:stopServer'),
+  getLanArenaStatus: () => ipcRenderer.invoke('arena:getStatus'),
+  pushLanArenaSnapshot: (playerId, snapshot) =>
+    ipcRenderer.send('arena:pushSnapshot', { playerId, snapshot }),
+  kickLanArenaPlayer: (playerId, reason) =>
+    ipcRenderer.send('arena:kickPlayer', { playerId, reason }),
+  onLanArenaRequest: (handler) => {
+    const listener = (_evt, req) => handler(req);
+    ipcRenderer.on('arena:clientRequest', listener);
+    return () => ipcRenderer.removeListener('arena:clientRequest', listener);
+  },
+  replyLanArenaRequest: (reqId, body) => ipcRenderer.send('arena:ipcReply', { reqId, body }),
 });

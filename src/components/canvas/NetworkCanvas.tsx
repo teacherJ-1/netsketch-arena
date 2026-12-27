@@ -1,6 +1,5 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HostNode } from '../../engine/types';
-import { useSimRuntimeStore } from '../../store/simRuntimeStore';
 import { useUiStore } from '../../store/uiStore';
 import { NodeCallout } from '../../store/sessionStore';
 import { PacketFlightLayer } from './PacketFlightLayer';
@@ -64,7 +63,6 @@ export const NetworkCanvas: React.FC<NetworkCanvasProps> = React.memo((props) =>
     onChangeTool,
   } = props;
 
-  const linkLoads = useSimRuntimeStore((s) => s.linkLoads);
   const canvasViewMode = useUiStore((s) => s.canvasViewMode);
   const fitViewSignal = useUiStore((s) => s.fitViewSignal);
   const focusNodeRequest = useUiStore((s) => s.focusNodeRequest);
@@ -108,7 +106,9 @@ export const NetworkCanvas: React.FC<NetworkCanvasProps> = React.memo((props) =>
     onDropDeviceAt,
     onDropPrefabAt,
   });
-  escapeRef.current = interact.handleEscape;
+  useEffect(() => {
+    escapeRef.current = interact.handleEscape;
+  }, [interact.handleEscape]);
 
   const layout = useCanvasLayout({
     nodes,
@@ -166,6 +166,19 @@ export const NetworkCanvas: React.FC<NetworkCanvasProps> = React.memo((props) =>
 
   const handleZoomIn = useCallback(() => viewport.zoomByCenter(1.2), [viewport]);
   const handleZoomOut = useCallback(() => viewport.zoomByCenter(0.82), [viewport]);
+  const handleCanvasDragLeave = useCallback(() => interact.setDragOverCanvas(false), [interact]);
+  const handleSvgContextMenu = useCallback(
+    (e: React.MouseEvent<SVGSVGElement>) => {
+      e.preventDefault();
+      const world = viewport.clientToWorld(e.clientX, e.clientY);
+      interact.openClampedContextMenu(
+        { kind: 'canvas', worldX: Math.round(world.x), worldY: Math.round(world.y) },
+        e.clientX,
+        e.clientY
+      );
+    },
+    [interact, viewport]
+  );
   const handleToggleMacroView = useCallback(
     () => setCanvasViewMode(canvasViewMode === 'as_macro' ? 'flat' : 'as_macro'),
     [canvasViewMode, setCanvasViewMode]
@@ -184,7 +197,7 @@ export const NetworkCanvas: React.FC<NetworkCanvasProps> = React.memo((props) =>
         outlineOffset: interact.dragOverCanvas ? -6 : undefined,
       }}
       onDragOver={interact.handleCanvasDragOver}
-      onDragLeave={() => interact.setDragOverCanvas(false)}
+      onDragLeave={handleCanvasDragLeave}
       onDrop={interact.handleCanvasDrop}
     >
       <CanvasHudOverlay
@@ -206,7 +219,6 @@ export const NetworkCanvas: React.FC<NetworkCanvasProps> = React.memo((props) =>
         subnets={subnets}
         nodes={nodes}
         links={links}
-        linkLoads={linkLoads}
         nodeMap={layout.nodeMap}
         collapsedCidrAnchor={layout.subnetInfo.collapsedCidrAnchor}
         subnetBoxes={layout.subnetInfo.boxes}
@@ -242,16 +254,7 @@ export const NetworkCanvas: React.FC<NetworkCanvasProps> = React.memo((props) =>
         onMouseDown={interact.handleSvgMouseDown}
         onMouseMove={interact.handleSvgMouseMove}
         onMouseUp={interact.finalizePointerInteraction}
-        onWheel={viewport.handleWheel}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          const world = viewport.clientToWorld(e.clientX, e.clientY);
-          interact.openClampedContextMenu(
-            { kind: 'canvas', worldX: Math.round(world.x), worldY: Math.round(world.y) },
-            e.clientX,
-            e.clientY
-          );
-        }}
+        onContextMenu={handleSvgContextMenu}
       >
         <defs>
           <pattern
@@ -282,6 +285,7 @@ export const NetworkCanvas: React.FC<NetworkCanvasProps> = React.memo((props) =>
             showSubnets={showSubnets}
             showRadios={showRadios}
             lodCompact={layout.culled.lodCompact}
+            drillScope={layout.drillScope}
             subnetBoxes={layout.subnetInfo.boxes}
             collapsedCidrAnchor={layout.subnetInfo.collapsedCidrAnchor}
             visibleNodes={layout.culled.visibleNodes}
@@ -301,7 +305,6 @@ export const NetworkCanvas: React.FC<NetworkCanvasProps> = React.memo((props) =>
             nodeMap={layout.nodeMap}
             getRenderPos={layout.getRenderPos}
             selectedLinkId={selectedLinkId}
-            linkLoads={linkLoads}
             curveMode={curveMode}
             showLinkLabels={showLinkLabels}
             lodCompact={layout.culled.lodCompact}
@@ -328,13 +331,42 @@ export const NetworkCanvas: React.FC<NetworkCanvasProps> = React.memo((props) =>
             getRenderPos={layout.getRenderPos}
             marqueeDraft={interact.marqueeDraft}
             viewScale={viewport.view.scale}
+            lodCompact={layout.culled.lodCompact}
             onNodeMouseDown={interact.handleNodeMouseDown}
             onNodeContextMenu={handleNodeContextMenu}
           />
+          {interact.snapGuides.map((g, idx) =>
+            g.axis === 'x' ? (
+              <line
+                key={`sg-x-${idx}`}
+                x1={g.coord}
+                y1={g.from - 24}
+                x2={g.coord}
+                y2={g.to + 24}
+                stroke="#2563EB"
+                strokeWidth={1.5 / viewport.view.scale}
+                strokeDasharray={`${5 / viewport.view.scale} ${4 / viewport.view.scale}`}
+                pointerEvents="none"
+              />
+            ) : (
+              <line
+                key={`sg-y-${idx}`}
+                x1={g.from - 24}
+                y1={g.coord}
+                x2={g.to + 24}
+                y2={g.coord}
+                stroke="#2563EB"
+                strokeWidth={1.5 / viewport.view.scale}
+                strokeDasharray={`${5 / viewport.view.scale} ${4 / viewport.view.scale}`}
+                pointerEvents="none"
+              />
+            )
+          )}
           <PacketFlightLayer
             packets={packets}
             nodeMap={layout.nodeMap}
             getRenderPos={layout.getRenderPos}
+            curveMode={curveMode}
             running={running}
             speed={speed}
             onPacketsSettled={onPacketsSettled}

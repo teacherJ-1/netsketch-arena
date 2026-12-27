@@ -20,6 +20,7 @@ import { allocateNextIp } from '../subnet';
 import { planPacketRoute } from '../routerEngine';
 import { buildHierarchicalDnsPlan } from '../cloudInfraEngine';
 import { buildDhcpDoraSequence, buildTcpTlsSequence } from '../protocolStateEngine';
+import { createTcpReactiveState, onTcpDupAck, onTcpNewAck, onTcpTimeoutDrop } from '../tcpReactiveEngine';
 import { PacketDispatchOutcome, SendPacketRequest } from './packetDispatchCore';
 
 export interface HandshakeSequenceRequest {
@@ -114,6 +115,7 @@ export async function runHandshakeSequence(
     bi(`${frames.length} steps total`, `共 ${frames.length} 步`)
   );
 
+  let reactiveTcp = createTcpReactiveState(1001, 16, 200);
   let i = 0;
   while (i < frames.length) {
     const curStep = frames[i];
@@ -129,31 +131,62 @@ export async function runHandshakeSequence(
       if (nextFrame) batch.push(nextFrame);
     }
 
-    const results = await Promise.all(
-      batch.map((step) =>
-        runtime.sendPacket({
-          sourceId: step.direction === 'forward' ? source.id : target.id,
-          targetId: step.direction === 'forward' ? target.id : source.id,
-          protocol: step.protocol,
-          srcPort: step.direction === 'forward' ? srcPort : req.dstPort,
-          dstPort: step.direction === 'forward' ? req.dstPort : srcPort,
-          payload: step.payload,
-          crypto: step.useCrypto,
-          signatureMode: step.useCrypto !== 'none' ? req.signatureMode : 'none',
-          hashAlgo: req.hashAlgo,
-          preferredMedium: req.preferredMedium,
-          phaseLabel: step.phaseLabel,
-          tcpFlags: step.tcpFlags,
-          seqNum: step.seqNum,
-          ackNum: step.ackNum,
-          windowSize: step.windowSize,
-          simulatedDrop: step.simulatedDrop,
-          quietLog: !step.simulatedDrop && !step.isRetransmit && !step.phaseLabel.startsWith('WIN#'),
-        })
-      )
-    );
+    const dispatchStep = (step: (typeof frames)[number], isReactiveRetransmit = false) => {
+      if (step.isRetransmit && !isReactiveRetransmit) {
+        reactiveTcp = onTcpDupAck(reactiveTcp, step.seqNum ?? 0).state;
+      }
+      return runtime.sendPacket({
+        sourceId: step.direction === 'forward' ? source.id : target.id,
+        targetId: step.direction === 'forward' ? target.id : source.id,
+        protocol: step.protocol,
+        srcPort: step.direction === 'forward' ? srcPort : req.dstPort,
+        dstPort: step.direction === 'forward' ? req.dstPort : srcPort,
+        payload: step.payload,
+        crypto: step.useCrypto,
+        signatureMode: step.useCrypto !== 'none' ? req.signatureMode : 'none',
+        hashAlgo: req.hashAlgo,
+        preferredMedium: req.preferredMedium,
+        phaseLabel: isReactiveRetransmit ? `RETX ${step.phaseLabel}` : step.phaseLabel,
+        tcpFlags: step.tcpFlags,
+        seqNum: step.seqNum,
+        ackNum: step.ackNum,
+        // TCP header Window advertises receiver rwnd, never sender congestion window cwnd.
+        windowSize: 65535,
+        simulatedDrop: isReactiveRetransmit ? false : step.simulatedDrop,
+        quietLog: !step.simulatedDrop && !step.isRetransmit && !isReactiveRetransmit && !step.phaseLabel.startsWith('WIN#'),
+      });
+    };
+
+    const results = await Promise.all(batch.map((step) => dispatchStep(step)));
+
+    const retryableIndices = results
+      .map((r, idx) => (!r.ok && !batch[idx]?.simulatedDrop && r.dropped && !r.blocked ? idx : -1))
+      .filter((idx) => idx >= 0);
+
+    if (retryableIndices.length > 0) {
+      const firstLost = batch[retryableIndices[0]!]!;
+      const dropDecision = onTcpTimeoutDrop(reactiveTcp, firstLost.seqNum ?? 0);
+      reactiveTcp = dropDecision.state;
+      runtime.pushEvent(
+        'system',
+        'warning',
+        bi('TCP RTO Retransmit (RFC 5681)', 'TCP 超时重传 (RFC 5681)'),
+        dropDecision.reason,
+        source.id
+      );
+      await new Promise((r) => setTimeout(r, Math.min(600, Math.round(reactiveTcp.rtoMs / runtime.getSpeed()))));
+      const retryResults = await Promise.all(retryableIndices.map((idx) => dispatchStep(batch[idx]!, true)));
+      retryableIndices.forEach((origIdx, rIdx) => {
+        const retryRes = retryResults[rIdx];
+        if (retryRes) results[origIdx] = retryRes;
+      });
+    }
 
     const fatalIdx = results.findIndex((r, idx) => !r.ok && !batch[idx]?.simulatedDrop);
+    if (fatalIdx < 0 && retryableIndices.length === 0) {
+      reactiveTcp = onTcpNewAck(reactiveTcp, batch[batch.length - 1]!.ackNum ?? 0).state;
+    }
+
     if (fatalIdx >= 0) {
       const fatalStep = batch[fatalIdx];
       const fatalRes = results[fatalIdx];
@@ -190,8 +223,14 @@ export async function runDhcpDoraSequence(clientId: string, runtime: ProtocolRun
   if (runtime.isCancelled?.()) return;
   const nodes = runtime.getNodes();
   const client = nodes.find((n) => n.id === clientId);
-  const servers = nodes.filter((n) => (n.type === 'router' || n.type === 'server') && n.id !== clientId);
-  const dhcpSrv = servers.find(n => n.cidr === client?.cidr) ?? servers[0];
+  const servers = nodes.filter(
+    (n) =>
+      (n.type === 'router' || n.type === 'server') &&
+      n.id !== clientId &&
+      n.status !== 'offline' &&
+      n.status !== 'quarantined'
+  );
+  const dhcpSrv = servers.find((n) => n.cidr === client?.cidr) ?? servers[0];
   if (!client || !dhcpSrv) return;
 
   const newIp = allocateNextIp(
@@ -204,7 +243,8 @@ export async function runDhcpDoraSequence(clientId: string, runtime: ProtocolRun
       sourceId: f.direction === 'forward' ? client.id : dhcpSrv.id,
       targetId: f.direction === 'forward' ? dhcpSrv.id : client.id,
       protocol: 'DHCP',
-      dstPort: 67,
+      srcPort: f.direction === 'forward' ? 68 : 67,
+      dstPort: f.direction === 'forward' ? 67 : 68,
       payload: f.payload,
       crypto: 'none',
       phaseLabel: f.phaseLabel,

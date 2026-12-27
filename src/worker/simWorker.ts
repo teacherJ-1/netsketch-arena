@@ -19,7 +19,20 @@ const engine = new DiscreteSimEngine();
 let speed = 1;
 let timerId: ReturnType<typeof setInterval> | null = null;
 
+function postSnapshotOnly() {
+  const digest = engine.recomputeSnapshot();
+  self.postMessage({
+    type: 'TICK_TELEMETRY',
+    digest,
+    linkStateChanges: [],
+    revokedCertNodeIds: [],
+    callouts: [],
+  });
+}
+
 let previousFingerprint = '';
+let skippedTicks = 0;
+
 function emitStep(force = true) {
   const res = engine.stepTick();
   const {
@@ -31,7 +44,6 @@ function emitStep(force = true) {
     slaDeliveryRate,
     activeFlows,
   } = res.digest;
-  const replayMeta = [dvrTotalEvents, recentDvrEvents.length, firedTriggerIds];
   const fingerprint = JSON.stringify([
     Object.values(linkLoads).map((l) => [
       l.linkId,
@@ -42,22 +54,29 @@ function emitStep(force = true) {
       l.extraLatencyMs,
     ]),
     assertionResults.map((a) => [a.assertionId, a.label, a.passed, a.detail]),
-    replayMeta,
+    dvrTotalEvents,
+    recentDvrEvents.length,
+    firedTriggerIds,
     slaDeliveryRate,
   ]);
   const unchanged = previousFingerprint === fingerprint;
   previousFingerprint = fingerprint;
+
+  // Throttle idle unchanged ticks (post heartbeat every 5 ticks) instead of spamming main thread at 10 Hz.
   if (
     !force &&
-    !engine.running &&
     unchanged &&
+    skippedTicks < 4 &&
     !activeFlows.some((f) => f.active) &&
     !res.callouts.length &&
     !res.linkStateChanges.length &&
     !res.revokedCertNodeIds.length &&
     !res.bgpUpdatedNodes?.length
-  )
+  ) {
+    skippedTicks += 1;
     return;
+  }
+  skippedTicks = 0;
   self.postMessage({ type: 'TICK_TELEMETRY', ...res });
 }
 
@@ -67,7 +86,6 @@ function restartTimer() {
     timerId = null;
   }
   if (!engine.running) return;
-  // Base discrete clock: 100ms/tick (10 Hz telemetry), scaled smoothly by speed
   const intervalMs = Math.max(30, Math.round(WORKER_BASE_TICK_MS / Math.max(0.25, speed)));
   timerId = setInterval(() => emitStep(false), intervalMs);
 }
@@ -77,47 +95,35 @@ self.onmessage = (evt: MessageEvent<SimWorkerCommand>) => {
   if (!msg) return;
   if (msg.type === 'SYNC_WORLD') {
     previousFingerprint = '';
+    skippedTicks = 0;
     engine.syncWorld(msg.payload, Boolean(msg.resetClock));
-    self.postMessage({
-      type: 'TICK_TELEMETRY',
-      digest: {
-        tick: engine.tick,
-        running: engine.running,
-        linkLoads: engine.linkLoads,
-        nodeCpuOverrides: {},
-        assertionResults: engine.assertionResults,
-        activeFlows: engine.flows,
-        firedTriggerIds: engine.triggers.filter((t) => t.fired).map((t) => t.id),
-        recentDvrEvents: engine.recorder.getRecent(80),
-        dvrTotalEvents: engine.recorder.getAll().length,
-        slaDeliveryRate: engine.computeSlaDeliveryRate(),
-      },
-      linkStateChanges: [],
-      revokedCertNodeIds: [],
-      callouts: [],
-    });
+    postSnapshotOnly();
   } else if (msg.type === 'SYNC_STATS') {
     Object.assign(engine, msg.stats);
   } else if (msg.type === 'SET_RUNNING') {
     engine.running = msg.running;
     restartTimer();
+    postSnapshotOnly();
   } else if (msg.type === 'SET_SPEED') {
     speed = msg.speed;
     restartTimer();
   } else if (msg.type === 'STEP_ONCE') {
-    emitStep();
+    emitStep(true);
   } else if (msg.type === 'UPSERT_FLOW') {
     engine.upsertFlow(msg.flow);
-    emitStep();
+    previousFingerprint = '';
+    postSnapshotOnly();
   } else if (msg.type === 'REMOVE_FLOW') {
     engine.removeFlow(msg.flowId);
-    emitStep();
+    previousFingerprint = '';
+    postSnapshotOnly();
   } else if (msg.type === 'NOTIFY_PACKET') {
     engine.observePacket(msg.packet);
   } else if (msg.type === 'RESET_DVR') {
-    engine.tick = 0;
-    engine.recorder.clear();
-    emitStep();
+    previousFingerprint = '';
+    skippedTicks = 0;
+    engine.resetDvr();
+    postSnapshotOnly();
   }
 };
 

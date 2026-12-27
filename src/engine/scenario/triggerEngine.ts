@@ -95,7 +95,8 @@ export function evaluateScenarioTriggers(
     trig.fired = true;
     out.firedTriggers.push(trig);
 
-    for (const act of trig.actions as ScenarioTriggerAction[]) {
+    for (let actIdx = 0; actIdx < trig.actions.length; actIdx++) {
+      const act = trig.actions[actIdx] as ScenarioTriggerAction;
       if (act.type === 'set_link_active') {
         out.linkStateChanges.push({ linkId: act.linkId, active: act.active });
       } else if (act.type === 'inject_bgp_announce') {
@@ -107,7 +108,7 @@ export function evaluateScenarioTriggers(
         });
       } else if (act.type === 'start_flow') {
         out.startedFlows.push({
-          id: `flow-trig-${trig.id}`,
+          id: `flow-trig-${trig.id}-${actIdx}`,
           name: `⚡ ${trig.name}`,
           sourceIds: [...act.sourceIds],
           targetId: act.targetId,

@@ -166,6 +166,7 @@ export function useRoutingConvergenceOps(
 
   const handleEnableRpkiAll = useCallback(() => {
     const topo = useTopologyStore.getState();
+    topo.pushHistory();
     const upgraded = topo.nodes.map((n) =>
       n.team !== 'red' && (n.type === 'router' || n.type === 'vpn_gateway' || n.type === 'blue_firewall')
         ? { ...n, rpkiEnabled: true }

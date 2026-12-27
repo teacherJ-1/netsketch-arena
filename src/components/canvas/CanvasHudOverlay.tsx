@@ -10,14 +10,16 @@ import {
   Puzzle,
   Layers,
 } from 'lucide-react';
-import { HostNode, LinkLoadTelemetry, NetworkLink, StpSummary, SubnetZone } from '../../engine/types';
+import { HostNode, NetworkLink, StpSummary, SubnetZone } from '../../engine/types';
 import { CanvasViewMode } from '../../store/uiStore';
+import { selectEffectiveLinkLoads, useSimRuntimeStore } from '../../store/simRuntimeStore';
 import { useBi, useLocale, useT } from '../../i18n';
 import { getLocalizedSubnetName } from '../../i18n/detectLocale';
 import { MacroAsOverlay } from './MacroAsOverlay';
 import { LinkCurveMode, DrillScope } from './CanvasLinkLayer';
 import { CollapsedSubnetAnchor, SubnetBoxLayout } from './CanvasGridAndSubnets';
 import { CanvasViewState, CanvasViewportSize, MinimapBounds } from './useCanvasViewport';
+import { CanvasAlignButtons, CanvasSnapAndLayoutButtons } from './CanvasLayoutControls';
 
 interface CanvasHudOverlayProps {
   modeHint: string;
@@ -38,7 +40,6 @@ interface CanvasHudOverlayProps {
   subnets: SubnetZone[];
   nodes: HostNode[];
   links: NetworkLink[];
-  linkLoads: Record<string, LinkLoadTelemetry>;
   nodeMap: Map<string, HostNode>;
   collapsedCidrAnchor: Map<string, CollapsedSubnetAnchor>;
   subnetBoxes: SubnetBoxLayout[];
@@ -76,7 +77,6 @@ export const CanvasHudOverlay: React.FC<CanvasHudOverlayProps> = React.memo(
     subnets,
     nodes,
     links,
-    linkLoads,
     nodeMap,
     collapsedCidrAnchor,
     subnetBoxes,
@@ -94,6 +94,11 @@ export const CanvasHudOverlay: React.FC<CanvasHudOverlayProps> = React.memo(
     onFitView,
   }) => {
     const selectedCount = selectedNodeIds.length;
+    const macroLinkLoads = useSimRuntimeStore((s) =>
+      canvasViewMode === 'as_macro' && !drillDownSubnetId ? selectEffectiveLinkLoads(s) : null
+    );
+    const isDvrReplaying = useSimRuntimeStore((s) => s.isReplaying);
+    const dvrCursorTick = useSimRuntimeStore((s) => s.dvrCursorTick);
     const locale = useLocale();
     const t = useT();
     const bi = useBi();
@@ -107,10 +112,17 @@ export const CanvasHudOverlay: React.FC<CanvasHudOverlayProps> = React.memo(
           <div className="row-gap-sm" style={{ pointerEvents: 'auto' }}>
             <div className="canvas-hud-pill" style={{ gap: 3, padding: '3px 6px' }}>
               <button
-                className={`sketch-btn sm ${canvasViewMode === 'as_macro' ? 'primary' : ''}`}
+                className={`sketch-btn sm ${canvasViewMode === 'as_macro' && !drillDownSubnetId ? 'primary' : ''}`}
                 style={{ padding: '2px 7px' }}
                 data-testid="toggle-macro-view-btn"
-                onClick={() => onSetCanvasViewMode(canvasViewMode === 'as_macro' ? 'flat' : 'as_macro')}
+                onClick={() => {
+                  if (drillDownSubnetId) {
+                    onSetDrillDownSubnetId(null);
+                    onSetCanvasViewMode('as_macro');
+                  } else {
+                    onSetCanvasViewMode(canvasViewMode === 'as_macro' ? 'flat' : 'as_macro');
+                  }
+                }}
                 title={bi('Toggle AS Macro View (double-click any AS to drill down)', '切换宏观 AS 分层视图（双击任意 AS 自治域钻入子画布）')}
               >
                 <Layers size={12} /> {t.asMacro}
@@ -139,10 +151,12 @@ export const CanvasHudOverlay: React.FC<CanvasHudOverlayProps> = React.memo(
               >
                 <CornerDownRight size={12} /> {t.curveOrthogonal}
               </button>
+              <CanvasSnapAndLayoutButtons />
             </div>
 
             {(selectedNodeId || selectedLinkId || selectedWallId || selectedCount > 0) && (
               <div className="canvas-hud-pill" style={{ padding: '3px 6px', gap: 4 }}>
+                <CanvasAlignButtons selectedNodeIds={selectedNodeIds} />
                 {onCreatePrefab && (selectedCount >= 2 || selectedNodeId) && (
                   <button
                     className="sketch-btn sm amber"
@@ -170,6 +184,25 @@ export const CanvasHudOverlay: React.FC<CanvasHudOverlayProps> = React.memo(
           </div>
         )}
 
+        {isDvrReplaying && (
+          <div
+            className="canvas-storm-banner"
+            style={{
+              background: 'var(--amber-soft)',
+              borderColor: 'var(--amber)',
+              color: 'var(--ink)',
+              top: stp.broadcastStorm ? 124 : 88,
+            }}
+            data-testid="canvas-dvr-replay-banner"
+          >
+            ⏮{' '}
+            {bi(
+              `DVR TIME-TRAVEL REPLAY · Showing historical congestion snapshot at T+${dvrCursorTick}`,
+              `DVR 时光倒流回放中 · 当前显示 T+${dvrCursorTick} 历史链路拥塞快照`
+            )}
+          </div>
+        )}
+
         {drillScope && (
           <div className="canvas-breadcrumb" data-testid="drilldown-breadcrumb">
             <span>
@@ -181,7 +214,9 @@ export const CanvasHudOverlay: React.FC<CanvasHudOverlayProps> = React.memo(
               style={{ padding: '1px 8px', fontSize: 11 }}
               onClick={() => onSetDrillDownSubnetId(null)}
             >
-              {bi('← Back to AS Macro View', '← 返回 AS 宏观视图')}
+              {canvasViewMode === 'as_macro'
+                ? bi('← Back to AS Macro View', '← 返回 AS 宏观视图')
+                : bi('← Back to Full Topology', '← 返回完整拓扑视图')}
             </button>
           </div>
         )}
@@ -191,7 +226,7 @@ export const CanvasHudOverlay: React.FC<CanvasHudOverlayProps> = React.memo(
             subnets={subnets}
             nodes={nodes}
             links={links}
-            linkLoads={linkLoads}
+            linkLoads={macroLinkLoads ?? {}}
             onDrillDown={onSetDrillDownSubnetId}
             onExitMacro={() => onSetCanvasViewMode('flat')}
           />
@@ -204,9 +239,11 @@ export const CanvasHudOverlay: React.FC<CanvasHudOverlayProps> = React.memo(
             const selNode = nodeMap.get(selectedNodeId);
             if (!selNode || collapsedCidrAnchor.has(selNode.cidr)) return null;
             const sx = view.x + selNode.x * view.scale;
-            const sy = view.y + (selNode.y - 52) * view.scale;
+            const aboveY = view.y + (selNode.y - 62) * view.scale;
+            const belowY = view.y + (selNode.y + 72) * view.scale;
+            const sy = aboveY < 82 ? belowY : aboveY;
             if (sx < -40 || sy < 48 || sx > viewportSize.w + 40 || sy > viewportSize.h - 20) return null;
-            const clampedX = Math.max(138, Math.min(viewportSize.w - 138, sx));
+            const clampedX = Math.max(145, Math.min(viewportSize.w - 145, sx));
             return (
               <div
                 className="canvas-node-quickbar"
@@ -312,8 +349,8 @@ export const CanvasHudOverlay: React.FC<CanvasHudOverlayProps> = React.memo(
               style={{
                 pointerEvents: 'none',
                 fontSize: 10.5,
-                background: '#E4F6F2',
-                color: '#0D6354',
+                background: 'var(--teal-soft)',
+                color: 'var(--teal)',
               }}
               title={bi('Viewport culling and zoom LOD active', '视口裁剪与缩放 LOD 简化已启用')}
             >

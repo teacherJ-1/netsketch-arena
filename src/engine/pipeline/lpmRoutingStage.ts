@@ -1,5 +1,6 @@
 import { PipelineStage, PacketContext, SimWorld, StageOutcome } from './types';
 import { computeEcmpFiveTupleHash, longestPrefixMatch, parseCidr, isIpInCidr } from '../subnet';
+import { longestPrefixMatchV6 } from '../ipv6';
 import { RouteEntry } from '../types';
 
 /**
@@ -33,24 +34,11 @@ export const lpmRoutingStage: PipelineStage = {
       return 'drop';
     }
 
-    // 1. Check BGP RTBH Blackhole (Community 65535:666) — drop attack traffic right at the ISP edge.
-    if (node.bgpTable && node.bgpTable.length > 0) {
-      const rtbhHits = node.bgpTable.filter(
-        (b) => b.blackholed && isIpInCidr(ctx.dstIp, b.prefix)
-      );
-      if (rtbhHits.length > 0) {
-        // Pick longest prefix among RTBH entries
-        rtbhHits.sort((a, b) => (parseCidr(b.prefix)?.prefix ?? 0) - (parseCidr(a.prefix)?.prefix ?? 0));
-        ctx.dropReason = `RTBH_BLACKHOLED: ${node.name} matched BGP 65535:666 blackhole (${rtbhHits[0]?.prefix ?? ''})`;
-        ctx.droppedByNodeId = node.id;
-        return 'drop';
-      }
-    }
-
-    // 2. Build unified L3 RIB from multi-NIC connected interfaces + routes + BGP RIB
+    // 1. Build unified L3 RIB from UP multi-NIC connected interfaces + routes + BGP RIB
     const unified: RouteEntry[] = [...node.routes];
     if (node.interfaces) {
       for (const nic of node.interfaces) {
+        if (nic.status === 'DOWN') continue;
         if (!unified.some((r) => r.proto === 'C' && r.destinationCidr === nic.cidr)) {
           unified.push({
             destinationCidr: nic.cidr,
@@ -75,38 +63,60 @@ export const lpmRoutingStage: PipelineStage = {
       }
     }
 
-    const best = longestPrefixMatch(ctx.dstIp, unified);
+    // Dual-stack LPM: route IPv6 destinations with longestPrefixMatchV6, IPv4 with longestPrefixMatch.
+    const isV6Dst = ctx.dstIp.includes(':');
+    const best = isV6Dst
+      ? longestPrefixMatchV6(ctx.dstIp, unified)
+      : longestPrefixMatch(ctx.dstIp, unified);
     if (!best) {
       ctx.dropReason = `NO_ROUTE_TO_HOST: ${node.name} has no route matching ${ctx.dstIp}`;
       ctx.droppedByNodeId = node.id;
       return 'drop';
     }
 
+    // 2. Check BGP RTBH Blackhole respecting LPM (only blackhole if RTBH prefix >= best valid prefix length).
+    if (!isV6Dst && node.bgpTable && node.bgpTable.length > 0) {
+      const bestPfxLen = parseCidr(best.destinationCidr)?.prefix ?? 0;
+      const rtbhHits = node.bgpTable.filter(
+        (b) => b.blackholed && isIpInCidr(ctx.dstIp, b.prefix) && (parseCidr(b.prefix)?.prefix ?? 0) >= bestPfxLen
+      );
+      if (rtbhHits.length > 0) {
+        rtbhHits.sort((a, b) => (parseCidr(b.prefix)?.prefix ?? 0) - (parseCidr(a.prefix)?.prefix ?? 0));
+        ctx.dropReason = `RTBH_BLACKHOLED: ${node.name} matched BGP 65535:666 blackhole (${rtbhHits[0]?.prefix ?? ''})`;
+        ctx.droppedByNodeId = node.id;
+        return 'drop';
+      }
+    }
+
     // 3. ECMP: if multiple unique next-hops share identical longest prefix & best metric, hash 5-tuple across them
-    const bestPrefix = parseCidr(best.destinationCidr)?.prefix ?? 0;
-    const ecmpCandidates = unified.filter(
-      (r) =>
-        isIpInCidr(ctx.dstIp, r.destinationCidr) &&
-        (parseCidr(r.destinationCidr)?.prefix ?? 0) === bestPrefix &&
-        r.proto === best.proto &&
-        r.metric === best.metric
-    );
+    const bestPrefix = isV6Dst ? Number(best.destinationCidr.split('/')[1] ?? 0) : (parseCidr(best.destinationCidr)?.prefix ?? 0);
+    const ecmpCandidates = isV6Dst
+      ? [best]
+      : unified.filter(
+          (r) =>
+            isIpInCidr(ctx.dstIp, r.destinationCidr) &&
+            (parseCidr(r.destinationCidr)?.prefix ?? 0) === bestPrefix &&
+            r.proto === best.proto &&
+            r.metric === best.metric
+        );
     const uniqueEcmp = ecmpCandidates.filter(
       (r, idx, arr) => arr.findIndex((x) => x.nextHop === r.nextHop) === idx
     );
     const hash = computeEcmpFiveTupleHash(ctx.srcIp, ctx.dstIp, ctx.srcPort, ctx.dstPort, ctx.protocol);
     const chosen = (uniqueEcmp.length > 1 ? uniqueEcmp[hash % uniqueEcmp.length] : best) ?? best;
 
-    if (chosen.proto === 'C' || chosen.nextHop === '0.0.0.0') {
+    if (chosen.proto === 'C' || chosen.nextHop === '0.0.0.0' || chosen.nextHop === '::') {
       ctx.nextHopNodeId = ctx.targetId;
       ctx.egressIf = node.interfaces?.find(
-        (nic) => nic.id === chosen.interfaceName || nic.cidr === chosen.destinationCidr
+        (nic) => nic.status !== 'DOWN' && (nic.id === chosen.interfaceName || nic.cidr === chosen.destinationCidr)
       );
     } else {
       const nh = world.nodes.find(
         (n) =>
           n.id !== node.id &&
-          (n.ip === chosen.nextHop || n.interfaces?.some((nic) => nic.ip === chosen.nextHop))
+          (n.ip === chosen.nextHop ||
+            n.ipv6 === chosen.nextHop ||
+            n.interfaces?.some((nic) => nic.status !== 'DOWN' && nic.ip === chosen.nextHop))
       );
       if (!nh) {
         ctx.dropReason = `GATEWAY_UNREACHABLE: ${node.name} next hop ${chosen.nextHop} unreachable`;

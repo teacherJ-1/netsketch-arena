@@ -20,6 +20,7 @@ export function isValidIp(ip: string): boolean {
   if (parts.length !== 4) return false;
   return parts.every((p) => {
     if (!/^\d+$/.test(p)) return false;
+    if (p.length > 1 && p.startsWith('0')) return false;
     const n = Number(p);
     return n >= 0 && n <= 255;
   });
@@ -48,7 +49,9 @@ export function prefixToMaskInt(prefix: number): number {
  */
 export function parseCidr(cidrStr: string): ParsedCidr | null {
   const trimmed = cidrStr.trim();
-  const [ipPart, prefixPart] = trimmed.split('/');
+  const parts = trimmed.split('/');
+  if (parts.length !== 2) return null;
+  const [ipPart, prefixPart] = parts;
   if (!ipPart || prefixPart === undefined || !isValidIp(ipPart)) return null;
   if (!/^\d+$/.test(prefixPart)) return null;
   const prefix = Number(prefixPart);
@@ -119,6 +122,14 @@ export function allocateNextIp(cidrStr: string, usedIps: Iterable<string>): stri
   const parsed = parseCidr(cidrStr);
   if (!parsed) return '192.168.1.10';
   const used = new Set(Array.from(usedIps));
+  if (parsed.prefix === 32) return parsed.networkIp;
+  if (parsed.prefix === 31) {
+    const a = intToIp(parsed.networkInt);
+    const b = intToIp(parsed.broadcastInt);
+    if (!used.has(a)) return a;
+    if (!used.has(b)) return b;
+    return a;
+  }
   const preferredStart = Math.min(parsed.broadcastInt - 1, parsed.networkInt + 10);
   for (let addr = preferredStart; addr < parsed.broadcastInt; addr++) {
     const candidate = intToIp(addr >>> 0);
@@ -189,7 +200,8 @@ export function longestPrefixMatch(dstIp: string, routes: RouteEntry[]): RouteEn
     if (!parsed) continue;
     if (!isIpInCidr(dstIp, parsed.cidr)) continue;
 
-    const ad = ADMIN_DISTANCE[r.proto || 'S'] ?? 255;
+    const baseAd = ADMIN_DISTANCE[r.proto || 'S'] ?? 255;
+    const ad = r.proto === 'B' && r.interfaceName === 'ibgp0' ? 200 : baseAd;
     const isBetter =
       parsed.prefix > bestPrefix ||
       (parsed.prefix === bestPrefix && ad < bestAd) ||

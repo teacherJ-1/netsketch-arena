@@ -1,19 +1,22 @@
-import { DvrEvent } from '../engine/types';
+import { DvrEvent, DvrKeyframe } from '../engine/types';
 
 const MAX_DVR_EVENTS = 1500;
+const MAX_DVR_KEYFRAMES = 180;
 
 /**
- * Incremental DVR Event Recorder:
- * Stores lightweight tick-stamped state diffs (link down, BGP announce, congestion spikes,
- * assertion flips, cert revocations) instead of heavyweight full-canvas snapshots.
- * Enables scrubbing/replaying entire BGP Route Leaks or DDoS scrubbing incidents with tiny memory footprint.
+ * Incremental DVR Event & Keyframe Recorder:
+ * Stores lightweight tick-stamped state diffs AND periodic state keyframes
+ * (link congestion, CPU pressure, SLA, assertion pass counts) so scrubbing the
+ * timeline reconstructs exact historical network telemetry at T+cursor.
  */
 export class ReplayRecorder {
   private events: DvrEvent[] = [];
+  private keyframes: DvrKeyframe[] = [];
+  private seq = 0;
 
   record(tick: number, kind: DvrEvent['kind'], summary: string, payload?: Record<string, unknown>): DvrEvent {
     const ev: DvrEvent = {
-      id: `dvr-${tick}-${this.events.length}`,
+      id: `dvr-${tick}-${++this.seq}`,
       tick,
       timestamp: Date.now(),
       kind,
@@ -27,12 +30,44 @@ export class ReplayRecorder {
     return ev;
   }
 
+  recordKeyframe(frame: Omit<DvrKeyframe, 'timestamp'>): DvrKeyframe {
+    const full: DvrKeyframe = {
+      ...frame,
+      timestamp: Date.now(),
+      linkLoads: { ...frame.linkLoads },
+      nodeCpuOverrides: { ...frame.nodeCpuOverrides },
+    };
+    const last = this.keyframes[this.keyframes.length - 1];
+    if (last && last.tick === frame.tick) {
+      this.keyframes[this.keyframes.length - 1] = full;
+    } else {
+      this.keyframes.push(full);
+      if (this.keyframes.length > MAX_DVR_KEYFRAMES) {
+        this.keyframes.shift();
+      }
+    }
+    return full;
+  }
+
   getAll(): DvrEvent[] {
     return this.events;
   }
 
   getRecent(limit = 60): DvrEvent[] {
     return this.events.slice(-limit);
+  }
+
+  getKeyframes(limit = 120): DvrKeyframe[] {
+    return this.keyframes.slice(-limit);
+  }
+
+  getKeyframeAtTick(targetTick: number): DvrKeyframe | null {
+    let best: DvrKeyframe | null = null;
+    for (const kf of this.keyframes) {
+      if (kf.tick <= targetTick) best = kf;
+      else break;
+    }
+    return best;
   }
 
   getEventsUpToTick(targetTick: number): DvrEvent[] {
@@ -51,5 +86,7 @@ export class ReplayRecorder {
 
   clear(): void {
     this.events = [];
+    this.keyframes = [];
+    this.seq = 0;
   }
 }

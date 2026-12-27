@@ -71,6 +71,7 @@ export interface TopologyStoreState {
   redo: () => void;
   addPrefab: (prefab: ArchitecturePrefab) => void;
   addExtensionPack: (pack: ExtensionPack) => void;
+  removeExtensionPack: (packId: string) => void;
 }
 
 export const useTopologyStore = create<TopologyStoreState>((set, get) => ({
@@ -144,7 +145,7 @@ export const useTopologyStore = create<TopologyStoreState>((set, get) => ({
       subnets: prev.subnets,
       walls: prev.walls,
       undoStack: s.undoStack.slice(0, -1),
-      redoStack: [...s.redoStack, currentSnap],
+      redoStack: [...s.redoStack.slice(-29), currentSnap],
       topologyRevision: s.topologyRevision + 1,
     });
   },
@@ -165,7 +166,7 @@ export const useTopologyStore = create<TopologyStoreState>((set, get) => ({
       subnets: next.subnets,
       walls: next.walls,
       redoStack: s.redoStack.slice(0, -1),
-      undoStack: [...s.undoStack, currentSnap],
+      undoStack: [...s.undoStack.slice(-29), currentSnap],
       topologyRevision: s.topologyRevision + 1,
     });
   },
@@ -185,4 +186,16 @@ export const useTopologyStore = create<TopologyStoreState>((set, get) => ({
         ? [...pack.scenarios, ...s.extraPresets.filter((p) => !pack.scenarios!.some((np) => np.id === p.id))]
         : s.extraPresets,
     })),
+
+  removeExtensionPack: (packId) =>
+    set((s) => {
+      const target = s.extensionPacks.find((p) => p.id === packId);
+      const removedPrefabIds = new Set((target?.prefabs ?? []).map((p) => p.id));
+      const removedScenarioIds = new Set((target?.scenarios ?? []).map((sc) => sc.id));
+      return {
+        extensionPacks: s.extensionPacks.filter((p) => p.id !== packId),
+        prefabs: s.prefabs.filter((p) => !removedPrefabIds.has(p.id)),
+        extraPresets: s.extraPresets.filter((sc) => !removedScenarioIds.has(sc.id)),
+      };
+    }),
 }));

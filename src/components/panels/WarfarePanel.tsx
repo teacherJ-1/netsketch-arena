@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Skull, Shield, Radio, Radar, Zap, RefreshCw, Lock, Ban, Flame, Eye } from 'lucide-react';
+import { Skull, Radio, Radar, RefreshCw, Flame, Eye } from 'lucide-react';
 import { HostNode, MitmRule, MitmSession, TrafficFlowSpec } from '../../engine/types';
 import { useBi } from '../../i18n';
+import { BlueDefenseCard } from './BlueDefenseCard';
+import { ProPentestSection } from './ProPentestSection';
 
 interface WarfarePanelProps {
   nodes: HostNode[];
@@ -66,25 +68,30 @@ export const WarfarePanel: React.FC<WarfarePanelProps> = ({
   const [selectedFwId, setSelectedFwId] = useState(blueFirewalls[0]?.id || '');
 
   useEffect(() => {
+    const validIds = new Set(nodes.map((n) => n.id));
     const reds = nodes.filter((n) => n.team === 'red');
     const victims = nodes.filter((n) => n.team !== 'red');
-    const fws = nodes.filter((n) => n.type === 'blue_firewall' || n.type === 'router');
-    const firstRed = reds[0];
+    const fws = nodes.filter((n) => n.type === 'blue_firewall' || n.type === 'router' || n.type === 'server');
+    const firstRed = reds[0] ?? nodes[0];
     const firstVictim = victims[0];
     const lastVictim = victims[victims.length - 1];
     const firstFw = fws[0];
-    if (firstRed && !reds.some((n) => n.id === attackerId)) {
+    if (firstRed && !validIds.has(attackerId)) {
       setAttackerId(firstRed.id);
     }
     if (firstVictim && !victims.some((n) => n.id === victimId)) {
       setVictimId(firstVictim.id);
     }
-    if (victims.length > 1 && lastVictim && !victims.some((n) => n.id === targetId)) {
+    if (lastVictim && !victims.some((n) => n.id === targetId)) {
       setTargetId(lastVictim.id);
     }
     if (firstFw && !fws.some((n) => n.id === selectedFwId)) {
       setSelectedFwId(firstFw.id);
     }
+    setBotnetSourceIds((prev) => {
+      const next = prev.filter((id) => validIds.has(id));
+      return next.length === prev.length ? prev : next;
+    });
   }, [nodes, attackerId, victimId, targetId, selectedFwId]);
 
   const activeAttacker = nodes.find((n) => n.id === attackerId);
@@ -95,14 +102,15 @@ export const WarfarePanel: React.FC<WarfarePanelProps> = ({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       {/* RED TEAM OPS */}
+      <ProPentestSection nodes={nodes} attackerId={attackerId} targetId={targetId} />
       <div className="sketch-card red-tint">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
           <img className="team-avatar red" src="./assets/avatars/red_fox.png" alt="Red Fox" />
           <div>
-            <div style={{ fontWeight: 900, color: '#9E1C1C', fontSize: 13 }}>
+            <div style={{ fontWeight: 900, color: 'var(--red)', fontSize: 13 }}>
               {bi('RED FOX OPS · Red Team Console', '红队渗透控制台 · RED FOX OPS')}
             </div>
-            <div style={{ fontSize: 11, color: '#7a2b2b' }}>
+            <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
               {bi(
                 'Sniffing · ARP MITM · Port Scan · SYN Flood · Replay · RF Jam',
                 '无线嗅探 · ARP 欺骗 MITM · 端口扫描 · SYN 泛洪 · 重放 · RF 干扰'
@@ -267,8 +275,8 @@ export const WarfarePanel: React.FC<WarfarePanelProps> = ({
 
         {/* Multi-Source Distributed Botnet DDoS Launcher (Injects continuous flow into 10Hz Worker!) */}
         {onStartBotnetFlow && (
-          <div style={{ marginTop: 8, paddingTop: 7, borderTop: '1.5px dashed rgba(158,28,28,0.3)' }}>
-            <div style={{ fontSize: 11, fontWeight: 800, color: '#9E1C1C', marginBottom: 4 }}>
+          <div style={{ marginTop: 8, paddingTop: 7, borderTop: '1.5px dashed var(--red)' }}>
+            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--red)', marginBottom: 4 }}>
               {bi(
                 '🌊 Distributed Botnet DDoS Stress (Drives Link Congestion Heatmap & Tail Drop)',
                 '🌊 多源分布式 Botnet DDoS 压测（驱动链路拥塞热力图 & 尾丢包）'
@@ -336,79 +344,20 @@ export const WarfarePanel: React.FC<WarfarePanelProps> = ({
       </div>
 
       {/* BLUE TEAM OPS */}
-      <div className="sketch-card blue-tint">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-          <img className="team-avatar blue" src="./assets/avatars/blue_owl.png" alt="Blue Owl" />
-          <div>
-            <div style={{ fontWeight: 900, color: '#1843A3', fontSize: 13 }}>
-              {bi('BLUE OWL SOC · Blue Team Defense', '蓝队应急防御中心 · BLUE OWL SOC')}
-            </div>
-            <div style={{ fontSize: 11, color: '#244b8f' }}>
-              {bi(
-                'TLS/WPA3 Hardening · Dynamic ARP Inspection · IPS Auto-Block · Quarantine',
-                '全网 TLS/WPA3 加固 · 动态 ARP 检测 · IPS 自动封禁 · 隔离反制'
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div className="grid-2" style={{ gap: 6, marginBottom: 8 }}>
-          <button className="sketch-btn sm primary" onClick={onBlueHardenAll}>
-            <Lock size={13} /> {bi('Harden All (TLS1.3+WPA3)', '全网 TLS1.3+WPA3 加固')}
-          </button>
-          <button className="sketch-btn sm teal" onClick={onBlueEnableDaiAll}>
-            <Shield size={13} /> {bi('Enable DAI & Purge ARP', '启用 DAI 清毒防欺骗')}
-          </button>
-          <button
-            className={`sketch-btn sm ${anyIpsOn ? 'teal' : ''}`}
-            onClick={() => onBlueToggleIpsAll(!anyIpsOn)}
-          >
-            <Zap size={13} />{' '}
-            {anyIpsOn
-              ? bi('IPS Auto-Block: ON', 'IPS 自动封禁: 开')
-              : bi('Enable IPS Auto-Block', '开启 IPS 自动拦截')}
-          </button>
-          <button
-            className={`sketch-btn sm ${anyRedQuarantined ? 'amber' : 'primary'}`}
-            disabled={redNodes.length === 0}
-            onClick={() => onBlueQuarantineRed(!anyRedQuarantined)}
-          >
-            <Ban size={13} />{' '}
-            {anyRedQuarantined
-              ? bi('Release Red Quarantine', '解除红队隔离')
-              : bi('Quarantine Red Team', '一键隔离红队主机')}
-          </button>
-        </div>
-
-        <div className="sketch-card" style={{ background: '#fff' }}>
-          <div className="section-label">
-            <span>{bi('Quick Firewall Block Rule (ACL)', '快速下发防火墙封禁规则 (ACL)')}</span>
-          </div>
-          <div className="grid-2" style={{ alignItems: 'end' }}>
-            <div className="field-row">
-              <label>{bi('Enforcement Device', '策略执行设备')}</label>
-              <select
-                className="sketch-select"
-                value={selectedFwId}
-                onChange={(e) => setSelectedFwId(e.target.value)}
-              >
-                {blueFirewalls.map((n) => (
-                  <option key={n.id} value={n.id}>
-                    {n.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <button
-              className="sketch-btn sm primary"
-              disabled={!selectedFwId || !activeAttacker}
-              onClick={() => activeAttacker && onBlueAddAclBlock(selectedFwId, activeAttacker.ip)}
-            >
-              {bi('Block', '封禁')} {activeAttacker?.ip || bi('Attacker IP', '攻击IP')}
-            </button>
-          </div>
-        </div>
-      </div>
+      <BlueDefenseCard
+        blueFirewalls={blueFirewalls}
+        selectedFwId={selectedFwId}
+        onSelectFwId={setSelectedFwId}
+        activeAttacker={activeAttacker}
+        redNodesCount={redNodes.length}
+        anyIpsOn={anyIpsOn}
+        anyRedQuarantined={anyRedQuarantined}
+        onBlueHardenAll={onBlueHardenAll}
+        onBlueEnableDaiAll={onBlueEnableDaiAll}
+        onBlueToggleIpsAll={onBlueToggleIpsAll}
+        onBlueQuarantineRed={onBlueQuarantineRed}
+        onBlueAddAclBlock={onBlueAddAclBlock}
+      />
     </div>
   );
 };

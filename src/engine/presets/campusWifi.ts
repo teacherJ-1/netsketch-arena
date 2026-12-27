@@ -88,11 +88,15 @@ export function createAllProtocolPreset(): ScenarioPreset {
       y: 340,
       ip: '172.16.88.1',
       cidr: '172.16.88.0/24',
-      gateway: '172.16.88.1',
+      gateway: '192.168.50.1',
       vlanId: 88,
       wirelessMedium: 'cellular_5g',
       wirelessRadius: 315,
       defaultCrypto: '5g-nea2',
+      routes: [
+        { destinationCidr: '172.16.88.0/24', nextHop: '0.0.0.0', interfaceName: 'eth0', metric: 0, proto: 'C' },
+        { destinationCidr: '192.168.50.0/24', nextHop: '192.168.50.1', interfaceName: 'eth1', metric: 5, proto: 'S' },
+      ],
     }),
     makeNode({
       id: 'fw-cloud',

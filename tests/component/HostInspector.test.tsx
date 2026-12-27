@@ -69,9 +69,10 @@ describe('HostInspector 4 Sub-Tabs & i18n (jsdom + RTL)', () => {
         terminalActions={terminalActions}
       />
     );
-    expect(screen.getByTestId('host-subtab-overview').textContent).toBe('Overview & NICs');
-    expect(screen.getByTestId('host-subtab-routing').textContent).toBe('Routing & BGP');
-    expect(screen.getByTestId('host-subtab-security').textContent).toBe('ACL & WAF');
-    expect(screen.getByTestId('host-subtab-services').textContent).toBe('Services & VM');
+    expect(screen.getByTestId('host-subtab-overview').textContent).toBe('Overview');
+    expect(screen.getByTestId('host-subtab-routing').textContent).toBe('Routing');
+    expect(screen.getByTestId('host-subtab-security').textContent).toBe('Security');
+    expect(screen.getByTestId('host-subtab-services').textContent).toBe('Services');
+    expect(screen.getByTestId('host-subtab-compute').textContent).toBe('App');
   });
 });

@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Save, FolderOpen, Trash2, X, CheckCircle2, RefreshCw, HardDrive } from 'lucide-react';
 import { SavedScenarioSlot } from '../../engine/types';
 import { getSavesFolderPath } from '../../engine/saveStorage';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useBi, useLocale } from '../../i18n';
 
 interface SaveManagerModalProps {
@@ -35,13 +36,17 @@ export const SaveManagerModal: React.FC<SaveManagerModalProps> = ({
 }) => {
   const locale = useLocale();
   const bi = useBi();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, open);
   const [name, setName] = useState('');
   const [desc, setDesc] = useState('');
   const [savesDir, setSavesDir] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
+      setConfirmDeleteId(null);
       const now = new Date();
       const stampEn = `${now.getMonth() + 1}-${now.getDate()}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
       const stampZh = `${now.getMonth() + 1}月${now.getDate()}日_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
@@ -71,7 +76,15 @@ export const SaveManagerModal: React.FC<SaveManagerModalProps> = ({
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card" style={{ width: 'min(740px, 94vw)' }} onClick={(e) => e.stopPropagation()}>
+      <div
+        ref={dialogRef}
+        className="modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-label={bi('Local Saves & Custom Scenario Library', '本地存档与自定义场景库')}
+        style={{ width: 'min(740px, 94vw)' }}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div
           style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}
         >
@@ -217,6 +230,7 @@ export const SaveManagerModal: React.FC<SaveManagerModalProps> = ({
                   <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
                     <button
                       className="sketch-btn sm primary"
+                      disabled={busy}
                       onClick={() => {
                         onLoadSave(s);
                         onClose();
@@ -226,18 +240,54 @@ export const SaveManagerModal: React.FC<SaveManagerModalProps> = ({
                     </button>
                     <button
                       className="sketch-btn sm teal"
+                      disabled={busy}
                       title={bi('Overwrite this slot with current canvas', '用当前画布内容覆盖此存档')}
-                      onClick={() => onOverwriteSave(s)}
+                      onClick={async () => {
+                        setBusy(true);
+                        try {
+                          await onOverwriteSave(s);
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
                     >
                       <RefreshCw size={12} /> {bi('Overwrite', '覆盖')}
                     </button>
-                    <button
-                      className="sketch-btn sm danger"
-                      title={bi('Delete this save slot', '删除此存档')}
-                      onClick={() => onDeleteSave(s.id)}
-                    >
-                      <Trash2 size={12} />
-                    </button>
+                    {confirmDeleteId === s.id ? (
+                      <>
+                        <button
+                          className="sketch-btn sm danger"
+                          disabled={busy}
+                          onClick={async () => {
+                            setBusy(true);
+                            try {
+                              await onDeleteSave(s.id);
+                              setConfirmDeleteId(null);
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                        >
+                          {bi('Confirm', '确认删除')}
+                        </button>
+                        <button
+                          className="sketch-btn sm"
+                          disabled={busy}
+                          onClick={() => setConfirmDeleteId(null)}
+                        >
+                          {bi('Cancel', '取消')}
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        className="sketch-btn sm danger"
+                        disabled={busy}
+                        title={bi('Delete this save slot', '删除此存档')}
+                        onClick={() => setConfirmDeleteId(s.id)}
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    )}
                   </div>
                 </div>
               );

@@ -1,7 +1,9 @@
 import { useTopologyStore } from '../../store/topologyStore';
+import { useUiStore } from '../../store/uiStore';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DeviceType, HostNode } from '../../engine/types';
-import { CanvasTool } from '../layout/DevicePalette';
+import { computeSnapGuides, SnapGuide } from '../../engine/layoutEngine';
+import type { CanvasTool } from '../../store/uiTypes';
 import { CanvasContextMenuState } from './CanvasContextMenu';
 import { CanvasViewState } from './useCanvasViewport';
 
@@ -72,6 +74,7 @@ export function useCanvasInteractions(opts: UseCanvasInteractionsOptions) {
     y2: number;
   } | null>(null);
   const [mouseWorld, setMouseWorld] = useState({ x: 0, y: 0 });
+  const [snapGuides, setSnapGuides] = useState<SnapGuide[]>([]);
 
   useEffect(() => {
     if (tool !== 'connect') setConnectFromId(null);
@@ -98,7 +101,7 @@ export function useCanvasInteractions(opts: UseCanvasInteractionsOptions) {
       clientY: number
     ) => {
       const x = Math.min(window.innerWidth - 220, Math.max(8, clientX));
-      const y = Math.min(window.innerHeight - 250, Math.max(8, clientY));
+      const y = Math.min(window.innerHeight - 310, Math.max(8, clientY));
       setContextMenu({ ...payload, x, y });
     },
     []
@@ -121,21 +124,99 @@ export function useCanvasInteractions(opts: UseCanvasInteractionsOptions) {
       const inside = nodes
         .filter((n) => n.x >= minX && n.x <= maxX && n.y >= minY && n.y <= maxY)
         .map((n) => n.id);
-      onSelectNodeIds(inside);
       onSelectNode(inside[0] ?? null);
+      onSelectNodeIds(inside);
       setMarqueeDraft(null);
     }
     dragMovedRef.current = false;
     dragHistoryPushedRef.current = false;
     setDragState(null);
+    setSnapGuides([]);
     setPanning(false);
   }, [marqueeDraft, nodes, onAddWall, onSelectNode, onSelectNodeIds, wallDraft]);
 
+  const applyPointerMove = useCallback(
+    (clientX: number, clientY: number) => {
+      if (tool === 'connect' && connectFromId) {
+        setMouseWorld(clientToWorld(clientX, clientY));
+        return;
+      }
+      if (wallDraft) {
+        const world = clientToWorld(clientX, clientY);
+        setWallDraft((d) => (d ? { ...d, x2: Math.round(world.x), y2: Math.round(world.y) } : null));
+        return;
+      }
+      if (marqueeDraft) {
+        const world = clientToWorld(clientX, clientY);
+        setMarqueeDraft((m) => (m ? { ...m, x2: world.x, y2: world.y } : null));
+        return;
+      }
+      if (dragState) {
+        const world = clientToWorld(clientX, clientY);
+        let dx = Math.round(world.x - dragState.startWorldX);
+        let dy = Math.round(world.y - dragState.startWorldY);
+        if (!dragHistoryPushedRef.current) {
+          if (
+            Math.hypot(clientX - dragState.clientX, clientY - dragState.clientY) <= 2 ||
+            (!dx && !dy) ||
+            !dragState.initialPositions.length
+          )
+            return;
+          onBeforeMoveNodes();
+          dragHistoryPushedRef.current = true;
+        }
+        dragMovedRef.current = true;
+        const gridSnap = useUiStore.getState().snapToGridEnabled;
+        const lead = dragState.initialPositions[0];
+        if (lead) {
+          const movingIds = new Set(dragState.initialPositions.map((p) => p.id));
+          const others = nodes.filter((n) => !movingIds.has(n.id));
+          const snap = computeSnapGuides(lead.id, lead.x + dx, lead.y + dy, others, 8, gridSnap ? 20 : 0);
+          dx = snap.x - lead.x;
+          dy = snap.y - lead.y;
+          setSnapGuides(snap.guides);
+        }
+        onMoveNodes(dragState.initialPositions.map((p) => ({ id: p.id, x: p.x + dx, y: p.y + dy })));
+        return;
+      }
+      if (panning) {
+        setView((v) => ({
+          ...v,
+          x: panStart.vx + (clientX - panStart.mx),
+          y: panStart.vy + (clientY - panStart.my),
+        }));
+      }
+    },
+    [
+      clientToWorld,
+      connectFromId,
+      dragState,
+      marqueeDraft,
+      nodes,
+      onBeforeMoveNodes,
+      onMoveNodes,
+      panStart.mx,
+      panStart.my,
+      panStart.vx,
+      panStart.vy,
+      panning,
+      setView,
+      tool,
+      wallDraft,
+    ]
+  );
+
+  // Bind mousemove + mouseup to window during active pointer drags so dragging past SVG edges stays smooth.
   useEffect(() => {
     if (!dragState && !panning && !wallDraft && !marqueeDraft) return;
+    const onWinMove = (ev: MouseEvent) => applyPointerMove(ev.clientX, ev.clientY);
+    window.addEventListener('mousemove', onWinMove);
     window.addEventListener('mouseup', finalizePointerInteraction);
-    return () => window.removeEventListener('mouseup', finalizePointerInteraction);
-  }, [dragState, panning, wallDraft, marqueeDraft, finalizePointerInteraction]);
+    return () => {
+      window.removeEventListener('mousemove', onWinMove);
+      window.removeEventListener('mouseup', finalizePointerInteraction);
+    };
+  }, [dragState, panning, wallDraft, marqueeDraft, applyPointerMove, finalizePointerInteraction]);
 
   const handleSvgMouseDown = (e: React.MouseEvent<SVGSVGElement>) => {
     setContextMenu(null);
@@ -173,43 +254,7 @@ export function useCanvasInteractions(opts: UseCanvasInteractionsOptions) {
 
   const handleSvgMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
     if (tool === 'connect' && connectFromId) {
-      setMouseWorld(clientToWorld(e.clientX, e.clientY));
-      return;
-    }
-    if (wallDraft) {
-      const world = clientToWorld(e.clientX, e.clientY);
-      setWallDraft((d) => (d ? { ...d, x2: Math.round(world.x), y2: Math.round(world.y) } : null));
-      return;
-    }
-    if (marqueeDraft) {
-      const world = clientToWorld(e.clientX, e.clientY);
-      setMarqueeDraft((m) => (m ? { ...m, x2: world.x, y2: world.y } : null));
-      return;
-    }
-    if (dragState) {
-      const world = clientToWorld(e.clientX, e.clientY);
-      const dx = Math.round(world.x - dragState.startWorldX);
-      const dy = Math.round(world.y - dragState.startWorldY);
-      if (!dragHistoryPushedRef.current) {
-        if (
-          Math.hypot(e.clientX - dragState.clientX, e.clientY - dragState.clientY) <= 2 ||
-          (!dx && !dy) ||
-          !dragState.initialPositions.length
-        )
-          return;
-        onBeforeMoveNodes();
-        dragHistoryPushedRef.current = true;
-      }
-      dragMovedRef.current = true;
-      onMoveNodes(dragState.initialPositions.map((p) => ({ id: p.id, x: p.x + dx, y: p.y + dy })));
-      return;
-    }
-    if (panning) {
-      setView((v) => ({
-        ...v,
-        x: panStart.vx + (e.clientX - panStart.mx),
-        y: panStart.vy + (e.clientY - panStart.my),
-      }));
+      applyPointerMove(e.clientX, e.clientY);
     }
   };
 
@@ -306,6 +351,7 @@ export function useCanvasInteractions(opts: UseCanvasInteractionsOptions) {
     wallDraft,
     marqueeDraft,
     mouseWorld,
+    snapGuides,
     handleEscape,
     openClampedContextMenu,
     finalizePointerInteraction,

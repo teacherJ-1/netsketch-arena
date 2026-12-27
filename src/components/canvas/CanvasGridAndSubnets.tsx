@@ -1,8 +1,10 @@
 import React from 'react';
 import { HostNode, RfWall, SubnetZone, VpnTunnel, WallMaterial } from '../../engine/types';
 import { MEDIUM_CATALOG, WALL_CATALOG } from '../../engine/catalog';
+import { discoverOverlayTunnels } from '../../engine/overlayEngine';
 import { useUiStore } from '../../store/uiStore';
 import { getLocalizedSubnetName, getLocalizedWallName } from '../../i18n/detectLocale';
+import type { DrillScope } from './CanvasLinkLayer';
 
 export interface SubnetBoxLayout {
   subnet: SubnetZone;
@@ -26,6 +28,7 @@ interface CanvasGridAndSubnetsProps {
   showSubnets: boolean;
   showRadios: boolean;
   lodCompact: boolean;
+  drillScope?: DrillScope | null;
   subnetBoxes: SubnetBoxLayout[];
   collapsedCidrAnchor: Map<string, CollapsedSubnetAnchor>;
   visibleNodes: HostNode[];
@@ -45,6 +48,7 @@ export const CanvasGridAndSubnets: React.FC<CanvasGridAndSubnetsProps> = React.m
     showSubnets,
     showRadios,
     lodCompact,
+    drillScope,
     subnetBoxes,
     collapsedCidrAnchor,
     visibleNodes,
@@ -63,7 +67,9 @@ export const CanvasGridAndSubnets: React.FC<CanvasGridAndSubnetsProps> = React.m
     return (
       <>
         {showSubnets &&
-          subnetBoxes.map(({ subnet, x, y, w, h, cx, cy, count }) => {
+          subnetBoxes
+            .filter((b) => !drillScope || b.subnet.id === drillScope.sub.id)
+            .map(({ subnet, x, y, w, h, cx, cy, count }) => {
             const subDisplayName = getLocalizedSubnetName(subnet.name, locale);
             if (subnet.collapsed) {
               return (
@@ -82,13 +88,13 @@ export const CanvasGridAndSubnets: React.FC<CanvasGridAndSubnetsProps> = React.m
                     width={220}
                     height={92}
                     rx={16}
-                    fill="#FFFDF7"
+                    fill="var(--canvas-card-bg)"
                     stroke={subnet.color}
                     strokeWidth={3}
                     strokeDasharray="8,4"
                     filter="url(#sketchShadow)"
                   />
-                  <text x={0} y={-14} textAnchor="middle" fontSize={12.5} fontWeight={900} fill="#1F2430">
+                  <text x={0} y={-14} textAnchor="middle" fontSize={12.5} fontWeight={900} fill="var(--ink)">
                     📦 {subDisplayName}
                   </text>
                   <text
@@ -110,8 +116,12 @@ export const CanvasGridAndSubnets: React.FC<CanvasGridAndSubnetsProps> = React.m
               );
             }
 
-            const labelText = `${subnet.asNumber ? `AS${subnet.asNumber} · ` : ''}${subnet.cidr} · ${subDisplayName} (${count})`;
-            const pillW = Math.max(230, Math.round(labelText.length * 7.8 + 46));
+            const fullLabel = `${subnet.asNumber ? `AS${subnet.asNumber} · ` : ''}${subnet.cidr} · ${subDisplayName} (${count})`;
+            const maxPillW = Math.max(185, w - 24);
+            const rawPillW = Math.max(185, Math.round(fullLabel.length * 7.2 + 44));
+            const pillW = Math.min(maxPillW, rawPillW);
+            const maxChars = Math.max(18, Math.floor((pillW - 44) / 7.2));
+            const labelText = fullLabel.length > maxChars ? `${fullLabel.slice(0, maxChars - 1)}…` : fullLabel;
             return (
               <g key={subnet.id}>
                 <rect
@@ -127,6 +137,7 @@ export const CanvasGridAndSubnets: React.FC<CanvasGridAndSubnetsProps> = React.m
                   strokeDasharray="9,6"
                 />
                 <g transform={`translate(${x + 12}, ${y - 12})`}>
+                  <title>{fullLabel}</title>
                   <rect
                     x={0}
                     y={0}
@@ -162,11 +173,11 @@ export const CanvasGridAndSubnets: React.FC<CanvasGridAndSubnetsProps> = React.m
                       width={18}
                       height={18}
                       rx={4}
-                      fill="#f3ead6"
-                      stroke="#242936"
+                      fill="var(--paper-warm)"
+                      stroke="var(--border-ink)"
                       strokeWidth={1.3}
                     />
-                    <text x={9} y={13} textAnchor="middle" fontSize={12} fontWeight={900} fill="#1F2430">
+                    <text x={9} y={13} textAnchor="middle" fontSize={12} fontWeight={900} fill="var(--ink)">
                       −
                     </text>
                   </g>
@@ -207,6 +218,9 @@ export const CanvasGridAndSubnets: React.FC<CanvasGridAndSubnetsProps> = React.m
             })}
 
         {vpnTunnels.map((tun) => {
+          if (drillScope && !drillScope.internalIds.has(tun.peerAId) && !drillScope.internalIds.has(tun.peerBId)) {
+            return null;
+          }
           const a = nodeMap.get(tun.peerAId);
           const b = nodeMap.get(tun.peerBId);
           if (!a || !b) return null;
@@ -239,8 +253,8 @@ export const CanvasGridAndSubnets: React.FC<CanvasGridAndSubnetsProps> = React.m
                   width={156}
                   height={21}
                   rx={8}
-                  fill="#E4F6F2"
-                  stroke="#168A76"
+                  fill="var(--teal-soft)"
+                  stroke="var(--teal)"
                   strokeWidth={1.8}
                 />
                 <text
@@ -249,7 +263,7 @@ export const CanvasGridAndSubnets: React.FC<CanvasGridAndSubnetsProps> = React.m
                   textAnchor="middle"
                   fontSize={10}
                   fontWeight={900}
-                  fill="#0D6354"
+                  fill="var(--teal)"
                   fontFamily="var(--font-mono)"
                 >
                   🔒 {isEn ? 'VPN Tunnel' : 'VPN 加密隧道'} ({tun.cipher})
@@ -259,7 +273,36 @@ export const CanvasGridAndSubnets: React.FC<CanvasGridAndSubnetsProps> = React.m
           );
         })}
 
-        {visibleWalls.map((w) => {
+        {discoverOverlayTunnels(visibleNodes).map((ov) => {
+          const a = [...nodeMap.values()].find((n) => n.ip === ov.localVtepIp) ?? nodeMap.get(ov.peerNodeId);
+          const b = nodeMap.get(ov.peerNodeId);
+          if (!a || !b || a.id === b.id) return null;
+          if (drillScope && !drillScope.internalIds.has(a.id) && !drillScope.internalIds.has(b.id)) return null;
+          const pa = getRenderPos(a);
+          const pb = getRenderPos(b);
+          const mx = (pa.x + pb.x) / 2;
+          const my = Math.max(pa.y, pb.y) + 56;
+          return (
+            <g key={`ov-${ov.id}`} style={{ pointerEvents: 'none' }}>
+              <path
+                d={`M ${pa.x} ${pa.y} Q ${mx} ${my} ${pb.x} ${pb.y}`}
+                fill="none"
+                stroke="#7C3AED"
+                strokeWidth={2.4}
+                strokeDasharray="6,4"
+                strokeOpacity={0.8}
+              />
+              <g transform={`translate(${mx}, ${(pa.y + pb.y) / 4 + my / 2})`}>
+                <rect x={-64} y={-10} width={128} height={19} rx={7} fill="var(--paper-card)" stroke="#7C3AED" strokeWidth={1.5} />
+                <text x={0} y={3} textAnchor="middle" fontSize={9.5} fontWeight={800} fill="#7C3AED" fontFamily="var(--font-mono)">
+                  {ov.type === 'vxlan' ? `VXLAN VNI ${ov.vniOrLabel}` : `MPLS LSP ${ov.vniOrLabel}`}
+                </text>
+              </g>
+            </g>
+          );
+        })}
+
+        {(!drillScope ? visibleWalls : []).map((w) => {
           const meta = WALL_CATALOG[w.material];
           const isSel = selectedWallId === w.id;
           const mx = (w.x1 + w.x2) / 2;
@@ -300,11 +343,11 @@ export const CanvasGridAndSubnets: React.FC<CanvasGridAndSubnetsProps> = React.m
                   width={104}
                   height={20}
                   rx={6}
-                  fill="#FFFDF7"
-                  stroke={isSel ? '#2563EB' : '#1F2430'}
+                  fill="var(--canvas-card-bg)"
+                  stroke={isSel ? 'var(--blue)' : 'var(--border-ink)'}
                   strokeWidth={1.6}
                 />
-                <text x={0} y={3} textAnchor="middle" fontSize={9.5} fontWeight={900} fill="#1F2430">
+                <text x={0} y={3} textAnchor="middle" fontSize={9.5} fontWeight={900} fill="var(--ink)">
                   {w.material === 'metal_shield' ? '🛡️' : '🧱'} {getLocalizedWallName(w.name, w.material, locale).slice(0, 10)} -{w.attenuationDb}dB
                 </text>
               </g>

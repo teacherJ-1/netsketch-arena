@@ -1,6 +1,6 @@
 {
   "name": "netsketch-arena",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "author": "teacherJ-1",
   "description": "Sketchbook-styled interactive desktop sandbox for network protocols, real cryptography (OpenSSL/BoringSSL + GB/T SM2/SM3/SM4), Red vs Blue exercises, and standard Wireshark .pcap export.",
   "main": "electron/main.cjs",
@@ -20,6 +20,7 @@
     "test:coverage": "vitest run --coverage",
     "check": "npm run lint && npm run typecheck && npm test",
     "test:e2e": "node tests/e2e/e2e.electron.mjs",
+    "audit": "npm audit --audit-level=high",
     "pack:portable": "node scripts/build_standalone_exe.mjs",
     "prepare": "husky"
   },

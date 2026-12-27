@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Plus } from 'lucide-react';
 import { HostNode, HttpServiceRoute } from '../../engine/types';
 import { defaultPipelineRegistry } from '../../engine/pipeline/registry';
 import { useBi } from '../../i18n';
+import { HostOverlaySection } from './HostOverlaySection';
 
 const ALL_STAGES = [
   { id: 'l2_vlan_dai', en: 'L2 VLAN / DAI', zh: 'L2 VLAN / DAI' },
@@ -32,7 +33,7 @@ export const HostServicesTab: React.FC<HostServicesTabProps> = ({ node, allNodes
   const [routeBody, setRouteBody] = useState('{"secret":"flag{netsketch}"}');
 
   const activeStages =
-    node.customStageIds && node.customStageIds.length > 0
+    node.customStageIds !== undefined
       ? node.customStageIds
       : defaultPipelineRegistry.getStageIdsForNode(node);
 
@@ -135,7 +136,7 @@ export const HostServicesTab: React.FC<HostServicesTabProps> = ({ node, allNodes
             </button>
           </div>
           {node.sessionTable && node.sessionTable.length > 0 && (
-            <div className="mono-box mono-xs" style={{ background: '#E6F7F1' }}>
+            <div className="mono-box mono-xs" style={{ background: 'var(--teal-soft)' }}>
               <div className="row-between">
                 <b>
                   {bi(
@@ -271,6 +272,8 @@ export const HostServicesTab: React.FC<HostServicesTabProps> = ({ node, allNodes
         </div>
       )}
 
+      <HostOverlaySection node={node} allNodes={allNodes} onUpdateNode={onUpdateNode} />
+
       {/* 9-Stage Pipeline Composer & Micro-Script Status */}
       <div className="sketch-card stack-xs">
         <div className="section-label">
@@ -280,9 +283,18 @@ export const HostServicesTab: React.FC<HostServicesTabProps> = ({ node, allNodes
               `节点数据包管线自由组装 (${activeStages.length}/9 阶段)`
             )}
           </span>
+          {node.customStageIds !== undefined && (
+            <button
+              className="sketch-btn sm"
+              style={{ padding: '1px 6px', fontSize: 10 }}
+              onClick={() => onUpdateNode(node.id, { customStageIds: undefined })}
+            >
+              {bi('Reset', '恢复默认')}
+            </button>
+          )}
         </div>
         {node.microScript && (
-          <div className="mono-box mono-xs row-between" style={{ background: '#F3ECFB' }}>
+          <div className="mono-box mono-xs row-between">
             <b>
               {bi(
                 `Micro-Script Mounted (${node.microScript.split('\n').length} lines)`,
@@ -299,7 +311,12 @@ export const HostServicesTab: React.FC<HostServicesTabProps> = ({ node, allNodes
           </div>
         )}
         <div className="stack-xs">
-          {ALL_STAGES.map((st) => {
+          {[
+            ...activeStages
+              .map((sid) => ALL_STAGES.find((st) => st.id === sid))
+              .filter((st): st is (typeof ALL_STAGES)[number] => Boolean(st)),
+            ...ALL_STAGES.filter((st) => !activeStages.includes(st.id)),
+          ].map((st) => {
             const idx = activeStages.indexOf(st.id);
             const checked = idx >= 0;
             return (
@@ -309,12 +326,12 @@ export const HostServicesTab: React.FC<HostServicesTabProps> = ({ node, allNodes
                 style={{
                   padding: '2px 5px',
                   borderRadius: 5,
-                  background: checked ? '#EEF5FF' : 'transparent',
+                  background: checked ? 'var(--paper-warm)' : 'transparent',
                 }}
               >
                 <label className="row-xs" style={{ cursor: 'pointer' }}>
                   <input type="checkbox" checked={checked} onChange={() => toggleStage(st.id)} />
-                  <span>{bi(st.en, st.zh)}</span>
+                  <span>{checked ? `#${idx + 1} ` : ''}{bi(st.en, st.zh)}</span>
                 </label>
                 {checked && (
                   <div className="row-xs" style={{ gap: 2 }}>

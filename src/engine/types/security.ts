@@ -27,7 +27,7 @@ export interface FirewallRule {
   sourceIp: string;
   dstIp?: string;
   protocol: AppProtocol | 'ANY';
-  port: number | 'ANY';
+  port: number | 'ANY' | `${number}-${number}`;
   connState?: 'ANY' | 'NEW' | 'ESTABLISHED';
   enabled: boolean;
   comment: string;
@@ -80,6 +80,116 @@ export interface TlsCertificate {
   revoked?: boolean;
   fingerprint?: string;
   pinnedFingerprint?: string; // Enable Certificate Pinning against rogue CA MITM!
+}
+
+export type DpiAction = 'ALLOW' | 'DROP' | 'RST_INJECT' | 'THROTTLE_QOS' | 'ACTIVE_PROBE' | 'BLACKHOLE_DST';
+
+export interface CustomDpiRule {
+  id: string;
+  name: string;
+  enabled: boolean;
+  priority: number;
+  transport: 'ANY' | 'TCP' | 'UDP' | 'RAW';
+  dstPort?: number;
+  /** Optional raw byte offset + hex pattern (supports ?? wildcards, e.g. "01000000" or "c0????0001") */
+  byteOffset?: number;
+  hexPattern?: string;
+  /** Optional ASCII/UTF-8 regex matched against packet bytes */
+  asciiRegex?: string;
+  minLength?: number;
+  maxLength?: number;
+  minEntropy?: number;
+  maxEntropy?: number;
+  minPopcount?: number;
+  maxPopcount?: number;
+  ja4Prefix?: string;
+  minFlowPackets?: number;
+  action: DpiAction;
+  comment?: string;
+}
+
+export interface UsenixExemptionConfig {
+  /** Ex1: Avg bit popcount per byte window for fully-encrypted random traffic (Wu et al. USENIX '23: 3.4 .. 4.6) */
+  popcountMin: number;
+  popcountMax: number;
+  /** Ex2: First N bytes all printable ASCII (0x20..0x7E) -> exempt (default 6) */
+  firstNPrintable: number;
+  /** Ex3: Overall printable ASCII ratio > threshold -> exempt (default 0.50) */
+  printableRatioMin: number;
+  /** Ex4: Contiguous printable ASCII run >= N bytes -> exempt (default 20) */
+  contiguousPrintableMin: number;
+  /** Ex5: Standard TLS (16 03 01..03) or HTTP verb prefix -> exempt (default true) */
+  exemptStandardTlsHttp: boolean;
+}
+
+export interface DpiFirewallConfig {
+  enabled: boolean;
+  profileName?: string;
+  /** Inspect real parsed TLS ClientHello SNI / HTTP Host and inject forged TCP RST */
+  sniInspection: boolean;
+  blockedSniPatterns: string[];
+  /** Enforce browser JA4 TLS ClientHello fingerprints parsed from raw bytes */
+  ja4StrictFilter: boolean;
+  ja4BlockedPrefixes?: string[];
+  /** USENIX Security '23 byte-level fully-encrypted traffic detector (Popcount + Exemptions #1-#5 + Entropy) */
+  entropyFilter: boolean;
+  entropyThreshold: number; // e.g. 7.82 bits/byte
+  usenix?: UsenixExemptionConfig;
+  /** Real active probing against destination HostNode services/httpRoutes/tlsCert -> blackholes exposed proxies */
+  activeProbing: boolean;
+  blackholeDurationTicks?: number;
+  /** Detect QUIC RFC 9000 Initial long headers (0xC0 00 00 00 01) on UDP */
+  blockQuicUdp: boolean;
+  /** Detect WireGuard Type 1 Initiation bytes (0x01 00 00 00, len=148) on UDP */
+  blockWireguardSig: boolean;
+  /** Detect & poison plaintext UDP/53 DNS wire queries */
+  dnsPoisoning: boolean;
+  poisonedRedirectIp?: string;
+  /** Detect TLS-in-TLS double handshake burst patterns across multi-packet flow history */
+  detectTlsInTls?: boolean;
+  /** Unlimited user-defined byte-offset / JA4 / entropy / flow DPI rules */
+  customRules?: CustomDpiRule[];
+  /** Optional sandboxed JS DPI inspector: function body receiving (bytes, stats, tls, flow, meta) */
+  customScript?: string;
+}
+
+export interface CustomProtocolSpec {
+  id: string;
+  name: string;
+  author?: string;
+  transport: 'TCP' | 'UDP' | 'ICMP_TUNNEL' | 'DNS_TUNNEL';
+  defaultPort: number;
+  cipher: CryptoAlgorithm;
+  handshakeRtts: number; // 0..3
+  headerOverheadBytes: number; // 0..256
+  paddingStrategy: 'none' | 'fixed_64' | 'random_uniform' | 'tls_record_mimic';
+  multiplexing: 'none' | 'smux' | 'quic_streams';
+  mimicry: 'none' | 'tls13_chrome_sni' | 'http3_quic' | 'https_websocket' | 'dns_over_https';
+  sniDomain?: string;
+  activeProbeFallback: 'reset' | 'silent_drop' | 'decoy_https_reality';
+  antiReplay: boolean;
+  forwardSecrecy: boolean;
+  magicPrefixHex?: string;
+  notes?: string;
+}
+
+export interface ProtocolBenchmarkReport {
+  protocolName: string;
+  wireBytes: number;
+  payloadBytes: number;
+  goodputRatio: number; // 0..1
+  overheadPercent: number;
+  firstByteLatencyMs: number;
+  shannonEntropyBits: number; // real 0..8 bits/byte
+  securityScore: number; // 0..100
+  dpiEvasionScore: number; // 0..100
+  activeProbeSurvived: boolean;
+  dpiChecks: Array<{
+    rule: string;
+    passed: boolean;
+    detail: string;
+  }>;
+  verdict: 'PRODUCTION_READY' | 'HARDEN_RECOMMENDED' | 'BLOCKED_BY_DPI';
 }
 
 export interface MitmRule {

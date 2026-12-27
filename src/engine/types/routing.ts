@@ -26,11 +26,32 @@ export interface MacTableEntry {
 
 export interface NatEntry {
   id: string;
+  kind?: 'SNAT' | 'DNAT';
   insideLocal: string;
   insideGlobal: string;
   outsideDst: string;
   protocol: string;
   createdAt: number;
+}
+
+export interface DnatRule {
+  id: string;
+  externalPort: number;
+  internalIp: string;
+  internalPort: number;
+  protocol: 'TCP' | 'UDP' | 'ANY';
+  enabled: boolean;
+  comment?: string;
+}
+
+export interface OverlayTunnel {
+  id: string;
+  type: 'vxlan' | 'mpls';
+  peerNodeId: string;
+  vniOrLabel: number;
+  localVtepIp: string;
+  remoteVtepIp: string;
+  active: boolean;
 }
 
 export interface OspfLsaEntry {
@@ -65,10 +86,14 @@ export interface BgpPeerConfig {
   peerNodeId: string;
   peerAs: number;
   relationship: BgpRelationship;
-  enforceValleyFree: boolean; // true = Gao-Rexford strict (blocks route leaks); false = reproduces Verizon-style route leak!
-  importLocalPref?: number; // Default: customer=200, peer=100, provider=50
-  exportAsPathPrepend?: number; // Prepend own AS N times on export for traffic engineering
-  acceptRtbhCommunity?: boolean; // Honor 65535:666 RTBH blackhole scrubbing community
+  enforceValleyFree: boolean;
+  importLocalPref?: number;
+  exportAsPathPrepend?: number;
+  exportMed?: number;
+  isRouteReflectorClient?: boolean;
+  routeMapAllowPrefixes?: string[];
+  routeMapDenyPrefixes?: string[];
+  acceptRtbhCommunity?: boolean;
   deniedPrefixes?: string[];
 }
 
@@ -79,6 +104,10 @@ export interface BgpRouteEntry {
   nextHopIp: string;
   nextHopNodeId: string;
   localPref: number;
+  med?: number;
+  learnedVia?: 'eBGP' | 'iBGP';
+  originatorId?: string;
+  clusterList?: string[];
   rpkiStatus: 'VALID' | 'INVALID' | 'UNKNOWN';
   hijacked?: boolean;
   communities?: string[];

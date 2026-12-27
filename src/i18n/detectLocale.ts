@@ -67,6 +67,10 @@ export const EN_PRESET_TITLES: Record<string, string> = {
   'global-anycast-ecmp-lab': 'Global Anycast 1.1.1.1 + ECMP + Session Hijack',
   'bgp-route-leak-rtbh': 'Classic Incident: BGP Route Leak + RTBH Scrubbing',
   'dmz-multinic-pki': 'Tri-Zone Multi-NIC Firewall + PKI Trust Chain',
+  'des-distributed-crack': 'Open Challenge: 128B DES Secret-Key Environment',
+  'blank-redblue-arena': 'Blank Red-Blue Penetration Arena (Build & Duel)',
+  'enterprise-zero-trust-cyberrange': 'Enterprise Zero-Trust Cyber Range (Red Team vs SOC)',
+  'gfw-dpi-circumvention-lab': 'National Stateful DPI (GFW-Class) & VPN Tunnel Lab',
   'enterprise-arena': 'Enterprise Multi-Subnet Red vs Blue Arena',
   'enterprise-redblue': 'Enterprise Multi-Subnet Red vs Blue Arena',
   'ospf-stp-backbone': 'OSPF Redundant Backbone + 802.1D STP',
@@ -82,6 +86,10 @@ export const EN_PRESET_SUBTITLES: Record<string, string> = {
   'global-anycast-ecmp-lab': '1.1.1.1 Global Anycast · 5-Tuple ECMP · OSPF Stub · Cookie Session Hijack',
   'bgp-route-leak-rtbh': 'Gao-Rexford Route Leak · Link Congestion Heatmap · RTBH 65535:666 · Chaos Assertions',
   'dmz-multinic-pki': 'LAN / DMZ / WAN Multi-NIC Stateful Firewall · SYN Cookie · TLS Cert Chain & CRL',
+  'des-distributed-crack': 'Problem & Real Network Only · Blank Programmable Nodes · Invent Your Own Architecture + LAN Join',
+  'blank-redblue-arena': 'Free Prep Architecture · Real Linux/NetOps Shell · Fog of War · Crown Jewel Flag Defense',
+  'enterprise-zero-trust-cyberrange': 'Edge WAF/CDN · DMZ Honeypot · Core NGFW DPI+IPS · AD/Kerberos/PKI · Crown Vault KMS',
+  'gfw-dpi-circumvention-lab': 'SNI RST · Entropy DPI · Active Probe · DNS Poisoning · VLESS / TUIC / Mieru / Custom Protocol',
   'enterprise-arena': 'Dual-Subnet OSPF+NAT · Firewall IDS · ARP MITM Drill',
   'ospf-stp-backbone': 'L3 Dynamic OSPF Convergence · L2 STP Root Bridge · NAT Gateway',
   'all-protocol-iot': 'Zigbee + BLE + Wi-Fi 7 + 5G NR + LoRaWAN + RF Wall Attenuation',
@@ -98,6 +106,14 @@ export const EN_PRESET_DESCRIPTIONS: Record<string, string> = {
     'Reproduces a real-world ISP route leak: AS65300 disables Valley-Free policy causing congestion tail drops; enable anti-leak or trigger RTBH 65535:666 scrubbing.',
   'dmz-multinic-pki':
     'Tri-zone firewall with eth0/eth1/wan0 NICs and stateful Conntrack, plus a DMZ payment gateway protected by PKI certificate pinning and CRL drills.',
+  'des-distributed-crack':
+    'Open-ended challenge arena: only the neutral Contest Judge holds the 128B DES ciphertext and verifies answers. All contestant, cloud, and volunteer nodes start blank for you to program any architecture (Master-Worker, Relay Tree, P2P, custom Anti-Cheat) plus real LAN device joining.',
+  'blank-redblue-arena':
+    'Purpose-built LAN Red vs Blue penetration-testing sandbox: Blue architects & hardens an enterprise VPC protecting Crown-Vault-Srv from scratch during Prep while Red builds external staging, then both clash in real time under Fog of War.',
+  'enterprise-zero-trust-cyberrange':
+    'Production-grade Fortune-500 Zero-Trust Cyber Range with Edge WAF/CDN, DMZ API/Honeypot, Core NGFW Stateful DPI+IPS, Internal AD/Kerberos/PKI, and Crown Vault KMS. Export real nftables/Suricata/Nginx configs or seal into an encrypted cross-network challenge.',
+  'gfw-dpi-circumvention-lab':
+    'Carrier/National-scale Stateful DPI gateway lab modeling SNI RST injection, JA4 filtering, high-entropy traffic detection, active probing, WireGuard signature blocking, and DNS poisoning. Benchmark VLESS-Reality, TUIC, Mieru, Hysteria2, AmneziaWG, DoH, or your own Custom Protocol live.',
   'enterprise-arena':
     'Includes 192.168.10.0/24 Office LAN and 10.0.20.0/24 Core Server Zone with full TCP/TLS handshakes, NAT translation, and Red vs Blue drills.',
   'ospf-stp-backbone':
@@ -121,6 +137,8 @@ export const EN_SUBNET_NAMES: Record<string, string> = {
   '双活 ECMP 骨干区 (OSPF Area 0)': 'Active-Active ECMP Backbone (OSPF Area 0)',
   '美西 Anycast PoP (AS65031)': 'US-West Anycast PoP (AS65031)',
   '欧洲 Anycast PoP (AS65032)': 'Europe Anycast PoP (AS65032)',
+  '美西 Anycast PoP (Area 0)': 'US-West Anycast PoP (Area 0)',
+  '欧洲 Anycast PoP (Area 1 Stub)': 'Europe Anycast PoP (Area 1 Stub)',
   '企业内网 Trust (eth0)': 'Corporate LAN Trust (eth0)',
   '隔离停火区 DMZ (eth1)': 'Isolated DMZ Zone (eth1)',
   '公网 Untrust (wan0)': 'Public WAN Untrust (wan0)',
@@ -142,6 +160,18 @@ export const EN_SUBNET_NAMES: Record<string, string> = {
   '云原生集群 VPC': 'Cloud-Native VPC',
   清洗中心骨干: 'Scrubbing Center Backbone',
   '清洗中心骨干 AS': 'Scrubbing Center AS',
+  '公网裁判与云主机区 (Public Cloud)': 'Judge & Cloud VPS Zone (Public Cloud)',
+  '互联网骨干与窃听威胁区 (ISP)': 'Internet Backbone & MITM Zone (ISP)',
+  '参赛者与志愿者家庭网 A (Home NAT)': 'Contestant & Volunteer Home LAN A (NAT)',
+  '互联网志愿者集群 B (Remote NAT)': 'Remote Volunteer Cluster B (NAT)',
+  '蓝方大厂内网布防区 (Blue Corp VPC)': 'Blue Enterprise VPC (Defense Zone)',
+  '红方专业渗透阵地 (Red External Rig)': 'Red External Pentest Rig (Attack Zone)',
+  '公网渗透攻击区 (External Internet)': 'External Internet (Red Team Staging)',
+  '大厂边界 DMZ 隔离区 (Edge & DMZ)': 'Enterprise Edge & DMZ Zone',
+  '零信任核心生产内网 (Zero-Trust Core)': 'Zero-Trust Production Core VPC',
+  '受限接入网 (Restricted Access AS65110)': 'Restricted Access Network (AS65110)',
+  '国际出口状态 DPI 网关 (National DPI AS65200)': 'National Stateful DPI Border (AS65200)',
+  '海外自由互联网节点 (Overseas Relay AS65300)': 'Overseas Relay & Exit VPS (AS65300)',
 };
 
 export const EN_WALL_NAMES: Record<string, string> = {

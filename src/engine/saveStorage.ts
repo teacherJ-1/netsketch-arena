@@ -47,7 +47,8 @@ export async function saveScenarioSlot(slot: SavedScenarioSlot): Promise<SavedSc
     updatedAt: Date.now(),
   };
   if (typeof window !== 'undefined' && window.netSketchBridge?.writeSave) {
-    await window.netSketchBridge.writeSave(normalized);
+    const res = (await window.netSketchBridge.writeSave(normalized)) as { ok?: boolean; error?: string } | undefined;
+    if (res && res.ok === false) throw new Error(res.error || 'SAVE_WRITE_FAILED');
     return normalized;
   }
   const list = readLocalSlots().filter((s) => s.id !== normalized.id);
@@ -58,7 +59,8 @@ export async function saveScenarioSlot(slot: SavedScenarioSlot): Promise<SavedSc
 
 export async function deleteScenarioSlot(id: string): Promise<void> {
   if (typeof window !== 'undefined' && window.netSketchBridge?.deleteSave) {
-    await window.netSketchBridge.deleteSave(id);
+    const res = (await window.netSketchBridge.deleteSave(id)) as { ok?: boolean; error?: string } | undefined;
+    if (res && res.ok === false) throw new Error(res.error || 'SAVE_DELETE_FAILED');
     return;
   }
   const list = readLocalSlots().filter((s) => s.id !== id);
@@ -67,7 +69,8 @@ export async function deleteScenarioSlot(id: string): Promise<void> {
 
 export async function persistAutosave(snapshot: AutosaveSnapshot): Promise<void> {
   if (typeof window !== 'undefined' && window.netSketchBridge?.saveAutosave) {
-    await window.netSketchBridge.saveAutosave(snapshot);
+    const res = (await window.netSketchBridge.saveAutosave(snapshot)) as { ok?: boolean; error?: string } | undefined;
+    if (res && res.ok === false) throw new Error(res.error || 'AUTOSAVE_FAILED');
     return;
   }
   try {

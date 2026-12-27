@@ -16,6 +16,8 @@ import { computeEffectiveLinks } from '../engine/routerEngine';
 import { convergeOspfNetwork } from '../engine/routingProtocolEngine';
 import { convergeBgpInternet } from '../engine/bgpEngine';
 import { ensureNodeInterfaces } from '../engine/migrations';
+import { clearSealedChallengeRuntime } from '../engine/arena/sealedVaultRuntime';
+import { clearDpiRuntimeState } from '../engine/dpi/gfwUsenixEngine';
 import { cloneData, useTopologyStore } from '../store/topologyStore';
 import { useSessionStore } from '../store/sessionStore';
 import { useUiStore } from '../store/uiStore';
@@ -66,6 +68,8 @@ export function useTopologyEditing(opts: UseTopologyEditingOptions = {}) {
       const ui = useUiStore.getState();
 
       topo.setActivePresetId(preset.id);
+      clearSealedChallengeRuntime();
+      clearDpiRuntimeState();
       onPresetLoaded?.();
       topo.setSubnets(cloned.subnets);
       topo.setNodes(res.nodes);
@@ -83,6 +87,8 @@ export function useTopologyEditing(opts: UseTopologyEditingOptions = {}) {
       ui.setSelectedLinkId(null);
       ui.setSelectedWallId(null);
       ui.setAutoBattle(false);
+      ui.setCanvasViewMode('flat');
+      ui.setDrillDownSubnetId(null);
       topo.bumpScenarioLoadKey();
       topo.markDirty();
       const locName = getLocalizedPresetName(preset.id, preset.name, ui.locale);
@@ -123,7 +129,7 @@ export function useTopologyEditing(opts: UseTopologyEditingOptions = {}) {
         active: true,
         jammed: false,
         portMode: 'access',
-        ospfCost: Math.max(1, Math.round(1000 / Math.max(1, meta.bandwidthMbps))),
+        ospfCost: Math.max(1, Math.min(65535, Math.round(100000 / Math.max(1, meta.bandwidthMbps)))),
       },
     ]);
     topo.markDirty();
@@ -251,17 +257,32 @@ export function useTopologyEditing(opts: UseTopologyEditingOptions = {}) {
   const handleSelectNode = useCallback((id: string | null) => {
     const ui = useUiStore.getState();
     ui.setSelectedNodeId(id);
-    if (id) ui.setSelectedLinkId(null);
+    if (id) {
+      ui.setSelectedLinkId(null);
+      ui.setSelectedWallId(null);
+    }
   }, []);
 
   const handleSelectLink = useCallback((id: string | null) => {
     const ui = useUiStore.getState();
     ui.setSelectedLinkId(id);
-    if (id) ui.setDockTab('host');
+    if (id) {
+      ui.setSelectedNodeId(null);
+      ui.setSelectedNodeIds([]);
+      ui.setSelectedWallId(null);
+      ui.setDockTab('host');
+    }
   }, []);
 
   const handleSelectWall = useCallback((id: string | null) => {
-    useUiStore.getState().setSelectedWallId(id);
+    const ui = useUiStore.getState();
+    ui.setSelectedWallId(id);
+    if (id) {
+      ui.setSelectedNodeId(null);
+      ui.setSelectedNodeIds([]);
+      ui.setSelectedLinkId(null);
+      ui.setDockTab('host');
+    }
   }, []);
 
   const handleMoveNodes = useCallback((moves: { id: string; x: number; y: number }[]) => {

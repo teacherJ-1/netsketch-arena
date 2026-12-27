@@ -8,13 +8,35 @@ export type AppProtocol =
   | 'DHCP'
   | 'HTTP'
   | 'HTTPS'
+  | 'HTTP3'
+  | 'QUIC'
+  | 'GRPC'
+  | 'WEBSOCKET'
+  | 'DOH'
+  | 'DOT'
   | 'SSH'
+  | 'SMB'
+  | 'LDAP'
+  | 'KERBEROS'
+  | 'RDP'
   | 'MQTT'
   | 'CoAP'
   | 'TCP'
   | 'UDP'
   | 'OSPF'
   | 'BGP'
+  | 'VXLAN'
+  | 'GRE'
+  | 'VLESS'
+  | 'TUIC'
+  | 'MIERU'
+  | 'HYSTERIA2'
+  | 'TROJAN'
+  | 'SHADOWSOCKS'
+  | 'ANYTLS'
+  | 'WIREGUARD'
+  | 'AMNEZIAWG'
+  | 'IPSEC'
   | 'CUSTOM';
 
 export interface CustomWirePacket {
@@ -110,6 +132,8 @@ export interface SimPacket {
   wirePacket?: CustomWirePacket;
   pipelineTrace?: string[];
   extraLatencyMs?: number;
+  customProtocolId?: string;
+  sniHost?: string;
 }
 
 export interface BattleEvent {

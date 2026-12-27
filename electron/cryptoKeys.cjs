@@ -9,6 +9,13 @@ const MAX_NONCE_WINDOW = 1000;
 const MAX_TRACKED_HOSTS = 256;
 const MAX_PAIR_SECRETS = 512;
 
+function strictHexToBuf(hex) {
+  if (typeof hex !== 'string') return null;
+  if (hex.length === 0) return Buffer.alloc(0);
+  if (hex.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(hex)) return null;
+  return Buffer.from(hex, 'hex');
+}
+
 const SUPPORTED_HASHES = new Set(nodeCrypto.getHashes());
 const SUPPORTED_CIPHERS = new Set(nodeCrypto.getCiphers());
 module.exports = function createKeys() {
@@ -17,26 +24,30 @@ module.exports = function createKeys() {
   const wireKeyStore = new Map(); // LRU Map
   const receiverSeenNonces = new Map(); // receiverId -> Map<nonceHex, true> (LRU FIFO)
 
-  function getOrCreateHostKeyBundle(hostId) {
+  function getOrCreateHostKeyBundle(hostId, opts = {}) {
     const id = hostId || 'default-host';
+    let bundle;
     if (hostKeys.has(id)) {
-      const value = hostKeys.get(id);
+      bundle = hostKeys.get(id);
       hostKeys.delete(id);
-      hostKeys.set(id, value);
-      return value;
+      hostKeys.set(id, bundle);
+    } else {
+      const x25519 = nodeCrypto.generateKeyPairSync('x25519');
+      const ed25519 = nodeCrypto.generateKeyPairSync('ed25519');
+      const ecdsa = nodeCrypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+      const pubDer = ed25519.publicKey.export({ type: 'spki', format: 'der' });
+      const fp = nodeCrypto.createHash('sha256').update(pubDer).digest('hex').slice(0, 16).toUpperCase();
+      bundle = { rsa: null, x25519, ed25519, ecdsa, fingerprint: fp };
+      hostKeys.set(id, bundle);
+      while (hostKeys.size > MAX_TRACKED_HOSTS) hostKeys.delete(hostKeys.keys().next().value);
     }
-    const rsa = nodeCrypto.generateKeyPairSync('rsa', {
-      modulusLength: 2048,
-      publicKeyEncoding: { type: 'spki', format: 'pem' },
-      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
-    });
-    const x25519 = nodeCrypto.generateKeyPairSync('x25519');
-    const ed25519 = nodeCrypto.generateKeyPairSync('ed25519');
-    const ecdsa = nodeCrypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
-    const fp = nodeCrypto.createHash('sha256').update(rsa.publicKey).digest('hex').slice(0, 16).toUpperCase();
-    const bundle = { rsa, x25519, ed25519, ecdsa, fingerprint: fp };
-    hostKeys.set(id, bundle);
-    while (hostKeys.size > MAX_TRACKED_HOSTS) hostKeys.delete(hostKeys.keys().next().value);
+    if (opts.needRsa && !bundle.rsa) {
+      bundle.rsa = nodeCrypto.generateKeyPairSync('rsa', {
+        modulusLength: 2048,
+        publicKeyEncoding: { type: 'spki', format: 'pem' },
+        privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+      });
+    }
     return bundle;
   }
 
@@ -81,8 +92,14 @@ module.exports = function createKeys() {
     }
     const value = new Map();
     receiverSeenNonces.set(id, value);
-    while (receiverSeenNonces.size > MAX_TRACKED_HOSTS)
-      receiverSeenNonces.delete(receiverSeenNonces.keys().next().value);
+    while (receiverSeenNonces.size > MAX_TRACKED_HOSTS) {
+      const evictedHost = receiverSeenNonces.keys().next().value;
+      receiverSeenNonces.delete(evictedHost);
+      // Fail-closed: cascade-evict any envelope keys belonging to a receiver whose nonce window was evicted
+      for (const [envId, meta] of wireKeyStore.entries()) {
+        if (meta && meta.receiverId === evictedHost) wireKeyStore.delete(envId);
+      }
+    }
     return value;
   }
 
@@ -142,13 +159,17 @@ module.exports = function createKeys() {
   function verifyBuffer(wireBuf, senderId, receiverId, signatureMode, signatureHex) {
     if (!signatureMode || signatureMode === 'none') return true;
     try {
-      const sigBuf = Buffer.from(String(signatureHex || ''), 'hex');
+      const sigBuf = strictHexToBuf(typeof signatureHex === 'string' ? signatureHex : '');
+      if (!sigBuf || sigBuf.length === 0) return false;
+      const id = senderId || 'default-send';
       if (signatureMode === 'ed25519') {
-        const sender = getOrCreateHostKeyBundle(senderId || 'default-send');
+        const sender = hostKeys.get(id);
+        if (!sender) return false;
         return verifyPayload(nodeCrypto, wireBuf, sender.ed25519.publicKey, sigBuf, 'ed25519');
       }
       if (signatureMode === 'ecdsa-p256') {
-        const sender = getOrCreateHostKeyBundle(senderId || 'default-send');
+        const sender = hostKeys.get(id);
+        if (!sender) return false;
         return verifyPayload(nodeCrypto, wireBuf, sender.ecdsa.publicKey, sigBuf, 'ecdsa-p256');
       }
       if (signatureMode === 'hmac-sha256') {
@@ -175,6 +196,7 @@ module.exports = function createKeys() {
   }
 
   function decryptChaCha(key, nonce, wireBuf, tag) {
+    if (tag.length !== 16) throw new Error('Invalid ChaCha20-Poly1305 authTag length (expected 16 bytes)');
     if (SUPPORTED_CIPHERS.has('chacha20-poly1305')) {
       const decipher = nodeCrypto.createDecipheriv('chacha20-poly1305', key, nonce, { authTagLength: 16 });
       decipher.setAuthTag(tag);
@@ -184,5 +206,5 @@ module.exports = function createKeys() {
     return Buffer.from(chacha20poly1305(key, nonce).decrypt(combined));
   }
 
-  return { getOrCreateHostKeyBundle, lruSetKey, lruGetKey, getNonceWindow, recordSeenNonce, computeHash, signBuffer, verifyBuffer, encryptChaCha, decryptChaCha, wireKeyStore, receiverSeenNonces };
+  return { getOrCreateHostKeyBundle, lruSetKey, lruGetKey, strictHexToBuf, getNonceWindow, recordSeenNonce, computeHash, signBuffer, verifyBuffer, encryptChaCha, decryptChaCha, wireKeyStore, receiverSeenNonces };
 };

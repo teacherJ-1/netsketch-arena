@@ -50,31 +50,50 @@ export function computeStpTopology(
   const visited = new Set<string>();
   const treeLinks = new Set<string>();
 
+  const swMap = new Map(switches.map((s) => [s.id, s]));
+  const bridgeRank = (id: string): string => {
+    const sw = swMap.get(id);
+    const prio = String(sw?.bridgePriority ?? 32768).padStart(6, '0');
+    return `${prio}:${sw?.mac ?? id}`;
+  };
+
   const runSptFrom = (startId: string) => {
     const dist = new Map<string, number>([[startId, 0]]);
-    const parentLink = new Map<string, string>();
+    const parentLink = new Map<string, { linkId: string; senderRank: string }>();
     const localVisited = new Set<string>();
 
     while (true) {
       let u: string | null = null;
       let bestD = Infinity;
+      let bestRank = '';
       for (const [id, d] of dist.entries()) {
-        if (!localVisited.has(id) && d < bestD) {
+        if (localVisited.has(id)) continue;
+        const rank = bridgeRank(id);
+        if (d < bestD || (d === bestD && rank < bestRank)) {
           bestD = d;
+          bestRank = rank;
           u = id;
         }
       }
       if (!u) break;
       localVisited.add(u);
       visited.add(u);
-      if (parentLink.has(u)) treeLinks.add(parentLink.get(u)!);
+      const chosenParent = parentLink.get(u);
+      if (chosenParent) treeLinks.add(chosenParent.linkId);
 
+      const uRank = bridgeRank(u);
       for (const e of swAdj.get(u) || []) {
         if (localVisited.has(e.to)) continue;
         const alt = bestD + e.cost;
-        if (alt < (dist.get(e.to) ?? Infinity)) {
+        const prevD = dist.get(e.to) ?? Infinity;
+        const prevParent = parentLink.get(e.to);
+        const betterTie =
+          alt === prevD &&
+          prevParent &&
+          (uRank < prevParent.senderRank || (uRank === prevParent.senderRank && e.linkId < prevParent.linkId));
+        if (alt < prevD || betterTie) {
           dist.set(e.to, alt);
-          parentLink.set(e.to, e.linkId);
+          parentLink.set(e.to, { linkId: e.linkId, senderRank: uRank });
         }
       }
     }
@@ -88,7 +107,6 @@ export function computeStpTopology(
   const blockedLinkIds: string[] = [];
   const stormLinkIds: string[] = [];
   const stormNodeSet = new Set<string>();
-  const swMap = new Map(switches.map((s) => [s.id, s]));
 
   for (const id of swLinkIds) {
     if (!treeLinks.has(id)) {
@@ -108,10 +126,15 @@ export function computeStpTopology(
   const broadcastStorm = stormLinkIds.length > 0;
 
   return {
-    links: links.map((l) => ({
-      ...l,
-      stpState: blockedSet.has(l.id) ? 'blocking' : 'forwarding',
-    })),
+    links: links.map((l) => {
+      const inStorm = broadcastStorm && (stormNodeSet.has(l.sourceId) || stormNodeSet.has(l.targetId));
+      return {
+        ...l,
+        stpState: blockedSet.has(l.id) ? 'blocking' : 'forwarding',
+        lossRate: inStorm ? Math.max(l.lossRate, 0.85) : l.lossRate,
+        latencyMs: inStorm ? l.latencyMs + 150 : l.latencyMs,
+      };
+    }),
     summary: {
       rootBridgeId: root.id,
       rootBridgeName: root.name,
@@ -131,7 +154,8 @@ export function updateSwitchMacTable(
   vlanId: number
 ): MacTableEntry[] {
   const list = existing ? [...existing] : [];
-  const filtered = list.filter((e) => e.mac !== mac);
+  // IEEE 802.1Q Independent VLAN Learning (IVL): key MAC entries by (mac, vlanId).
+  const filtered = list.filter((e) => e.mac !== mac || e.vlanId !== vlanId);
   filtered.unshift({ mac, peerNodeId, peerName, vlanId, learnedAt: Date.now() });
   return filtered.slice(0, 24);
 }

@@ -25,8 +25,17 @@ export function isL2Forwarder(n: HostNode): boolean {
 }
 
 export function linkPermitsVlan(link: NetworkLink, a: HostNode, b: HostNode, frameVlan: number): boolean {
-  if (link.portMode === 'trunk' || link.medium !== 'ethernet') return true;
-  if (isL3Forwarder(a) || isL3Forwarder(b)) return true;
+  if (link.portMode === 'trunk') {
+    if (link.allowedVlans && link.allowedVlans.length > 0) {
+      return link.allowedVlans.includes(frameVlan);
+    }
+    return true;
+  }
+  if (link.medium !== 'ethernet') return true;
+  if (isL3Forwarder(a) || isL3Forwarder(b)) {
+    if (link.vlanId !== undefined) return link.vlanId === frameVlan;
+    return true;
+  }
 
   if (a.type === 'switch' && b.type === 'switch') {
     if (link.vlanId !== undefined) return link.vlanId === frameVlan;
@@ -187,7 +196,8 @@ export function findL2SegmentPath(
   goalId: string,
   frameVlan: number,
   nodeMap: Map<string, HostNode>,
-  adj: Map<string, { to: string; link: NetworkLink }[]>
+  adj: Map<string, { to: string; link: NetworkLink }[]>,
+  preferredMedium?: MediumType
 ): { nodeIds: string[]; links: NetworkLink[] } | null {
   if (startId === goalId) return { nodeIds: [startId], links: [] };
   const visited = new Set<string>([startId]);
@@ -198,7 +208,11 @@ export function findL2SegmentPath(
   while (q.length > 0) {
     const cur = q.shift()!;
     const curNode = nodeMap.get(cur)!;
-    for (const e of adj.get(cur) || []) {
+    const rawEdges = adj.get(cur) || [];
+    const edges = preferredMedium
+      ? [...rawEdges].sort((x, y) => Number(y.link.medium === preferredMedium) - Number(x.link.medium === preferredMedium))
+      : rawEdges;
+    for (const e of edges) {
       if (visited.has(e.to)) continue;
       const nextNode = nodeMap.get(e.to);
       if (!nextNode) continue;

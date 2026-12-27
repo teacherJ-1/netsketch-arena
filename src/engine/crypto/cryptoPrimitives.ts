@@ -1,5 +1,5 @@
 import { sm2, sm3 } from 'sm-crypto';
-import { ed25519 } from '@noble/curves/ed25519.js';
+import { ed25519, x25519 } from '@noble/curves/ed25519.js';
 import { sha3_256 } from '@noble/hashes/sha3.js';
 import { blake2b } from '@noble/hashes/blake2.js';
 import { CryptoAlgorithm, CryptoResult, HashAlgo, SignatureMode } from '../types';
@@ -42,9 +42,22 @@ export interface OpenVerifyOutcome {
   error: string;
 }
 
-export function buildWireSignaturePayload(envelope: Pick<SealedWireEnvelope, 'algorithm' | 'senderId' | 'receiverId' | 'ivHex' | 'nonceHex' | 'authTagHex'>, wireBytes: Uint8Array): Uint8Array<ArrayBuffer> {
-  const fields = [envelope.algorithm, envelope.senderId, envelope.receiverId, envelope.ivHex, envelope.nonceHex, envelope.authTagHex];
-  const chunks: Uint8Array[] = [te.encode('NetSketch-WireSignature-v1')];
+export function buildWireSignaturePayload(
+  envelope: Pick<SealedWireEnvelope, 'algorithm' | 'senderId' | 'receiverId' | 'ivHex' | 'nonceHex' | 'authTagHex'> & {
+    wrappedKeyHex?: string;
+  },
+  wireBytes: Uint8Array
+): Uint8Array<ArrayBuffer> {
+  const fields = [
+    envelope.algorithm,
+    envelope.senderId,
+    envelope.receiverId,
+    envelope.ivHex,
+    envelope.nonceHex,
+    envelope.authTagHex,
+    envelope.wrappedKeyHex ?? '',
+  ];
+  const chunks: Uint8Array[] = [te.encode('NetSketch-WireSignature-v2')];
   for (const value of fields) {
     const field = te.encode(value);
     const length = new Uint8Array(4);
@@ -72,13 +85,20 @@ export interface LocalKeyRecord {
     | 'aes-cbc-hmac'
     | 'aes-ctr-hmac'
     | 'rsa-hybrid'
+    | 'x25519-aes-gcm'
+    | 'x25519-chacha20'
     | 'sm4-cbc'
     | 'sm2-ecc';
   aesKey?: CryptoKey;
   rawKey?: Uint8Array;
   macKey?: CryptoKey;
   sm4KeyHex?: string;
+  smMacKeyHex?: string;
+  ephPubKey?: Uint8Array;
+  hkdfSalt?: Uint8Array;
+  algorithm?: CryptoAlgorithm;
   receiverId?: string;
+  plaintextNonEmpty?: boolean;
   usesNonceReplay: boolean;
 }
 
@@ -87,7 +107,11 @@ export function bytesToHex(bytes: Uint8Array): string {
 }
 
 export function hexToBytes(hex: string): Uint8Array<ArrayBuffer> {
-  const clean = hex.length % 2 === 0 ? hex : `0${hex}`;
+  const trimmed = String(hex ?? '').trim();
+  if (trimmed.length > 0 && !/^[0-9a-fA-F]+$/.test(trimmed)) {
+    throw new Error('INVALID_HEX_INPUT');
+  }
+  const clean = trimmed.length % 2 === 0 ? trimmed : `0${trimmed}`;
   const out = new Uint8Array(new ArrayBuffer(clean.length / 2));
   for (let i = 0; i < out.length; i++) {
     out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
@@ -124,10 +148,26 @@ export function constantTimeEqualHex(a: string, b: string): boolean {
 
 const sm2KeyCache = new Map<string, { publicKey: string; privateKey: string }>();
 const ed25519KeyCache = new Map<string, { publicKey: Uint8Array; secretKey: Uint8Array }>();
+const x25519KeyCache = new Map<string, { publicKey: Uint8Array; secretKey: Uint8Array }>();
 const webKeyCache = new Map<string, { rsa?: CryptoKeyPair; ecdsa?: CryptoKeyPair; ecdh?: CryptoKeyPair }>();
 const pairHmacKeys = new Map<string, CryptoKey>();
 const localKeyStore = new Map<string, LocalKeyRecord>();
 const localSeenNonces = new Map<string, Map<string, true>>();
+const electronSm2SigEnvelopes = new Map<string, true>();
+
+export function recordElectronSm2SigEnvelope(envelopeId: string): void {
+  lruTouchOrSet(electronSm2SigEnvelopes, envelopeId, true, MAX_LOCAL_CRYPTO_KEYS);
+}
+
+export function requiresElectronSm2Sig(envelopeId: string): boolean {
+  return electronSm2SigEnvelopes.has(envelopeId);
+}
+
+export function getX25519KeyPair(hostId: string) {
+  const existing = lruGet(x25519KeyCache, hostId);
+  if (existing) return existing;
+  return lruTouchOrSet(x25519KeyCache, hostId, x25519.keygen(), MAX_LOCAL_TRACKED_HOSTS);
+}
 
 function lruTouchOrSet<K, V>(map: Map<K, V>, key: K, value: V, maxSize: number): V {
   if (map.has(key)) map.delete(key);
@@ -153,13 +193,33 @@ export function lruSetLocalKey(id: string, rec: LocalKeyRecord) {
 }
 
 export function lruGetLocalKey(id: string): LocalKeyRecord | null {
-  return lruGet(localKeyStore, id) ?? null;
+  return localKeyStore.get(id) ?? null;
 }
 
 export function getLocalNonceWindow(receiverId: string): Map<string, true> {
   const existing = lruGet(localSeenNonces, receiverId);
   if (existing) return existing;
-  return lruTouchOrSet(localSeenNonces, receiverId, new Map<string, true>(), MAX_LOCAL_TRACKED_HOSTS);
+  const fresh = new Map<string, true>();
+  localSeenNonces.set(receiverId, fresh);
+  while (localSeenNonces.size > MAX_LOCAL_TRACKED_HOSTS) {
+    const evictedHost = localSeenNonces.keys().next().value;
+    if (evictedHost === undefined) break;
+    localSeenNonces.delete(evictedHost);
+    // Fail-closed: cascade-evict local envelope keys whose receiver's replay window was evicted
+    for (const [envId, rec] of localKeyStore.entries()) {
+      let recReceiver = rec.receiverId;
+      if (!recReceiver && rec.binding) {
+        try {
+          const parsed = JSON.parse(rec.binding) as unknown[];
+          if (typeof parsed[2] === 'string') recReceiver = parsed[2];
+        } catch {
+          // ignore malformed binding
+        }
+      }
+      if (recReceiver === evictedHost) localKeyStore.delete(envId);
+    }
+  }
+  return fresh;
 }
 
 export function recordLocalSeenNonce(receiverId: string, nonceHex: string) {
@@ -285,14 +345,15 @@ export async function verifyWireDecoupled(
   const signedHex = bindingPayload ? bytesToHex(bindingPayload) : wireHex;
   if (signatureMode === 'none') return true;
   if (signatureMode === 'sm2-sig') {
-    const sKp = getSm2KeyPair(senderId);
+    const sKp = lruGet(sm2KeyCache, senderId);
+    if (!sKp) return false;
     return sm2.doVerifySignature(signedHex, signatureHex, sKp.publicKey, { hash: true });
   }
   if (typeof window !== 'undefined' && window.netSketchBridge?.verifyHexCrypto) {
     return window.netSketchBridge.verifyHexCrypto(bytesToHex(signedBytes), senderId, receiverId, signatureMode, signatureHex);
   }
   if (signatureMode === 'ed25519') {
-    const kp = ed25519KeyCache.get(senderId);
+    const kp = lruGet(ed25519KeyCache, senderId);
     if (!kp) return false;
     try {
       return ed25519.verify(hexToBytes(signatureHex), signedBytes, kp.publicKey);

@@ -29,10 +29,22 @@ export const MacroAsOverlay: React.FC<MacroAsOverlayProps> = ({
 }) => {
   const locale = useLocale();
   const bi = useBi();
+  const asCounts = new Map<number, number>();
+  for (const s of subnets) {
+    if (s.asNumber !== undefined) asCounts.set(s.asNumber, (asCounts.get(s.asNumber) ?? 0) + 1);
+  }
+  const claimedNodeIds = new Set<string>();
   const groups = subnets.map((sub, idx) => {
-    const members = nodes.filter(
-      (n) => n.cidr === sub.cidr || (sub.asNumber !== undefined && n.asNumber === sub.asNumber)
-    );
+    const uniqueAs = sub.asNumber !== undefined && asCounts.get(sub.asNumber) === 1;
+    const members = nodes.filter((n) => {
+      if (claimedNodeIds.has(n.id)) return false;
+      const matches =
+        n.subnetId === sub.id ||
+        n.cidr === sub.cidr ||
+        (uniqueAs && n.asNumber === sub.asNumber);
+      if (matches) claimedNodeIds.add(n.id);
+      return matches;
+    });
     const hasAnycast = members.some((m) => Boolean(m.anycastIp));
     const hasLeak = members.some((m) => m.bgpTable?.some((b) => b.leaked));
     const hasHijack = members.some((m) => m.bgpTable?.some((b) => b.hijacked && m.team !== 'red'));
@@ -92,7 +104,7 @@ export const MacroAsOverlay: React.FC<MacroAsOverlayProps> = ({
       style={{
         position: 'absolute',
         inset: 0,
-        background: 'rgba(250, 246, 236, 0.97)',
+        background: 'var(--canvas-hud-bg)',
         zIndex: 18,
         display: 'flex',
         flexDirection: 'column',
@@ -105,7 +117,7 @@ export const MacroAsOverlay: React.FC<MacroAsOverlayProps> = ({
           alignItems: 'center',
           justifyContent: 'space-between',
           padding: '8px 14px',
-          background: '#FFFDF7',
+          background: 'var(--paper-card)',
           borderBottom: '2px solid var(--border-ink)',
         }}
       >
@@ -156,7 +168,7 @@ export const MacroAsOverlay: React.FC<MacroAsOverlayProps> = ({
                   width={124}
                   height={22}
                   rx={7}
-                  fill="#FFFDF7"
+                  fill="var(--canvas-card-bg)"
                   stroke={stroke}
                   strokeWidth={1.6}
                 />
@@ -166,7 +178,7 @@ export const MacroAsOverlay: React.FC<MacroAsOverlayProps> = ({
                   textAnchor="middle"
                   fontSize={10.5}
                   fontWeight={800}
-                  fill="#1F2430"
+                  fill="var(--ink)"
                   fontFamily="var(--font-mono)"
                 >
                   {e.count}{bi('L', '链路')} · {Math.round(e.totalLoadMbps)}/{Math.round(e.totalCapMbps)}M
@@ -187,7 +199,7 @@ export const MacroAsOverlay: React.FC<MacroAsOverlayProps> = ({
               top: g.y - 64,
               width: 224,
               padding: '10px 12px',
-              background: '#FFFDF7',
+              background: 'var(--paper-card)',
               border: `2.5px solid ${g.sub.color}`,
               borderRadius: 14,
               boxShadow: 'var(--shadow-sm)',
@@ -201,7 +213,12 @@ export const MacroAsOverlay: React.FC<MacroAsOverlayProps> = ({
               <span style={{ fontWeight: 900, fontSize: 12.5, color: g.sub.color }}>
                 {g.sub.asNumber ? `AS${g.sub.asNumber}` : `VLAN ${g.sub.vlanId}`}
               </span>
-              <span className="tag gray">{bi(`${g.members.length} devices`, `${g.members.length} 台设备`)}</span>
+              <span className="tag gray">
+                {bi(
+                  g.members.length === 1 ? '1 device' : `${g.members.length} devices`,
+                  `${g.members.length} 台设备`
+                )}
+              </span>
             </div>
             <div style={{ fontWeight: 800, fontSize: 12.5 }}>{getLocalizedSubnetName(g.sub.name, locale)}</div>
             <div style={{ fontSize: 10.5, fontFamily: 'var(--font-mono)', color: 'var(--ink-muted)' }}>

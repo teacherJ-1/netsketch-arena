@@ -40,30 +40,112 @@ export default tseslint.config(
       'no-console': 'warn',
     },
   },
-  // Enforce unidirectional architecture: pure engine and worker layers must never import UI, React, or stores.
+  // Enforce unidirectional architecture: pure engine, core OOP kernel, and worker layers must never import UI, React, or stores.
   {
-    files: ['src/engine/**/*.{ts,tsx}', 'src/worker/**/*.{ts,tsx}'],
+    files: ['src/engine/**/*.{ts,tsx}', 'src/core/**/*.{ts,tsx}', 'src/worker/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',
         {
           paths: [
-            { name: 'react', message: 'Engine and worker layers must stay framework-free (no React imports).' },
-            { name: 'react-dom', message: 'Engine and worker layers must stay framework-free (no ReactDOM imports).' },
-            { name: 'zustand', message: 'Engine and worker layers must not depend on UI state stores.' },
+            { name: 'react', message: 'Core, engine, and worker layers must stay framework-free (no React imports).' },
+            { name: 'react-dom', message: 'Core, engine, and worker layers must stay framework-free (no ReactDOM imports).' },
+            { name: 'zustand', message: 'Core, engine, and worker layers must not depend on UI state stores.' },
           ],
           patterns: [
             {
               group: ['**/components/**', '../components/**', '../../components/**'],
-              message: 'Engine and worker layers must not import UI components.',
+              message: 'Core, engine, and worker layers must not import UI components.',
             },
             {
               group: ['**/store/**', '../store/**', '../../store/**'],
-              message: 'Engine and worker layers must not import Zustand stores.',
+              message: 'Core, engine, and worker layers must not import Zustand stores.',
             },
             {
               group: ['**/hooks/**', '../hooks/**', '../../hooks/**'],
-              message: 'Engine and worker layers must not import React hooks.',
+              message: 'Core, engine, and worker layers must not import React hooks.',
+            },
+            {
+              group: ['**/workspaces/**', '**/shared-ui/**', '**/app/**'],
+              message: 'Core, engine, and worker layers must not depend on workspaces, shared-ui, or app shell.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  // Platform adapter layer must stay framework-free and independent of UI/workspaces.
+  {
+    files: ['src/platform/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            { name: 'react', message: 'Platform adapter layer must stay React-free.' },
+            { name: 'react-dom', message: 'Platform adapter layer must stay ReactDOM-free.' },
+          ],
+          patterns: [
+            {
+              group: ['**/components/**', '**/shared-ui/**', '**/workspaces/**', '**/app/**'],
+              message: 'Platform layer must not depend on UI components or workspaces.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  // Shared-UI layer must never depend on specific business workspaces or app shell.
+  {
+    files: ['src/shared-ui/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/workspaces/**', '**/app/**'],
+              message: 'shared-ui must remain workspace-agnostic (no workspace or app shell imports).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  // Cross-workspace physical isolation lock: each workspace is strictly forbidden from importing sibling workspaces or app shell.
+  ...['hub', 'net-sim', 'crypto-lab', 'dpi-range', 'pvp-arena', 'compute-grid'].map((ws) => ({
+    files: [`src/workspaces/${ws}/**/*.{ts,tsx}`],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...['hub', 'net-sim', 'crypto-lab', 'dpi-range', 'pvp-arena', 'compute-grid']
+              .filter((other) => other !== ws)
+              .map((other) => ({
+                group: [`**/workspaces/${other}/**`, `../${other}/**`, `../../${other}/**`],
+                message: `Workspace "${ws}" must NOT import sibling workspace "${other}". Exchange data via src/platform/artifactExchange or reuse src/core & src/shared-ui.`,
+              })),
+            {
+              group: ['**/app/**', '../../app/**'],
+              message: 'Workspaces must not depend on src/app shell.',
+            },
+          ],
+        },
+      ],
+    },
+  })),
+  // Store layer must never import UI components.
+  {
+    files: ['src/store/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/components/**', '../components/**', '../../components/**'],
+              message: 'Store layer must not import UI components.',
             },
           ],
         },

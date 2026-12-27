@@ -28,6 +28,7 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run build
+      - run: npm run test:e2e
       - name: Pack standalone portable Windows archive & NSIS installer
         shell: pwsh
         env:
@@ -105,6 +106,6 @@ jobs:
             gh release upload "$REL_TAG" * --clobber
           else
             gh release create "$REL_TAG" * \
-              --title "NetSketch Arena $REL_TAG — Open-Source Governance, Dark Sketch, i18n & Live Web Demo" \
+              --title "NetSketch Arena $REL_TAG" \
               --generate-notes
           fi

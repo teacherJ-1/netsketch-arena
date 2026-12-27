@@ -8,29 +8,36 @@ import { useUiStore } from '../store/uiStore';
 import { bi } from '../i18n';
 import { getLocalizedDeviceShortLabel } from '../i18n/detectLocale';
 
-export function addDeviceNode(dtype: DeviceType, x: number, y: number) {
+export function buildDeviceNode(dtype: DeviceType, x: number, y: number, teamOverride?: HostNode['team']): HostNode {
   const topo = useTopologyStore.getState();
   const ui = useUiStore.getState();
-  const session = useSessionStore.getState();
-  topo.pushHistory();
   const meta = DEVICE_CATALOG[dtype];
   const subnet = topo.subnets.find((s) => s.id === ui.activeSubnetId) || topo.subnets[0];
   const cidr = subnet?.cidr || '192.168.10.0/24';
   const gw = subnet?.gateway || '192.168.10.1';
+  // Avoid spawning a new node directly on top of an existing node.
+  let spawnX = x;
+  let spawnY = y;
+  for (let attempt = 0; attempt < 24; attempt++) {
+    const overlaps = topo.nodes.some((n) => Math.hypot(n.x - spawnX, n.y - spawnY) < 58);
+    if (!overlaps) break;
+    spawnX = x + ((attempt + 1) % 4) * 68;
+    spawnY = y + Math.floor((attempt + 1) / 4) * 64;
+  }
   const ip = allocateNextIp(
     cidr,
     topo.nodes.map((n) => n.ip)
   );
   const id = `${dtype}-${Date.now()}-${Math.floor(Math.random() * 100)}`;
   const idx = topo.nodes.filter((n) => n.type === dtype).length + 1;
-  const newNode: HostNode = ensureNodeInterfaces({
+  return ensureNodeInterfaces({
     id,
     name: `${getLocalizedDeviceShortLabel(dtype, meta.shortLabel, ui.locale).replace(/\s+/g, '')}-${idx}`,
     type: dtype,
     os: meta.defaultOs,
-    team: meta.defaultTeam,
-    x,
-    y,
+    team: teamOverride ?? meta.defaultTeam,
+    x: spawnX,
+    y: spawnY,
     ip,
     cidr,
     gateway: gw,
@@ -79,16 +86,24 @@ export function addDeviceNode(dtype: DeviceType, x: number, y: number) {
     keyFingerprint: generateMac(`fp-${id}`).replace(/:/g, '').slice(0, 12),
     logs: [`[BOOT] ${meta.label} joined ${cidr} as ${ip}`],
   });
+}
+
+export function addDeviceNode(dtype: DeviceType, x: number, y: number) {
+  const topo = useTopologyStore.getState();
+  const ui = useUiStore.getState();
+  const session = useSessionStore.getState();
+  topo.pushHistory();
+  const newNode = buildDeviceNode(dtype, x, y);
   topo.setNodes((prev) => [...prev, newNode]);
-  ui.setSelectedNodeId(id);
-  ui.setSelectedNodeIds([id]);
+  ui.setSelectedNodeId(newNode.id);
+  ui.setSelectedNodeIds([newNode.id]);
   ui.setTool('select');
   topo.markDirty();
   session.pushEvent(
     'system',
     'info',
     bi(`Added device: ${newNode.name}`, `新增设备：${newNode.name}`),
-    bi(`Assigned IP ${ip} (${cidr})`, `已自动分配 IP ${ip} (${cidr})`),
-    id
+    bi(`Assigned IP ${newNode.ip} (${newNode.cidr})`, `已自动分配 IP ${newNode.ip} (${newNode.cidr})`),
+    newNode.id
   );
 }

@@ -1,15 +1,24 @@
 import { PipelineStage, PacketContext, SimWorld, StageOutcome } from './types';
 import { CustomIdsRule } from '../types';
+import { safeRegexTest } from '../dpi/dpiScriptVm';
 
 function matchRuleText(rule: CustomIdsRule, ctx: PacketContext): boolean {
   const pat = rule.pattern.trim();
   if (!pat) return false;
   const http = ctx.wirePacket?.l7?.http;
-  const headerStr = http?.headers
+  let headerStr = http?.headers
     ? Object.entries(http.headers)
         .map(([k, v]) => `${k}: ${v}`)
         .join('\n')
     : '';
+  if (!headerStr && ctx.payload) {
+    const splitIdx = ctx.payload.indexOf('\n\n');
+    const headBlock = splitIdx >= 0 ? ctx.payload.slice(0, splitIdx) : ctx.payload;
+    headerStr = headBlock
+      .split(/\r?\n/)
+      .filter((line) => /^[A-Za-z0-9-]+:\s*/.test(line))
+      .join('\n');
+  }
   const uriStr = http?.path || '';
   const target =
     rule.matchPhase === 'header'
@@ -20,24 +29,18 @@ function matchRuleText(rule: CustomIdsRule, ctx: PacketContext): boolean {
           ? http?.body || ctx.payload
           : `${uriStr}\n${headerStr}\n${http?.body || ''}\n${ctx.payload}`;
 
-  if (pat.length > 128 || /[+*}]\s*\)\s*[+*{]/.test(pat)) return false;
-  try {
-    return new RegExp(pat, 'i').test(target.slice(0, 4096));
-  } catch {
-    return target.toLowerCase().includes(pat.toLowerCase());
-  }
+  return safeRegexTest(pat, target, true);
 }
 
 /**
- * Stage 7 (IPS Auto-Block, Custom L7 WAF/IDS Rules & SPAN Mirror Port):
- * - Copies traffic to designated SPAN mirror probe node (`spanMirrorToNodeId`)
- * - Evaluates user-authored `customIdsRules` (alert / drop / quarantine_src / redirect_honeypot)
- * - Automatically writes DENY ACL rule when ipsAutoBlock node inspects an active attack
+ * Stage 5b (IPS Auto-Block, Custom L7 WAF/IDS Rules & SPAN Mirror Port):
+ * Runs BEFORE app_service (priority 52 < 60) so WAF-dropped requests never mint sessions.
+ * Respects encryption boundaries (non-terminating L2/transit nodes cannot inspect encrypted L7 bodies).
  */
 export const ipsSpanStage: PipelineStage = {
   id: 'ips_span',
   phase: 'ips_span',
-  priority: 70,
+  priority: 52,
   process(ctx: PacketContext, world: SimWorld): StageOutcome {
     const node = world.nodes.find((n) => n.id === ctx.currentNodeId);
     if (!node || node.id === ctx.sourceId) return 'continue';
@@ -56,7 +59,16 @@ export const ipsSpanStage: PipelineStage = {
     }
 
     // 2. Programmable Custom L7 WAF / IDS Rules
-    if (node.customIdsRules && node.customIdsRules.length > 0 && !ctx.isReply) {
+    // Transit L2 switches cannot inspect end-to-end TLS/VPN ciphertext unless plaintext or TLS-terminating node.
+    const canInspectL7 =
+      ctx.crypto === 'none' ||
+      (!ctx.insideVpn &&
+        (node.id === ctx.targetId ||
+          node.type === 'blue_firewall' ||
+          node.type === 'cdn_edge' ||
+          node.type === 'load_balancer'));
+
+    if (canInspectL7 && node.customIdsRules && node.customIdsRules.length > 0 && !ctx.isReply) {
       for (const rule of node.customIdsRules) {
         if (!rule.enabled) continue;
         if (!matchRuleText(rule, ctx)) continue;
@@ -84,12 +96,16 @@ export const ipsSpanStage: PipelineStage = {
           ctx.trace.push(`WAF_QUARANTINE:${node.name}[${rule.name}]`);
           return 'drop';
         }
-        // default 'drop'
         ctx.dropReason = `WAF_DROP: ${node.name} matched custom WAF/IDS rule "${rule.name}"`;
         ctx.droppedByNodeId = node.id;
         ctx.trace.push(`WAF_DROP:${node.name}[${rule.name}]`);
         return 'drop';
       }
+    }
+
+    // 2b. Active IDS Sensor Telemetry (wires node.idsEnabled toggle cleanly)
+    if (node.idsEnabled && ctx.attackKind !== 'none' && !node.ipsAutoBlock) {
+      ctx.trace.push(`IDS_ALERT:${node.name}(${ctx.attackKind})`);
     }
 
     // 3. Real IPS Auto-Block Enforcement
@@ -98,7 +114,8 @@ export const ipsSpanStage: PipelineStage = {
         (r) => r.enabled && r.action === 'DENY' && r.sourceIp === ctx.srcIp
       );
       if (!exists) {
-        node.firewallRules.push({
+        // Prepend IPS auto-block rule ahead of ALLOW rules so banned attackers cannot bypass via permissive rules
+        node.firewallRules.unshift({
           id: `ips-${world.tick}-${Math.random().toString(36).slice(2, 6)}`,
           action: 'DENY',
           sourceIp: ctx.srcIp,

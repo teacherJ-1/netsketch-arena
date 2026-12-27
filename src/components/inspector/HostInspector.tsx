@@ -1,25 +1,36 @@
 import React from 'react';
-import { Cpu } from 'lucide-react';
-import { HostNode, NetworkLink, SubnetZone } from '../../engine/types';
+import { Cpu, Lock } from 'lucide-react';
+import { HostNode, NetworkLink, RfWall, SubnetZone } from '../../engine/types';
 import { DEVICE_CATALOG } from '../../engine/catalog';
 import { TerminalContext } from '../../engine/terminalEngine';
 import { useUiStore } from '../../store/uiStore';
+import { useArenaStore } from '../../store/arenaStore';
 import { useBi, useT } from '../../i18n';
 import { LinkInspector } from './LinkInspector';
+import { WallInspector } from './WallInspector';
+import { BatchNodeEditor } from './BatchNodeEditor';
 import { HostOverviewTab } from './HostOverviewTab';
 import { HostRoutingTab } from './HostRoutingTab';
 import { HostSecurityTab } from './HostSecurityTab';
 import { HostServicesTab } from './HostServicesTab';
+import { HostComputeTab } from './HostComputeTab';
+import { HostTerminal } from './HostTerminal';
 
 interface HostInspectorProps {
   node: HostNode | null;
   selectedLink: NetworkLink | null;
+  selectedWall?: RfWall | null;
+  selectedNodes?: HostNode[];
   allNodes: HostNode[];
   subnets: SubnetZone[];
   onUpdateNode: (id: string, patch: Partial<HostNode>, opts?: { coalesceKey?: string }) => void;
   onUpdateLink: (id: string, patch: Partial<NetworkLink>) => void;
+  onUpdateWall?: (id: string, patch: Partial<RfWall>) => void;
   onDeleteNode: (id: string) => void;
   onDeleteLink: (id: string) => void;
+  onDeleteWall?: (id: string) => void;
+  onBatchUpdateNodes?: (ids: string[], patch: Partial<HostNode>) => void;
+  onBatchDeleteNodes?: (ids: string[]) => void;
   onReconvergeBgp?: () => void;
   terminalActions: Omit<TerminalContext, 'host' | 'allNodes'>;
 }
@@ -27,12 +38,18 @@ interface HostInspectorProps {
 export const HostInspector: React.FC<HostInspectorProps> = ({
   node,
   selectedLink,
+  selectedWall,
+  selectedNodes,
   allNodes,
   subnets,
   onUpdateNode,
   onUpdateLink,
+  onUpdateWall,
   onDeleteNode,
   onDeleteLink,
+  onDeleteWall,
+  onBatchUpdateNodes,
+  onBatchDeleteNodes,
   onReconvergeBgp,
   terminalActions,
 }) => {
@@ -40,6 +57,16 @@ export const HostInspector: React.FC<HostInspectorProps> = ({
   const setHostSubTab = useUiStore((s) => s.setHostSubTab);
   const t = useT();
   const bi = useBi();
+
+  if (selectedNodes && selectedNodes.length > 1 && onBatchUpdateNodes && onBatchDeleteNodes) {
+    return (
+      <BatchNodeEditor
+        selectedNodes={selectedNodes}
+        onBatchUpdateNodes={onBatchUpdateNodes}
+        onBatchDeleteNodes={onBatchDeleteNodes}
+      />
+    );
+  }
 
   if (!node && selectedLink) {
     return (
@@ -52,14 +79,24 @@ export const HostInspector: React.FC<HostInspectorProps> = ({
     );
   }
 
+  if (!node && selectedWall && onUpdateWall && onDeleteWall) {
+    return (
+      <WallInspector
+        wall={selectedWall}
+        onUpdateWall={onUpdateWall}
+        onDeleteWall={onDeleteWall}
+      />
+    );
+  }
+
   if (!node) {
     return (
       <div className="sketch-card amber-tint">
-        <b>{bi('No Host or Link Selected', '未选中主机或链路')}</b>
+        <b>{bi('No Host, Link, or Wall Selected', '未选中主机、链路或墙体')}</b>
         <div className="text-xs text-muted" style={{ marginTop: 4 }}>
           {bi(
-            'Click any node or link on the canvas to edit IPs, subnets, multi-NICs, routing/BGP policies, firewall ACLs, WAF rules, or run commands in the host CLI.',
-            '请在画布中单击任意节点或链路，即可编辑 IP/子网/多网卡、查看路由与 BGP 策略、配置防火墙 ACL 与 WAF，并在终端中执行命令。'
+            'Click any node, link, or RF wall on the canvas (or marquee-select multiple hosts for batch edit) to configure everything.',
+            '请在画布中单击任意节点、链路或墙体（或框选多台主机批量配置），即可自由修改全部参数。'
           )}
         </div>
       </div>
@@ -67,6 +104,32 @@ export const HostInspector: React.FC<HostInspectorProps> = ({
   }
 
   const meta = DEVICE_CATALOG[node.type];
+
+  if (node.sealedBlue) {
+    return (
+      <div className="sketch-card blue-tint stack-sm" data-testid="sealed-node-lock-card">
+        <div className="row-sm">
+          <Lock size={18} color="var(--blue)" />
+          <div>
+            <b>{node.name} ({node.ip})</b>
+            <div className="text-xs text-muted">{bi('Cryptographically Sealed Blue Defense Node', '已通过主密钥加密封存的蓝方防御节点')}</div>
+          </div>
+        </div>
+        <div className="text-xs">
+          {bi(
+            'All ACL rules, Stateful DPI/GFW filters, WAF regexes, internal routes, honeypot markers, and vault secrets are encrypted under Scrypt + XChaCha20-Poly1305. Even after breaching this defense, internal configs remain locked until the Blue owner verifies the Master Key.',
+            '该节点的全部防火墙 ACL、状态 DPI/GFW 规则、WAF 正则、内部路由、蜜罐标记与金库配置均采用 Scrypt + XChaCha20-Poly1305 强加密封存。即使红方成功突破防线也无法查看具体配置，唯独核对蓝方主密钥后方可解锁。'
+          )}
+        </div>
+        <button
+          className="sketch-btn sm primary"
+          onClick={() => useArenaStore.getState().setModalOpen(true)}
+        >
+          <Lock size={12} /> {bi('Enter Master Key to Unlock Blueprint', '输入主密钥核验解锁')}
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="stack-sm">
@@ -119,9 +182,11 @@ export const HostInspector: React.FC<HostInspectorProps> = ({
         </div>
       </div>
 
-      {/* 4 Sticky Compact Sub-Tabs */}
+      {/* Sticky Compact Sub-Tabs */}
       <div className="host-subtabs" role="tablist" aria-label={bi('Host inspector sections', '主机配置分类')}>
         <button
+          role="tab"
+          aria-selected={hostSubTab === 'overview'}
           className={`host-subtab ${hostSubTab === 'overview' ? 'active' : ''}`}
           data-testid="host-subtab-overview"
           onClick={() => setHostSubTab('overview')}
@@ -129,6 +194,8 @@ export const HostInspector: React.FC<HostInspectorProps> = ({
           {t.hostOverview}
         </button>
         <button
+          role="tab"
+          aria-selected={hostSubTab === 'routing'}
           className={`host-subtab ${hostSubTab === 'routing' ? 'active' : ''}`}
           data-testid="host-subtab-routing"
           onClick={() => setHostSubTab('routing')}
@@ -136,6 +203,8 @@ export const HostInspector: React.FC<HostInspectorProps> = ({
           {t.hostRouting}
         </button>
         <button
+          role="tab"
+          aria-selected={hostSubTab === 'security'}
           className={`host-subtab ${hostSubTab === 'security' ? 'active' : ''}`}
           data-testid="host-subtab-security"
           onClick={() => setHostSubTab('security')}
@@ -143,11 +212,31 @@ export const HostInspector: React.FC<HostInspectorProps> = ({
           {t.hostSecurity}
         </button>
         <button
+          role="tab"
+          aria-selected={hostSubTab === 'services'}
           className={`host-subtab ${hostSubTab === 'services' ? 'active' : ''}`}
           data-testid="host-subtab-services"
           onClick={() => setHostSubTab('services')}
         >
           {t.hostServices}
+        </button>
+        <button
+          role="tab"
+          aria-selected={hostSubTab === 'compute'}
+          className={`host-subtab ${hostSubTab === 'compute' ? 'active' : ''}`}
+          data-testid="host-subtab-compute"
+          onClick={() => setHostSubTab('compute')}
+        >
+          {bi('App', '程序')}
+        </button>
+        <button
+          role="tab"
+          aria-selected={hostSubTab === 'terminal'}
+          className={`host-subtab ${hostSubTab === 'terminal' ? 'active' : ''}`}
+          data-testid="host-subtab-terminal"
+          onClick={() => setHostSubTab('terminal')}
+        >
+          {bi('CLI', '终端')}
         </button>
       </div>
 
@@ -162,13 +251,17 @@ export const HostInspector: React.FC<HostInspectorProps> = ({
         />
       )}
       {hostSubTab === 'routing' && (
-        <HostRoutingTab node={node} onUpdateNode={onUpdateNode} onReconvergeBgp={onReconvergeBgp} />
+        <HostRoutingTab node={node} allNodes={allNodes} onUpdateNode={onUpdateNode} onReconvergeBgp={onReconvergeBgp} />
       )}
       {hostSubTab === 'security' && (
         <HostSecurityTab node={node} allNodes={allNodes} onUpdateNode={onUpdateNode} />
       )}
       {hostSubTab === 'services' && (
         <HostServicesTab node={node} allNodes={allNodes} onUpdateNode={onUpdateNode} />
+      )}
+      {hostSubTab === 'compute' && <HostComputeTab node={node} allNodes={allNodes} />}
+      {hostSubTab === 'terminal' && (
+        <HostTerminal node={node} allNodes={allNodes} terminalActions={terminalActions} expanded />
       )}
     </div>
   );

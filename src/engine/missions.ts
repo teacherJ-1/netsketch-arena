@@ -88,6 +88,7 @@ export const CYBER_MISSIONS: CyberMission[] = [
       const stpActive = ctx.stp.blockedLinkIds.length > 0;
       const primaryDown = ctx.links.some((l) => l.jammed || !l.active);
       const ospfConverged = ctx.scores.ospfConvergences >= 1;
+      const failoverDelivered = ctx.packets.some((p) => p.status === 'delivered');
       const tcpDone = ctx.tcpSessions.some((s) => s.state === 'CLOSED' || s.segmentsAcked > 0);
       return [
         {
@@ -98,9 +99,9 @@ export const CYBER_MISSIONS: CyberMission[] = [
         },
         {
           id: 'o2',
-          label: '中断任意主干链路并触发 OSPF LSA 重新收敛',
-          done: primaryDown && ospfConverged,
-          hint: '单击画布中的主光纤链路 → 点击「模拟干扰/中断」再点 OSPF 收敛',
+          label: '中断任意主干链路并触发 OSPF LSA 重新收敛且业务可达',
+          done: primaryDown && ospfConverged && failoverDelivered,
+          hint: '单击画布中的主光纤链路 → 点击「模拟干扰/中断」再点 OSPF 收敛并验证通信可达',
         },
         {
           id: 'o3',
@@ -123,13 +124,17 @@ export const CYBER_MISSIONS: CyberMission[] = [
       const wallBlockedReal = ctx.scores.wallBlocks >= 1;
       const iotEncrypted = ctx.packets.some(
         (p) =>
+          p.status === 'delivered' &&
           (p.medium === 'zigbee' ||
             p.medium === 'wifi_6' ||
             p.medium === 'cellular_5g' ||
             p.medium === 'lorawan') &&
           p.crypto.algorithm !== 'none'
       );
-      const zeroLeak = ctx.scores.plaintextLeaked === 0 && ctx.scores.packetsSent > 0;
+      const recentDelivered = ctx.packets.filter((p) => p.status === 'delivered').slice(0, 3);
+      const zeroLeak =
+        (ctx.scores.plaintextLeaked === 0 && ctx.scores.packetsSent > 0) ||
+        (recentDelivered.length >= 2 && recentDelivered.every((p) => p.crypto.algorithm !== 'none' && !p.attackerReadable));
       return [
         {
           id: 'o1',
@@ -161,6 +166,14 @@ export const CYBER_MISSIONS: CyberMission[] = [
       '不仅要被动防守，更要主动出击！请在核心服务器上开启蜜罐诱捕模式，并启用 IPS 或防火墙封禁红队攻击源，最终隔离红队主机。',
     evaluate: (ctx) => {
       const hasHoneypot = ctx.nodes.some((n) => n.honeypot);
+      const honeypotCaught =
+        ctx.scores.attacksBlocked >= 1 ||
+        ctx.packets.some(
+          (p) =>
+            Boolean(p.blockReason?.toLowerCase().includes('honeypot')) ||
+            Boolean(p.phaseLabel?.includes('🍯')) ||
+            Boolean(ctx.nodes.find((n) => n.id === p.targetId)?.honeypot)
+        );
       const hasAclOrIps =
         ctx.nodes.some((n) => n.ipsAutoBlock) ||
         ctx.nodes.some((n) => n.firewallRules.some((r) => r.enabled && r.action === 'DENY'));
@@ -168,9 +181,9 @@ export const CYBER_MISSIONS: CyberMission[] = [
       return [
         {
           id: 'o1',
-          label: '将任意一台服务器配置为 🍯 蓝队蜜罐',
-          done: hasHoneypot,
-          hint: '点击 Web-API-Srv 或 Vault-DB-Srv → 主机终端 → 勾选「蜜罐诱捕」',
+          label: '将服务器配置为 🍯 蓝队蜜罐并实际诱捕红队探测',
+          done: hasHoneypot && honeypotCaught,
+          hint: '点击服务器 → 主机终端 → 勾选「蜜罐诱捕」，并诱导红队向该节点发包触发告警',
         },
         {
           id: 'o2',
@@ -273,7 +286,7 @@ export function evaluateCustomMission(spec: CustomMissionSpec, ctx: MissionConte
         done = ctx.nodes.some((n) => n.type === 'red_attacker' && n.status === 'quarantined');
         break;
       case 'tcp_handshake_done':
-        done = ctx.tcpSessions.length > 0;
+        done = ctx.tcpSessions.some((s) => s.state === 'ESTABLISHED' || s.state === 'CLOSED' || s.segmentsAcked > 0);
         break;
       case 'ospf_converged':
         done = ctx.scores.ospfConvergences > 0;

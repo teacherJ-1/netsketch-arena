@@ -1,11 +1,13 @@
 import React from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { CryptoAlgorithm, HostNode, SubnetZone } from '../../engine/types';
 import { CRYPTO_CATALOG } from '../../engine/catalog';
 import { TerminalContext } from '../../engine/terminalEngine';
 import { useBi, useLocale } from '../../i18n';
 import { localizeCryptoName } from '../../i18n/catalogLabels';
+import { HostNicSection } from './HostNicSection';
 import { HostTerminal } from './HostTerminal';
+import { HostPortsDnsSection } from './HostPortsDnsSection';
 
 interface HostOverviewTabProps {
   node: HostNode;
@@ -62,7 +64,17 @@ export const HostOverviewTab: React.FC<HostOverviewTabProps> = ({
             <input
               className="sketch-input mono-sm"
               value={node.ip}
-              onChange={(e) => onUpdateNode(node.id, { ip: e.target.value }, { coalesceKey: `ip:${node.id}` })}
+              onChange={(e) => {
+                const nextIp = e.target.value;
+                onUpdateNode(
+                  node.id,
+                  {
+                    ip: nextIp,
+                    interfaces: nics.map((nic, idx) => (idx === 0 ? { ...nic, ip: nextIp } : nic)),
+                  },
+                  { coalesceKey: `ip:${node.id}` }
+                );
+              }}
             />
           </div>
         </div>
@@ -74,11 +86,16 @@ export const HostOverviewTab: React.FC<HostOverviewTabProps> = ({
               className="sketch-select"
               value={node.cidr}
               onChange={(e) => {
-                const z = subnets.find((s) => s.cidr === e.target.value);
+                const nextCidr = e.target.value;
+                const z = subnets.find((s) => s.cidr === nextCidr);
+                const nextVlan = z ? z.vlanId : node.vlanId;
                 onUpdateNode(node.id, {
-                  cidr: e.target.value,
+                  cidr: nextCidr,
                   gateway: z ? z.gateway : node.gateway,
-                  vlanId: z ? z.vlanId : node.vlanId,
+                  vlanId: nextVlan,
+                  interfaces: nics.map((nic, idx) =>
+                    idx === 0 ? { ...nic, cidr: nextCidr, vlanId: nextVlan } : nic
+                  ),
                 });
               }}
             >
@@ -96,6 +113,84 @@ export const HostOverviewTab: React.FC<HostOverviewTabProps> = ({
               value={node.gateway}
               onChange={(e) => onUpdateNode(node.id, { gateway: e.target.value }, { coalesceKey: `gw:${node.id}` })}
             />
+          </div>
+        </div>
+
+        <div className="grid-2">
+          <div className="field-row">
+            <label>{bi('MAC Address', 'MAC 地址')}</label>
+            <input
+              className="sketch-input mono-xs"
+              value={node.mac}
+              onChange={(e) => {
+                const nextMac = e.target.value;
+                onUpdateNode(
+                  node.id,
+                  {
+                    mac: nextMac,
+                    interfaces: nics.map((nic, idx) => (idx === 0 ? { ...nic, mac: nextMac } : nic)),
+                  },
+                  { coalesceKey: `mac:${node.id}` }
+                );
+              }}
+            />
+          </div>
+          <div className="field-row">
+            <label>{bi('OS / Firmware', '操作系统 / 固件')}</label>
+            <input
+              className="sketch-input"
+              value={node.os}
+              onChange={(e) => onUpdateNode(node.id, { os: e.target.value }, { coalesceKey: `os:${node.id}` })}
+            />
+          </div>
+        </div>
+
+        <div className="grid-2">
+          <div className="field-row">
+            <label>{bi('IPv6 Address (Dual-Stack)', 'IPv6 地址 (双栈)')}</label>
+            <input
+              className="sketch-input mono-xs"
+              value={node.ipv6 || ''}
+              placeholder="2001:db8:10::1"
+              onChange={(e) =>
+                onUpdateNode(node.id, { ipv6: e.target.value.trim() || undefined }, { coalesceKey: `v6:${node.id}` })
+              }
+            />
+          </div>
+          <div className="grid-2" style={{ gap: 4 }}>
+            <div className="field-row">
+              <label>{bi('VLAN ID', 'VLAN ID')}</label>
+              <input
+                type="number"
+                min={1}
+                max={4094}
+                className="sketch-input mono-xs"
+                value={node.vlanId}
+                onChange={(e) => {
+                  const nextVlan = Math.max(1, Math.min(4094, Number(e.target.value) || 1));
+                  onUpdateNode(node.id, {
+                    vlanId: nextVlan,
+                    interfaces: nics.map((nic, idx) => (idx === 0 ? { ...nic, vlanId: nextVlan } : nic)),
+                  });
+                }}
+              />
+            </div>
+            <div className="field-row">
+              <label>{bi('Wi-Fi Ch', 'Wi-Fi 信道')}</label>
+              <input
+                type="number"
+                min={1}
+                max={165}
+                className="sketch-input mono-xs"
+                value={node.wifiChannel ?? ''}
+                placeholder="6"
+                onChange={(e) =>
+                  onUpdateNode(node.id, {
+                    wifiChannel: e.target.value ? Math.max(1, Math.min(165, Number(e.target.value))) : undefined,
+                  })
+                }
+              />
+            </div>
           </div>
         </div>
 
@@ -122,7 +217,7 @@ export const HostOverviewTab: React.FC<HostOverviewTabProps> = ({
               type="range"
               min={0}
               max={420}
-              step={10}
+              step={5}
               value={node.wirelessRadius}
               onChange={(e) =>
                 onUpdateNode(node.id, { wirelessRadius: Number(e.target.value) }, { coalesceKey: `rf:${node.id}` })
@@ -147,137 +242,18 @@ export const HostOverviewTab: React.FC<HostOverviewTabProps> = ({
       </div>
 
       {/* Multi-NIC interface list */}
-      <div className="sketch-card">
-        <div className="section-label">
-          <span>
-            {bi('Network Interfaces (Multi-NIC)', '多网卡接口管理')} ({nics.length})
-          </span>
-          <button
-            className="sketch-btn sm primary"
-            onClick={() => {
-              const idx = nics.length;
-              const id = `eth${idx}`;
-              onUpdateNode(node.id, {
-                interfaces: [
-                  ...nics,
-                  {
-                    id,
-                    name: id,
-                    mac: `02:55:${String(idx + 10).padStart(2, '0')}:00:00:0${(idx % 9) + 1}`,
-                    ip: `10.${210 + idx}.0.1`,
-                    cidr: `10.${210 + idx}.0.0/24`,
-                    vlanId: node.vlanId + idx * 10,
-                    portMode: 'access',
-                    mtu: 1500,
-                    capacityMbps: 1000,
-                    status: 'UP',
-                  },
-                ],
-              });
-            }}
-          >
-            <Plus size={11} /> {bi('Add NIC', '添加网卡')}
-          </button>
-        </div>
-        <div className="stack-xs">
-          {nics.map((nic, idx) => (
-            <div
-              key={nic.id}
-              className="sub-row-card stack-xs"
-              style={{ background: nic.status === 'DOWN' ? 'var(--red-soft)' : 'var(--paper-card)' }}
-            >
-              <div className="row-between">
-                <b className="mono-xs">{nic.id}</b>
-                <div className="row-xs">
-                  <button
-                    className={`sketch-btn sm ${nic.status === 'DOWN' ? 'danger' : 'teal'}`}
-                    style={{ padding: '1px 6px', fontSize: 10 }}
-                    onClick={() => {
-                      const next = nics.map((x, j) =>
-                        j === idx
-                          ? { ...x, status: (x.status === 'DOWN' ? 'UP' : 'DOWN') as 'UP' | 'DOWN' }
-                          : x
-                      );
-                      onUpdateNode(node.id, { interfaces: next });
-                    }}
-                  >
-                    {nic.status === 'DOWN' ? 'DOWN' : 'UP'}
-                  </button>
-                  <select
-                    className="sketch-select"
-                    style={{ width: 72, padding: '1px 4px', fontSize: 10 }}
-                    value={nic.portMode}
-                    onChange={(e) => {
-                      const next = nics.map((x, j) =>
-                        j === idx ? { ...x, portMode: e.target.value as 'access' | 'trunk' } : x
-                      );
-                      onUpdateNode(node.id, { interfaces: next });
-                    }}
-                  >
-                    <option value="access">Access</option>
-                    <option value="trunk">Trunk</option>
-                  </select>
-                  {nics.length > 1 && (
-                    <button
-                      className="sketch-btn sm danger"
-                      style={{ padding: '1px 5px' }}
-                      onClick={() => onUpdateNode(node.id, { interfaces: nics.filter((_, j) => j !== idx) })}
-                    >
-                      <Trash2 size={10} />
-                    </button>
-                  )}
-                </div>
-              </div>
-              <div className="grid-2" style={{ gap: 4 }}>
-                <input
-                  className="sketch-input mono-xs"
-                  style={{ padding: '2px 5px' }}
-                  value={nic.ip}
-                  onChange={(e) => {
-                    const next = nics.map((x, j) => (j === idx ? { ...x, ip: e.target.value } : x));
-                    onUpdateNode(
-                      node.id,
-                      { interfaces: next, ...(idx === 0 ? { ip: e.target.value } : {}) },
-                      { coalesceKey: `nic-ip:${node.id}:${nic.id}` }
-                    );
-                  }}
-                  placeholder="IP"
-                />
-                <input
-                  className="sketch-input mono-xs"
-                  style={{ padding: '2px 5px' }}
-                  value={nic.cidr}
-                  onChange={(e) => {
-                    const next = nics.map((x, j) => (j === idx ? { ...x, cidr: e.target.value } : x));
-                    onUpdateNode(
-                      node.id,
-                      { interfaces: next, ...(idx === 0 ? { cidr: e.target.value } : {}) },
-                      { coalesceKey: `nic-cidr:${node.id}:${nic.id}` }
-                    );
-                  }}
-                  placeholder="CIDR"
-                />
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+      <HostNicSection node={node} nics={nics} onUpdateNode={onUpdateNode} />
 
       {/* Interactive Host CLI Terminal (per-node history + Tab completion + Up/Down) */}
       <HostTerminal node={node} allNodes={allNodes} terminalActions={terminalActions} />
 
-      {/* ARP Table & Open Ports */}
-      <div className="sketch-card">
-        <div className="section-label">
-          <span>
-            {bi(
-              `ARP Cache (${node.arpTable.length}) & Open Ports (${node.services.length})`,
-              `ARP 缓存 (${node.arpTable.length}) & 开放端口 (${node.services.length})`
-            )}
-          </span>
-        </div>
-        {node.arpTable.length > 0 && (
-          <div className="mono-box" style={{ marginBottom: 6 }}>
+      {/* ARP Cache */}
+      {node.arpTable.length > 0 && (
+        <div className="sketch-card">
+          <div className="section-label">
+            <span>{bi(`ARP Cache (${node.arpTable.length})`, `ARP 缓存 (${node.arpTable.length})`)}</span>
+          </div>
+          <div className="mono-box">
             {node.arpTable.map((a, i) => {
               const remSec = a.expiresAt ? Math.max(0, Math.ceil((a.expiresAt - Date.now()) / 1000)) : null;
               return (
@@ -288,15 +264,11 @@ export const HostOverviewTab: React.FC<HostOverviewTabProps> = ({
               );
             })}
           </div>
-        )}
-        <div className="row-wrap" style={{ gap: 4 }}>
-          {node.services.map((s, idx) => (
-            <span key={idx} className="tag blue">
-              {s.port}/{s.protocol} {s.service}
-            </span>
-          ))}
         </div>
-      </div>
+      )}
+
+      {/* Editable Open Ports / Services & DNS Records */}
+      <HostPortsDnsSection node={node} onUpdateNode={onUpdateNode} />
     </div>
   );
 };

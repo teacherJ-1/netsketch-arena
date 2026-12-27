@@ -1,7 +1,11 @@
-import React from 'react';
-import { Sparkles, X, Shield, Radio, KeyRound, Swords } from 'lucide-react';
+import React, { useRef } from 'react';
+import { Sparkles, X, Shield, Radio, KeyRound, Swords, Compass } from 'lucide-react';
+import { APP_PROTOCOLS, CRYPTO_CATALOG, MEDIUM_CATALOG } from '../../engine/catalog';
 import { SCENARIO_PRESETS } from '../../engine/presets';
 import { ScenarioPreset } from '../../engine/types';
+import { useTopologyStore } from '../../store/topologyStore';
+import { useUiStore } from '../../store/uiStore';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useBi, useLocale } from '../../i18n';
 import {
   getLocalizedPresetDescription,
@@ -18,11 +22,26 @@ interface WelcomeModalProps {
 export const WelcomeModal: React.FC<WelcomeModalProps> = ({ open, onClose, onPickPreset }) => {
   const locale = useLocale();
   const bi = useBi();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, open);
+  const extraPresets = useTopologyStore((s) => s.extraPresets);
   if (!open) return null;
+
+  const allPresets = [...SCENARIO_PRESETS, ...extraPresets];
+  const mediumCount = Object.keys(MEDIUM_CATALOG).length;
+  const protoCount = APP_PROTOCOLS.length;
+  const cipherCount = Object.keys(CRYPTO_CATALOG).filter((k) => k !== 'none').length;
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+      <div
+        ref={dialogRef}
+        className="modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-label={bi('Welcome to NetSketch Arena', '欢迎来到 NetSketch Arena · 网绘沙盘')}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div
           style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}
         >
@@ -37,9 +56,20 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({ open, onClose, onPic
               )}
             </div>
           </div>
-          <button className="sketch-btn sm" onClick={onClose}>
-            <X size={15} /> {bi('Enter Sandbox', '进入沙盘')}
-          </button>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button
+              className="sketch-btn sm primary"
+              onClick={() => {
+                onClose();
+                useUiStore.getState().setOnboardingOpen(true);
+              }}
+            >
+              <Compass size={14} /> {bi('4-Step Guide', '4 步引导')}
+            </button>
+            <button className="sketch-btn sm" onClick={onClose}>
+              <X size={15} /> {bi('Enter Sandbox', '进入沙盘')}
+            </button>
+          </div>
         </div>
 
         <div className="banner-frame">
@@ -50,7 +80,10 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({ open, onClose, onPic
           <div className="sketch-card teal-tint" style={{ fontSize: 12 }}>
             <b>
               <Radio size={13} style={{ verticalAlign: -2 }} />{' '}
-              {bi('7 Physical Media + 12 Core Protocols', '7 大传输介质 + 12 种主流协议')}
+              {bi(
+                `${mediumCount} Physical Media + ${protoCount} Core Protocols`,
+                `${mediumCount} 大传输介质 + ${protoCount} 种主流协议`
+              )}
             </b>
             <div style={{ color: 'var(--ink-muted)', marginTop: 3 }}>
               {bi(
@@ -62,7 +95,10 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({ open, onClose, onPic
           <div className="sketch-card amber-tint" style={{ fontSize: 12 }}>
             <b>
               <KeyRound size={13} style={{ verticalAlign: -2 }} />{' '}
-              {bi('14 Real Executable Cipher Suites & Signatures', '14 种真实可执行加密套件与签名')}
+              {bi(
+                `${cipherCount} Real Executable Cipher Suites & Signatures`,
+                `${cipherCount} 种真实可执行加密套件与签名`
+              )}
             </b>
             <div style={{ color: 'var(--ink-muted)', marginTop: 3 }}>
               {bi(
@@ -104,7 +140,7 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({ open, onClose, onPic
           </span>
         </div>
         <div className="grid-2">
-          {SCENARIO_PRESETS.map((preset) => (
+          {allPresets.map((preset) => (
             <button
               key={preset.id}
               className="sketch-card"

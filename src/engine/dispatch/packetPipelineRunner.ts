@@ -19,11 +19,15 @@ import {
   SubnetZone,
   VpnTunnel,
 } from '../types';
-import { OpenVerifyOutcome, SealedWireEnvelope } from '../cryptoEngine';
+import { SealedWireEnvelope } from '../cryptoEngine';
 import { planPacketRoute, RoutePlan } from '../routerEngine';
+import { findTraversedOverlayTunnel } from '../overlayEngine';
+import { evaluatePathDpi } from '../dpiEngine';
+import { resolveSealedNodeForEval } from '../arena/sealedVaultRuntime';
 import { defaultPipelineRegistry } from '../pipeline/registry';
 import { PacketContext, SimWorld } from '../pipeline/types';
 import { ObservedPacketSummary } from '../scenario/triggerEngine';
+export { buildDispatchedPacket } from './packetBuilder';
 export type PipelineRunResult = ReturnType<typeof defaultPipelineRegistry.runPath>;
 export type PathPipelineResult = PipelineRunResult;
 export interface SendPacketRequest {
@@ -53,6 +57,8 @@ export interface SendPacketRequest {
   inReplyToId?: string;
   skipAutoReply?: boolean;
   deterministicRand?: number;
+  customProtocol?: import('../types').CustomProtocolSpec;
+  sniHost?: string;
 }
 export interface PacketDispatchOutcome {
   ok: boolean;
@@ -131,14 +137,17 @@ export function runPipelineWithRedirects(params: {
     burstIndex,
   } = params;
   let target = params.target;
-  const worldNodes = curNodes.map((n) => ({
-    ...n,
-    conntrack: n.conntrack ? n.conntrack.map((c) => ({ ...c })) : [],
-    firewallRules: n.firewallRules.map((r) => ({ ...r })),
-    cdnCachedKeys: n.cdnCachedKeys ? [...n.cdnCachedKeys] : undefined,
-    sessionTable: n.sessionTable ? n.sessionTable.map((s) => ({ ...s })) : [],
-    scriptState: n.scriptState ? { ...n.scriptState } : {},
-  }));
+  const worldNodes = curNodes.map((raw) => {
+    const n = resolveSealedNodeForEval(raw);
+    return {
+      ...n,
+      conntrack: n.conntrack ? n.conntrack.map((c) => ({ ...c })) : [],
+      firewallRules: n.firewallRules.map((r) => ({ ...r })),
+      cdnCachedKeys: n.cdnCachedKeys ? [...n.cdnCachedKeys] : undefined,
+      sessionTable: n.sessionTable ? n.sessionTable.map((s) => ({ ...s })) : [],
+      scriptState: n.scriptState ? { ...n.scriptState } : {},
+    };
+  });
   const conntrackDirtyNodeIds = new Set<string>();
   const sessionDirtyNodeIds = new Set<string>();
   const scriptStateDirtyNodeIds = new Set<string>();
@@ -182,7 +191,58 @@ export function runPipelineWithRedirects(params: {
     trace: [],
     deterministicRand: req.deterministicRand,
   };
-  let pipeRes = defaultPipelineRegistry.runPath(pktCtx, simWorld, plan.pathNodeIds, plan.pathLinkIds);
+  const overlayMatch = findTraversedOverlayTunnel(plan.pathNodeIds, worldNodes);
+  if (overlayMatch) {
+    pktCtx.sizeBytes += overlayMatch.tunnel.type === 'vxlan' ? 50 : 4;
+    pktCtx.trace.push(`Overlay(${overlayMatch.encapLabel})`);
+  }
+  // Run byte-level Stateful DPI BEFORE target app execution so blocked flows never mint sessions or travel past GFW.
+  const dpiCheck = !req.isReply
+    ? evaluatePathDpi({
+        pathNodeIds: plan.pathNodeIds,
+        worldNodes,
+        protocol: req.protocol,
+        payload: req.payload,
+        dstPort,
+        srcIp: effectiveSrcIp,
+        targetNode: worldNodes.find((n) => n.id === target.id),
+        tick: runtime.getTick(),
+        sniHost: req.sniHost || req.wirePacket?.l7?.http?.headers?.Host,
+        customProtocol: req.customProtocol,
+        vpnRanges: plan.vpnRanges,
+      })
+    : { blocked: false, extraLatencyMs: 0, traces: [] as string[] };
+  if (dpiCheck.extraLatencyMs > 0) pktCtx.extraLatencyMs += dpiCheck.extraLatencyMs;
+
+  let pipeRes: PipelineRunResult;
+  if (dpiCheck.blocked && dpiCheck.droppedByNodeId) {
+    const dropIdx = plan.pathNodeIds.indexOf(dpiCheck.droppedByNodeId);
+    const truncNodes = dropIdx >= 0 ? plan.pathNodeIds.slice(0, dropIdx + 1) : plan.pathNodeIds;
+    const truncLinks = plan.pathLinkIds.slice(0, Math.max(0, truncNodes.length - 1));
+    pipeRes = defaultPipelineRegistry.runPath(pktCtx, simWorld, truncNodes, truncLinks);
+    pipeRes.trace.push(...dpiCheck.traces);
+    if (pipeRes.outcome !== 'drop') {
+      pipeRes = {
+        ...pipeRes,
+        outcome: 'drop',
+        traversedNodeIds: truncNodes,
+        droppedByNodeId: dpiCheck.droppedByNodeId,
+        dropReason: dpiCheck.dropReason,
+        generatedResponse: dpiCheck.poisonedIp
+          ? {
+              protocol: 'DNS',
+              srcPort: 53,
+              dstPort: srcPort,
+              payload: `DNS POISONED RESPONSE -> ${dpiCheck.poisonedIp} (forged by DPI)`,
+              phaseLabel: 'DNS POISONED',
+            }
+          : undefined,
+      };
+    }
+  } else {
+    pipeRes = defaultPipelineRegistry.runPath(pktCtx, simWorld, plan.pathNodeIds, plan.pathLinkIds);
+    if (dpiCheck.traces.length > 0) pipeRes.trace.push(...dpiCheck.traces);
+  }
   let redirectedNote = '';
   if (
     pipeRes.outcome === 'redirect' &&
@@ -240,131 +300,5 @@ export function runPipelineWithRedirects(params: {
     pktCtx,
     pipeRes,
     redirectedNote,
-  };
-}
-export function buildDispatchedPacket(params: {
-  pktId: string;
-  req: SendPacketRequest;
-  source: HostNode;
-  target: HostNode;
-  plan: RoutePlan;
-  wireEnvelope: SealedWireEnvelope;
-  openOutcome: OpenVerifyOutcome;
-  wireCryptoForSeal: CryptoAlgorithm;
-  effectiveSrcIp: string;
-  effectiveSrcMac: string;
-  effectiveVlan: number;
-  initialTtl: number;
-  srcPort: number;
-  dstPort: number;
-  effectiveTcpFlags?: string;
-  natTranslatedIp?: string;
-  deliveredText: string;
-  attackerReadable: boolean;
-  tamperedBy?: string;
-  blockedBy?: string;
-  blockReason?: string;
-  attackType: AttackKind;
-  anycastNote: string;
-  redirectedNote: string;
-  cdnHit?: boolean;
-  vpnTunnel?: VpnTunnel | null;
-  lbNote: string;
-  pipeRes: PipelineRunResult;
-}): SimPacket {
-  const {
-    pktId,
-    req,
-    source,
-    target,
-    plan,
-    wireEnvelope,
-    openOutcome,
-    wireCryptoForSeal,
-    effectiveSrcIp,
-    effectiveSrcMac,
-    effectiveVlan,
-    initialTtl,
-    srcPort,
-    dstPort,
-    effectiveTcpFlags,
-    natTranslatedIp,
-    deliveredText,
-    attackerReadable,
-    tamperedBy,
-    blockedBy,
-    blockReason,
-    attackType,
-    anycastNote,
-    redirectedNote,
-    cdnHit,
-    vpnTunnel,
-    lbNote,
-    pipeRes,
-  } = params;
-  const wp = req.wirePacket;
-  return {
-    id: pktId,
-    timestamp: Date.now(),
-    sourceId: source.id,
-    targetId: target.id,
-    srcIp: effectiveSrcIp,
-    dstIp: target.ip,
-    srcMac: effectiveSrcMac,
-    dstMac: wp?.l2?.dstMac?.trim() || target.mac,
-    srcPort,
-    dstPort,
-    medium: plan.usedMedia[0] || 'ethernet',
-    protocol: req.protocol,
-    phaseLabel:
-      req.phaseLabel ||
-      (anycastNote
-        ? 'Anycast 🌐'
-        : redirectedNote
-          ? bi('WAF Redirect 🍯', 'WAF 引流🍯')
-          : cdnHit
-            ? 'CDN HIT ⚡'
-            : vpnTunnel
-              ? bi('VPN Tunnel 🔒', 'VPN 隧道🔒')
-              : lbNote
-                ? bi('LB Round-Robin ⚖️', 'LB 轮询⚖️')
-                : plan.ecmpGroupSize && plan.ecmpGroupSize > 1
-                  ? `ECMP #${(plan.ecmpSelectedIndex ?? 0) + 1}/${plan.ecmpGroupSize}`
-                  : req.isReply
-                    ? bi('↩️ Reply', '↩️ 响应回包')
-                    : undefined),
-    tcpFlags: effectiveTcpFlags,
-    seqNum: wp?.l4?.seq ?? req.seqNum,
-    ackNum: wp?.l4?.ack ?? req.ackNum,
-    windowSize: wp?.l4?.window ?? req.windowSize,
-    vlanTag: effectiveVlan,
-    natTranslatedIp,
-    rssiDbm: plan.minRssiDbm,
-    plaintext: req.payload,
-    deliveredText,
-    crypto: {
-      ...wireEnvelope,
-      decryptedPreview: openOutcome.ok ? openOutcome.decryptedText : bi(`[Verify/Decrypt Failed] ${openOutcome.error}`, `[验签/解密失败] ${openOutcome.error}`),
-      signatureValid: openOutcome.signatureValid && openOutcome.ok,
-      verifyError: openOutcome.error || undefined,
-    },
-    pathNodeIds: plan.pathNodeIds,
-    hopIndex: 0,
-    progress: 0,
-    status: 'in_flight',
-    interceptedBy: plan.interceptedBy,
-    attackerReadable,
-    tamperedBy,
-    blockedBy,
-    blockReason,
-    attackKind: attackType,
-    isReply: req.isReply,
-    inReplyToId: req.inReplyToId,
-    replayedFromId: req.replayedFromId,
-    ttl: Math.max(0, initialTtl - Math.max(0, plan.pathNodeIds.length - 1)),
-    sizeBytes: 54 + req.payload.length + (wireCryptoForSeal !== 'none' ? 32 : 0),
-    wirePacket: wp,
-    pipelineTrace: pipeRes.trace,
-    extraLatencyMs: pipeRes.extraLatencyMs,
   };
 }

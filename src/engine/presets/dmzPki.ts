@@ -95,7 +95,9 @@ export function createDmzMultiNicPkiPreset(): ScenarioPreset {
         {
           id: 'acl-wan-deny-lan',
           action: 'DENY',
+          direction: 'IN',
           sourceIp: '203.0.113.0/24',
+          dstIp: '192.168.10.0/24',
           protocol: 'ANY',
           port: 'ANY',
           enabled: true,
@@ -152,7 +154,7 @@ export function createDmzMultiNicPkiPreset(): ScenarioPreset {
   const links: NetworkLink[] = [
     makeLink('dmz1', 'lan-admin', 'fw-tri', 'ethernet', 'none', { targetIfId: 'eth0' }),
     makeLink('dmz2', 'fw-tri', 'dmz-api', 'ethernet', 'none', { sourceIfId: 'eth1' }),
-    makeLink('dmz3', 'dmz-api', 'ca-corp', 'ethernet', 'none'),
+    makeLink('dmz3', 'fw-tri', 'ca-corp', 'ethernet', 'none', { sourceIfId: 'eth1' }),
     makeLink('dmz4', 'fw-tri', 'wan-red', 'fiber_wan', 'none', { sourceIfId: 'wan0' }),
   ];
 

@@ -447,7 +447,7 @@ describe('Cryptographic Wire Protocol & Libpcap Export', () => {
       signatureMode: 'none',
       hashAlgo: 'sha256',
     });
-    expect(wgWeb.actualPrimitive).toContain('no X25519 ECDH');
+    expect(wgWeb.actualPrimitive).toContain('Ephemeral X25519');
 
     for (let i = 0; i < 290; i++) {
       getEd25519KeyPair(`lru-host-${i}`);
@@ -458,5 +458,87 @@ describe('Cryptographic Wire Protocol & Libpcap Export', () => {
     expect(sizes.ed25519Keys).toBeLessThanOrEqual(256);
     expect(sizes.webKeys).toBeLessThanOrEqual(256);
     expect(sizes.nonceHosts).toBeLessThanOrEqual(256);
+  });
+
+  it('exports RFC 8200 IPv6 (EtherType 0x86DD) TCP & ICMPv6 frames in Libpcap 2.4', () => {
+    const baseCrypto = {
+      backend: 'node-openssl' as const,
+      actualPrimitive: 'Plaintext (None)',
+      envelopeId: 'env-v6',
+      algorithm: 'none' as const,
+      keyBits: 0,
+      ivHex: '',
+      nonceHex: '',
+      authTagHex: '',
+      wrappedKeyHex: '',
+      ciphertextHex: '',
+      ciphertextBase64: '',
+      decryptedPreview: 'ipv6-hello',
+      hashAlgo: 'sha256' as const,
+      digestHex: 'aa',
+      signatureMode: 'none' as const,
+      signatureHex: '',
+      signatureValid: true,
+      keyExchangeInfo: '',
+    };
+    const v6Tcp: SimPacket = {
+      id: 'p-v6-tcp',
+      timestamp: 1700000000000,
+      sourceId: 'a',
+      targetId: 'b',
+      srcIp: '2001:db8:10::1',
+      dstIp: '2001:db8:20::2',
+      srcMac: '02:aa:bb:cc:dd:01',
+      dstMac: '02:aa:bb:cc:dd:02',
+      srcPort: 50000,
+      dstPort: 443,
+      medium: 'fiber_wan',
+      protocol: 'HTTPS',
+      tcpFlags: 'PSH,ACK',
+      plaintext: 'ipv6-hello',
+      deliveredText: 'ipv6-hello',
+      crypto: baseCrypto,
+      pathNodeIds: ['a', 'b'],
+      hopIndex: 0,
+      progress: 1,
+      status: 'delivered',
+      interceptedBy: [],
+      attackerReadable: false,
+      attackKind: 'none',
+      ttl: 64,
+      sizeBytes: 0,
+    };
+    const frame = buildPacketWireFrame(v6Tcp, 0);
+    const dv = new DataView(frame.buffer, frame.byteOffset, frame.byteLength);
+    expect(dv.getUint16(12, false)).toBe(0x86dd); // Ethernet II IPv6
+    expect(frame[14]! >> 4).toBe(6); // IPv6 Version = 6
+    expect(frame[14 + 6]).toBe(6); // Next Header = TCP (6)
+    expect(dv.getUint16(14 + 40, false)).toBe(50000); // TCP srcPort
+    expect(dv.getUint16(14 + 40 + 2, false)).toBe(443); // TCP dstPort
+
+    const v6Icmp = buildPacketWireFrame({ ...v6Tcp, protocol: 'ICMP', isReply: false }, 1);
+    expect(v6Icmp[14 + 6]).toBe(58); // Next Header = ICMPv6 (58)
+    expect(v6Icmp[14 + 40]).toBe(128); // ICMPv6 Echo Request
+  });
+
+  it('enforces maxDownloadBytes cap in enterprise updater', async () => {
+    const { createEnterpriseUpdater } = req('../../electron/updater.cjs');
+    const updater = createEnterpriseUpdater({
+      configDir: '.',
+      currentVersion: '1.0.0',
+      maxDownloadBytes: 16,
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        body: (async function* () {
+          yield Buffer.alloc(10, 0x41);
+          yield Buffer.alloc(10, 0x42);
+        })(),
+      }),
+    });
+    await expect(
+      updater.downloadAndVerifyUpdate('https://updates.example.com/app.exe', 'a'.repeat(64))
+    ).rejects.toThrow('UPDATE_PACKAGE_TOO_LARGE');
   });
 });

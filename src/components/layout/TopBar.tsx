@@ -14,10 +14,13 @@ import {
   Moon,
   Sun,
   Languages,
+  Swords,
+  ArrowLeft,
 } from 'lucide-react';
 import { SavedScenarioSlot, ScenarioPreset, ScoreState } from '../../engine/types';
 import { SCENARIO_PRESETS } from '../../engine/presets';
 import { UiMode, useUiStore } from '../../store/uiStore';
+import { useArenaStore } from '../../store/arenaStore';
 import { useBi, useT } from '../../i18n';
 import { getLocalizedPresetName } from '../../i18n/detectLocale';
 import { TopBarMoreMenu } from './TopBarMoreMenu';
@@ -59,6 +62,8 @@ interface TopBarProps {
   onToggleCanvasViewMode: () => void;
   onOpenCommandPalette: () => void;
   extraPresets?: ScenarioPreset[];
+  onBackToHub?: () => void;
+  onPublishTopologyArtifact?: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = React.memo(
@@ -99,11 +104,15 @@ export const TopBar: React.FC<TopBarProps> = React.memo(
     onToggleCanvasViewMode,
     onOpenCommandPalette,
     extraPresets = [],
+    onBackToHub,
+    onPublishTopologyArtifact,
   }) => {
     const theme = useUiStore((s) => s.theme);
     const toggleTheme = useUiStore((s) => s.toggleTheme);
     const locale = useUiStore((s) => s.locale);
     const toggleLocale = useUiStore((s) => s.toggleLocale);
+    const arenaMode = useArenaStore((s) => s.sessionMode);
+    const openArenaModal = useArenaStore((s) => s.setModalOpen);
     const t = useT();
     const bi = useBi();
 
@@ -118,17 +127,28 @@ export const TopBar: React.FC<TopBarProps> = React.memo(
       <header className="top-bar">
         {/* Zone 1 & 2: Brand + Blank-First Preset Switcher + Mode Toggle */}
         <div className="brand-group">
+          {onBackToHub && (
+            <button
+              type="button"
+              className="sketch-btn sm"
+              data-testid="back-to-hub-btn"
+              onClick={onBackToHub}
+              title={bi('Return to NetSketch Launcher Hub', '返回 NetSketch 主大厅')}
+            >
+              <ArrowLeft size={13} /> {bi('Hub', '大厅')}
+            </button>
+          )}
           <div className="brand-logo" onClick={onOpenWelcome} title={bi('Open Scenario Gallery', '打开手绘场景总览')}>
             <img src="./assets/devices/blue_firewall.png" alt="NetSketch Logo" />
           </div>
           <div className="brand-title">
             <h1>NetSketch v{__APP_VERSION__}</h1>
-            <span>{locale === 'en-US' ? t.autoSaved : autosaveLabel}</span>
+            <span>{autosaveLabel}</span>
           </div>
 
           <select
-            className="sketch-select"
-            style={{ width: 175, marginLeft: 4, fontWeight: 700 }}
+            className="sketch-select topbar-preset-select"
+            style={{ width: 'clamp(124px, 12vw, 168px)', marginLeft: 2, fontWeight: 700 }}
             value={selectValue}
             onChange={(e) => {
               const val = e.target.value;
@@ -194,6 +214,15 @@ export const TopBar: React.FC<TopBarProps> = React.memo(
           >
             <History size={13} /> {t.dvr}
           </button>
+
+          <button
+            className={`sketch-btn sm ${arenaMode !== 'off' ? 'danger' : ''}`}
+            onClick={() => openArenaModal(true)}
+            data-testid="open-arena-btn"
+            title={bi('LAN Multiplayer Red vs Blue Arena (1v1 / Team / Fog of War)', '局域网多人红蓝攻防对抗（1v1 / 阵营战 / 战争迷雾 / 观战）')}
+          >
+            <Swords size={13} /> {arenaMode !== 'off' ? bi('LAN Live', '联机中') : bi('LAN', '联机')}
+          </button>
         </div>
 
         {/* Zone 5: Standard Comic Scoreboard vs Architect Compact Scoreboard + Ctrl+K Quick Jump */}
@@ -206,7 +235,8 @@ export const TopBar: React.FC<TopBarProps> = React.memo(
               title={bi('Quick jump to node or run command (Ctrl+K)', '全局极速跳转节点 / 执行命令 (Ctrl+K)')}
             >
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                <Search size={13} color="#2563EB" /> {t.searchPlaceholder}
+                <Search size={13} color="#2563EB" />{' '}
+                <span className="topbar-cmd-text">{t.searchPlaceholder}</span>
               </span>
               <span className="context-menu-kbd">Ctrl+K</span>
             </button>
@@ -235,7 +265,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(
               <div className="team-badge" title={bi('Red Team Score', '红队进攻得分')}>
                 <img className="team-avatar red" src="./assets/avatars/red_fox.png" alt="Red Fox" />
                 <div>
-                  <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--red)' }}>RED FOX</div>
+                  <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--red)', whiteSpace: 'nowrap' }}>RED FOX</div>
                   <div className="score-num red">{scores.redScore}</div>
                 </div>
               </div>
@@ -244,7 +274,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(
 
               <div className="team-badge" title={bi('Blue Team Score', '蓝队防御得分')}>
                 <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--blue)' }}>BLUE OWL</div>
+                  <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--blue)', whiteSpace: 'nowrap' }}>BLUE OWL</div>
                   <div className="score-num blue">{scores.blueScore}</div>
                 </div>
                 <img className="team-avatar blue" src="./assets/avatars/blue_owl.png" alt="Blue Owl" />
@@ -284,7 +314,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(
           <button
             className="sketch-btn sm"
             onClick={() => onChangeSpeed(speed === 1 ? 2 : speed === 2 ? 0.5 : 1)}
-            title="Simulation speed"
+            title={bi('Simulation speed', '模拟倍速')}
           >
             <Gauge size={13} /> {speed}x
           </button>
@@ -338,6 +368,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(
             onToggleLeft={onToggleLeft}
             onToggleRight={onToggleRight}
             onSelectPreset={onSelectPreset}
+            onPublishTopologyArtifact={onPublishTopologyArtifact}
           />
         </div>
       </header>

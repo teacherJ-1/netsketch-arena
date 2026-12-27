@@ -14,11 +14,25 @@ export function selectLoadBalancerBackend(
   let poolIds = lb.lbPoolNodeIds && lb.lbPoolNodeIds.length > 0 ? lb.lbPoolNodeIds : [];
 
   if (poolIds.length === 0) {
-    // Auto-discover directly connected servers
-    poolIds = links
-      .filter((l) => l.active && !l.jammed && (l.sourceId === lb.id || l.targetId === lb.id))
-      .map((l) => (l.sourceId === lb.id ? l.targetId : l.sourceId))
-      .filter((id) => nodeMap.get(id)?.type === 'server');
+    // Auto-discover directly connected servers AND servers reachable through active non-blocking L2 switches.
+    const activeLinks = links.filter((l) => l.active && !l.jammed && l.stpState !== 'blocking');
+    const visited = new Set<string>([lb.id]);
+    const queue: { id: string; depth: number }[] = [{ id: lb.id, depth: 0 }];
+    const discovered: string[] = [];
+    while (queue.length > 0) {
+      const cur = queue.shift()!;
+      if (cur.depth >= 2) continue;
+      for (const l of activeLinks) {
+        const nextId = l.sourceId === cur.id ? l.targetId : l.targetId === cur.id ? l.sourceId : null;
+        if (!nextId || visited.has(nextId)) continue;
+        visited.add(nextId);
+        const peer = nodeMap.get(nextId);
+        if (!peer || peer.status === 'offline' || peer.status === 'quarantined') continue;
+        if (peer.type === 'server') discovered.push(peer.id);
+        else if (peer.type === 'switch') queue.push({ id: peer.id, depth: cur.depth + 1 });
+      }
+    }
+    poolIds = discovered;
   }
 
   const healthy = poolIds
@@ -67,6 +81,7 @@ export function discoverVpnTunnels(nodes: HostNode[]): VpnTunnel[] {
     if (n.status === 'offline' || n.status === 'quarantined') continue;
     const peer = nodeMap.get(n.vpnPeerNodeId);
     if (!peer || peer.status === 'offline' || peer.status === 'quarantined') continue;
+    if (peer.type !== 'vpn_gateway' && peer.type !== 'router' && peer.type !== 'blue_firewall') continue;
     const key = [n.id, peer.id].sort().join('::');
     if (seen.has(key)) continue;
     seen.add(key);
@@ -108,30 +123,47 @@ export function buildHierarchicalDnsPlan(
   resolvedIp: string;
   dnssecBlocked: boolean;
 } {
-  const dnsNodes = nodes.filter((n) => n.type === 'dns_root' || n.type === 'server');
-  const rootDns = nodes.find((n) => n.type === 'dns_root') || dnsNodes[0];
+  const onlineDnsNodes = nodes.filter(
+    (n) => (n.type === 'dns_root' || n.type === 'server') && n.status !== 'offline' && n.status !== 'quarantined'
+  );
+  const rootDns =
+    onlineDnsNodes.find((n) => n.dnsTier === 'root') ||
+    onlineDnsNodes.find((n) => n.type === 'dns_root') ||
+    onlineDnsNodes[0];
+  const tldDns = onlineDnsNodes.find((n) => n.dnsTier === 'tld' && n.id !== rootDns?.id);
   const authSrv =
-    nodes.find((n) => n.dnsRecords?.some((r) => r.domain === domain)) ||
-    nodes.find((n) => n.type === 'server') ||
+    onlineDnsNodes.find((n) => n.dnsTier === 'authoritative' && n.dnsRecords?.some((r) => r.domain === domain)) ||
+    onlineDnsNodes.find((n) => n.type === 'dns_root' && n.dnsRecords?.some((r) => r.domain === domain)) ||
+    onlineDnsNodes.find((n) => n.dnsRecords?.some((r) => r.domain === domain)) ||
+    onlineDnsNodes.find((n) => n.dnsTier === 'authoritative') ||
+    onlineDnsNodes.find((n) => n.type === 'server') ||
     rootDns;
 
   const legitIp = authSrv?.dnsRecords?.find((r) => r.domain === domain)?.ip || authSrv?.ip || '10.0.20.10';
   const redIp = nodes.find((n) => n.type === 'red_attacker')?.ip || '198.51.100.66';
-  const dnssecProtected = Boolean(rootDns?.dnssecEnabled);
+  const dnssecProtected = Boolean(rootDns?.dnssecEnabled || authSrv?.dnssecEnabled);
 
   if (!rootDns) {
     return { steps: [], resolvedIp: legitIp, dnssecBlocked: false };
   }
 
-  const steps: { label: string; serverId: string; serverName: string; detail: string; poisoned?: boolean }[] =
-    [
-      {
-        label: 'DNS Root (.)',
-        serverId: rootDns.id,
-        serverName: rootDns.name,
-        detail: `Root Referral: .${domain.split('.').pop()} TLD NS -> ${rootDns.ip}`,
-      },
-    ];
+  const tldSuffix = domain.split('.').pop() || 'com';
+  const steps: { label: string; serverId: string; serverName: string; detail: string; poisoned?: boolean }[] = [
+    {
+      label: 'DNS Root (.)',
+      serverId: rootDns.id,
+      serverName: rootDns.name,
+      detail: `Root Referral: .${tldSuffix} TLD NS -> ${tldDns ? tldDns.ip : rootDns.ip}`,
+    },
+  ];
+  if (tldDns) {
+    steps.push({
+      label: `DNS TLD (.${tldSuffix})`,
+      serverId: tldDns.id,
+      serverName: tldDns.name,
+      detail: `TLD Referral: ${domain} Auth NS -> ${authSrv ? authSrv.ip : tldDns.ip}`,
+    });
+  }
 
   if (poisonedByRed && !dnssecProtected) {
     steps.push({

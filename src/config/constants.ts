@@ -6,7 +6,7 @@ export const MAX_LOCAL_CRYPTO_KEYS = 500;
 export const MAX_LOCAL_NONCE_WINDOW = 1000;
 export const MAX_LOCAL_TRACKED_HOSTS = 256;
 export const MAX_LOCAL_PAIR_KEYS = 512;
-export const DEFAULT_L3_TTL_HOPS = 16;
+export const DEFAULT_L3_TTL_HOPS = 64;
 
 export const CALLOUT_TTL_MS = 2500;
 export const CALLOUT_SWEEP_MS = 450;

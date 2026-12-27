@@ -1,6 +1,7 @@
 import type {
   CryptoAlgorithm,
   CustomIdsRule,
+  DpiFirewallConfig,
   FirewallRule,
   HostServiceConfig,
   HostSessionEntry,
@@ -11,9 +12,11 @@ import type {
   BgpPeerConfig,
   BgpRouteEntry,
   ConntrackEntry,
+  DnatRule,
   MacTableEntry,
   NatEntry,
   OspfLsaEntry,
+  OverlayTunnel,
   RouteEntry,
   ServicePort,
 } from './routing';
@@ -57,7 +60,10 @@ export interface NetworkInterface {
   mac: string;
   ip: string;
   cidr: string;
+  ipv6?: string;
+  ipv6Cidr?: string;
   vlanId: number;
+  ospfArea?: number;
   portMode: 'access' | 'trunk';
   allowedVlans?: number[];
   inboundAclIds?: string[];
@@ -75,6 +81,7 @@ export interface SubnetZone {
   id: string;
   name: string;
   cidr: string;
+  ipv6Cidr?: string;
   gateway: string;
   vlanId: number;
   color: string;
@@ -94,6 +101,8 @@ export interface HostNode {
   y: number;
   ip: string;
   cidr: string;
+  ipv6?: string;
+  ipv6Cidr?: string;
   gateway: string;
   mac: string;
   vlanId: number;
@@ -113,6 +122,8 @@ export interface HostNode {
   natEnabled?: boolean;
   natPublicIp?: string;
   natTable?: NatEntry[];
+  dnatRules?: DnatRule[];
+  overlayTunnels?: OverlayTunnel[];
   ospfEnabled?: boolean;
   ospfArea?: number;
   ospfStubArea?: boolean;
@@ -123,6 +134,7 @@ export interface HostNode {
   asNumber?: number;
   asName?: string;
   bgpEnabled?: boolean;
+  bgpRouteReflector?: boolean;
   rpkiEnabled?: boolean;
   bgpTable?: BgpRouteEntry[];
   bgpPeers?: BgpPeerConfig[];
@@ -147,6 +159,12 @@ export interface HostNode {
   cdnCachedKeys?: string[];
   dnsTier?: 'root' | 'tld' | 'authoritative';
   dnssecEnabled?: boolean;
+  /** Carrier / National-Grade Stateful DPI & GFW inspection engine configuration */
+  dpiConfig?: DpiFirewallConfig;
+  /** Marks a node belonging to an imported cryptographically sealed Blue Challenge (config hidden until Master Key unlock) */
+  sealedBlue?: boolean;
+  /** Marks an active Red Team post-exploitation foothold/pivot on this compromised host */
+  redPivotActive?: boolean;
   dnsPoisoned?: boolean;
   vpnPeerNodeId?: string;
   vpnCipher?: CryptoAlgorithm;

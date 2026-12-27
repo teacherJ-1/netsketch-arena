@@ -1,10 +1,16 @@
-﻿const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, session, protocol } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
+const nodeCrypto = require('node:crypto');
 const { createCryptoBackend } = require('./cryptoBackend.cjs');
 const { createDiagnosticsLogger } = require('./diagnostics.cjs');
 const { createEnterpriseUpdater } = require('./updater.cjs');
 const { registerSaveIpc } = require('./ipcSaves.cjs');
+const { createLanNodeBridge } = require('./lanNodeBridge.cjs');
+const { createLanArenaServer } = require('./lanArenaServer.cjs');
+const { APP_ORIGIN, registerAppProtocolScheme, installAppProtocolHandler, isDirActuallyWritable } = require('./appProtocol.cjs');
+
+registerAppProtocolScheme(protocol);
 
 const APP_VERSION = require('../package.json').version;
 
@@ -26,15 +32,15 @@ function resolvePortableSubdir(subName) {
     fs.mkdirSync(process.env.NETSKETCH_SAVES_DIR, { recursive: true });
     return process.env.NETSKETCH_SAVES_DIR;
   }
-  const portableDir = path.join(path.dirname(app.getPath('exe')), subName);
-  try {
-    fs.mkdirSync(portableDir, { recursive: true });
-    return portableDir;
-  } catch {
-    const fallback = path.join(app.getPath('userData'), subName);
-    fs.mkdirSync(fallback, { recursive: true });
-    return fallback;
+  // Prefer portable exe dir only when packaged AND genuinely writable (avoids Windows Program Files W_OK false positive).
+  const exeDir = path.dirname(app.getPath('exe'));
+  if (app.isPackaged) {
+    const portableTarget = path.join(exeDir, subName);
+    if (isDirActuallyWritable(portableTarget)) return portableTarget;
   }
+  const fallback = path.join(app.getPath('userData'), subName);
+  fs.mkdirSync(fallback, { recursive: true });
+  return fallback;
 }
 
 function getSavesDir() {
@@ -47,33 +53,50 @@ function getLogsDir() {
 
 let logger = null;
 let updater = null;
+let lanBridge = null;
+let lanArena = null;
 
-/** Atomic write via temp file + rename to prevent corrupted autosave/save JSON or binary files on crash. */
-function atomicWriteText(filePath, content) {
-  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+function atomicWriteBuffer(filePath, data) {
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.${nodeCrypto.randomBytes(4).toString('hex')}.tmp`;
+  let fd;
   try {
-    fs.writeFileSync(tmpPath, content, 'utf8');
-    fs.renameSync(tmpPath, filePath);
+    fd = fs.openSync(tmpPath, 'w');
+    fs.writeFileSync(fd, data);
+    fs.fsyncSync(fd);
+    fs.closeSync(fd);
+    fd = undefined;
+    try {
+      fs.renameSync(tmpPath, filePath);
+    } catch (renameErr) {
+      if (renameErr && (renameErr.code === 'EPERM' || renameErr.code === 'EACCES' || renameErr.code === 'EEXIST')) {
+        fs.copyFileSync(tmpPath, filePath);
+        fs.rmSync(tmpPath, { force: true });
+      } else {
+        throw renameErr;
+      }
+    }
   } catch (err) {
+    if (fd !== undefined) { try { fs.closeSync(fd); } catch { /* ignore */ } }
     try { fs.rmSync(tmpPath, { force: true }); } catch { /* cleanup best effort */ }
     throw err;
   }
+}
+
+function atomicWriteText(filePath, content) {
+  atomicWriteBuffer(filePath, Buffer.from(String(content ?? ''), 'utf8'));
 }
 
 function atomicWriteBinary(filePath, buf) {
-  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-  try {
-    fs.writeFileSync(tmpPath, buf);
-    fs.renameSync(tmpPath, filePath);
-  } catch (err) {
-    try { fs.rmSync(tmpPath, { force: true }); } catch { /* cleanup best effort */ }
-    throw err;
-  }
+  atomicWriteBuffer(filePath, buf);
 }
 
-// Global main-process crash capture (never silently lose errors.)
+// Global main-process crash capture (log and fail closed on fatal uncaught exceptions).
 process.on('uncaughtException', (err) => {
   logger?.error('main:uncaughtException', err?.message || String(err), { stack: err?.stack?.slice(0, 1200) });
+  if (!process.env.NETSKETCH_E2E) {
+    if (app.isReady()) app.exit(1);
+    else process.exit(1);
+  }
 });
 
 process.on('unhandledRejection', (reason) => {
@@ -146,11 +169,18 @@ function registerIpc() {
   ipcMain.handle('updater:checkNow', async (_evt, overrideUrl) =>
     updater ? updater.checkForUpdates(overrideUrl) : null
   );
-  ipcMain.handle('updater:downloadAndVerify', async (_evt, downloadUrl, expectedSha256) => {
+  ipcMain.handle('updater:downloadAndVerify', async () => {
     if (!updater) return { ok: false, verified: false, error: 'Updater service unavailable' };
     try {
-      const buf = await updater.downloadAndVerifyUpdate(downloadUrl, expectedSha256);
-      const parsed = new URL(downloadUrl);
+      const st = updater.getStatus();
+      // Strictly pin download to the manifest URL & hash fetched by updater to prevent IPC SSRF.
+      const pinnedUrl = st.downloadUrl;
+      const pinnedHash = st.expectedSha256 || st.expectedSha512;
+      if (!pinnedUrl || !pinnedHash) {
+        return { ok: false, verified: false, error: 'No verified update manifest available; check for updates first.' };
+      }
+      const buf = await updater.downloadAndVerifyUpdate(pinnedUrl, pinnedHash);
+      const parsed = new URL(pinnedUrl);
       const baseName = path.basename(parsed.pathname) || `NetSketch-Arena-update.exe`;
       const res = await dialog.showSaveDialog({
         title: 'Save SHA-256 Verified Update Installer',
@@ -168,12 +198,42 @@ function registerIpc() {
     }
   });
 
+  ipcMain.handle('nodeRuntime:startLanBridge', (_evt, preferredPort) =>
+    lanBridge ? lanBridge.start(preferredPort) : { running: false, port: 0, token: '', addresses: [], joinUrl: '' }
+  );
+  ipcMain.handle('nodeRuntime:stopLanBridge', () =>
+    lanBridge ? lanBridge.stop() : { running: false, port: 0, token: '', addresses: [], joinUrl: '' }
+  );
+  ipcMain.handle('nodeRuntime:getLanBridgeStatus', () =>
+    lanBridge ? lanBridge.getStatus() : { running: false, port: 0, token: '', addresses: [], joinUrl: '' }
+  );
+
+  ipcMain.handle('arena:startServer', (_evt, preferredPort) =>
+    lanArena ? lanArena.start(preferredPort) : { running: false, port: 0, token: '', addresses: [], joinUrl: '', connectedClients: 0 }
+  );
+  ipcMain.handle('arena:stopServer', () =>
+    lanArena ? lanArena.stop() : { running: false, port: 0, token: '', addresses: [], joinUrl: '', connectedClients: 0 }
+  );
+  ipcMain.handle('arena:getStatus', () =>
+    lanArena ? lanArena.getStatus() : { running: false, port: 0, token: '', addresses: [], joinUrl: '', connectedClients: 0 }
+  );
+  ipcMain.on('arena:pushSnapshot', (_evt, { playerId, snapshot }) => {
+    lanArena?.pushSnapshot(playerId, snapshot);
+  });
+  ipcMain.on('arena:kickPlayer', (_evt, { playerId, reason }) => {
+    lanArena?.kickPlayer(playerId, reason);
+  });
+
   ipcMain.handle('plugins:list', () => {
     try {
       const dir = resolvePortableSubdir('plugins');
       const files = fs
         .readdirSync(dir)
-        .filter((f) => f.endsWith('.netsketch-pack.json') || f.endsWith('.json'));
+        .filter((f) => f.endsWith('.netsketch-pack.json') || f.endsWith('.json'))
+        .sort((a, b) => a.localeCompare(b));
+      if (files.length > 32) {
+        logger?.warn('plugins:list', `Truncated plugin list from ${files.length} to 32 packs`);
+      }
       const packs = [];
       for (const f of files.slice(0, 32)) {
         try {
@@ -221,23 +281,21 @@ function createWindow() {
     logger?.warn('security:windowOpenBlocked', `Blocked window.open request: ${url}`);
     return { action: 'deny' };
   });
-  win.webContents.on('will-navigate', (evt, targetUrl) => {
+  const blockNonLocalNav = (evt, targetUrl) => {
     const devUrl = process.env.VITE_DEV_SERVER_URL;
     let isAllowedLocal = false;
     try {
       const target = new URL(targetUrl);
       if (devUrl) isAllowedLocal = target.origin === new URL(devUrl).origin;
-      else {
-        const expected = require('node:url').pathToFileURL(path.join(DIST_DIR, 'index.html'));
-        target.search = target.hash = '';
-        isAllowedLocal = target.href === expected.href;
-      }
+      else isAllowedLocal = target.origin === APP_ORIGIN;
     } catch { /* malformed target remains blocked */ }
     if (!isAllowedLocal) {
       evt.preventDefault();
       logger?.warn('security:navigationBlocked', `Blocked external navigation: ${targetUrl}`);
     }
-  });
+  };
+  win.webContents.on('will-navigate', blockNonLocalNav);
+  win.webContents.on('will-redirect', blockNonLocalNav);
 
   // Enterprise Crash Recovery: capture renderer crash / OOM and offer safe reload
   win.webContents.on('render-process-gone', (_evt, details) => {
@@ -261,11 +319,10 @@ function createWindow() {
 
   const devUrl = process.env.VITE_DEV_SERVER_URL;
   if (devUrl) win.loadURL(devUrl);
-  else
-    win.loadFile(
-      path.join(DIST_DIR, 'index.html'),
-      process.env.NETSKETCH_E2E ? { query: { lang: 'zh' } } : undefined
-    );
+  else {
+    const query = process.env.NETSKETCH_E2E ? '?lang=zh&workspace=net-sim' : '';
+    win.loadURL(`${APP_ORIGIN}/index.html${query}`);
+  }
 
   const captureOut = process.env.NETSKETCH_CAPTURE_OUT;
   if (captureOut) {
@@ -284,6 +341,10 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  installAppProtocolHandler(protocol, DIST_DIR);
+  // Deny all browser permission requests (camera, mic, geolocation, notifications, etc.) by default.
+  session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
   logger = createDiagnosticsLogger(getLogsDir(), APP_VERSION);
   updater = createEnterpriseUpdater({
     configDir: getSavesDir(),
@@ -294,8 +355,23 @@ app.whenReady().then(() => {
     sandbox: true,
     platform: process.platform,
   });
+  lanBridge = createLanNodeBridge({
+    ipcMain,
+    getTargetWebContents: () => BrowserWindow.getAllWindows()[0]?.webContents ?? null,
+    logger,
+  });
+  lanArena = createLanArenaServer({
+    ipcMain,
+    getTargetWebContents: () => BrowserWindow.getAllWindows()[0]?.webContents ?? null,
+    distDir: DIST_DIR,
+    logger,
+  });
   registerIpc();
   createWindow();
+  app.on('before-quit', () => {
+    void lanBridge?.stop();
+    void lanArena?.stop();
+  });
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

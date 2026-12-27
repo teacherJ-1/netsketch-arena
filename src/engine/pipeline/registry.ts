@@ -3,7 +3,7 @@ import { PacketContext, PipelineStage, SimWorld, StageOutcome } from './types';
 import { l2VlanDaiStage } from './l2VlanDaiStage';
 import { conntrackAclStage } from './conntrackAclStage';
 import { lpmRoutingStage } from './lpmRoutingStage';
-import { natPatStage } from './natPatStage';
+import { dnatPreroutingStage, natPatStage } from './natPatStage';
 import { vpnCryptoStage } from './vpnCryptoStage';
 import { appServiceStage } from './appServiceStage';
 import { ipsSpanStage } from './ipsSpanStage';
@@ -16,14 +16,14 @@ const DEFAULT_DEVICE_STAGES: Record<DeviceType, string[]> = {
   server: ['conntrack_acl', 'vpn_crypto', 'app_service', 'ips_span', 'link_queue'],
   switch: ['l2_vlan_dai', 'ips_span', 'link_queue'],
   wifi_ap: ['l2_vlan_dai', 'link_queue'],
-  router: ['conntrack_acl', 'lpm_routing', 'nat_pat', 'ips_span', 'link_queue'],
-  blue_firewall: ['conntrack_acl', 'lpm_routing', 'nat_pat', 'ips_span', 'link_queue'],
+  router: ['dnat_prerouting', 'conntrack_acl', 'lpm_routing', 'vpn_crypto', 'ips_span', 'nat_pat', 'link_queue'],
+  blue_firewall: ['dnat_prerouting', 'conntrack_acl', 'lpm_routing', 'vpn_crypto', 'ips_span', 'nat_pat', 'link_queue'],
   vpn_gateway: ['conntrack_acl', 'lpm_routing', 'vpn_crypto', 'ips_span', 'link_queue'],
-  load_balancer: ['conntrack_acl', 'app_service', 'lpm_routing', 'link_queue'],
-  cdn_edge: ['conntrack_acl', 'app_service', 'lpm_routing', 'link_queue'],
-  dns_root: ['conntrack_acl', 'app_service', 'link_queue'],
-  cellular_5g: ['lpm_routing', 'link_queue'],
-  iot_hub: ['l2_vlan_dai', 'lpm_routing', 'link_queue'],
+  load_balancer: ['conntrack_acl', 'vpn_crypto', 'ips_span', 'app_service', 'lpm_routing', 'link_queue'],
+  cdn_edge: ['conntrack_acl', 'vpn_crypto', 'ips_span', 'app_service', 'lpm_routing', 'link_queue'],
+  dns_root: ['conntrack_acl', 'vpn_crypto', 'app_service', 'link_queue'],
+  cellular_5g: ['conntrack_acl', 'lpm_routing', 'link_queue'],
+  iot_hub: ['l2_vlan_dai', 'conntrack_acl', 'lpm_routing', 'link_queue'],
   red_attacker: ['conntrack_acl', 'app_service', 'link_queue'],
 };
 
@@ -73,6 +73,7 @@ export class PipelineRegistry {
 
   constructor() {
     this.registerStage(l2VlanDaiStage);
+    this.registerStage(dnatPreroutingStage);
     this.registerStage(conntrackAclStage);
     this.registerStage(lpmRoutingStage);
     this.registerStage(natPatStage);
@@ -112,6 +113,9 @@ export class PipelineRegistry {
     } else {
       base = DEFAULT_DEVICE_STAGES[node.type] || ['lpm_routing', 'link_queue'];
     }
+    if (base.includes('nat_pat') && !base.includes('dnat_prerouting')) {
+      base = ['dnat_prerouting', ...base];
+    }
     if (node.microScript && node.microScript.trim() && !base.includes('custom_script')) {
       return [...base, 'custom_script'];
     }
@@ -126,11 +130,15 @@ export class PipelineRegistry {
       .filter((s): s is PipelineStage => Boolean(s))
       .sort((a, b) => a.priority - b.priority);
 
+    const prevRedirect = ctx.redirectedTargetId;
     for (const stage of ordered) {
       const outcome = stage.process(ctx, world);
       if (outcome !== 'continue') {
         return outcome;
       }
+    }
+    if (ctx.redirectedTargetId && ctx.redirectedTargetId !== prevRedirect) {
+      return 'redirect';
     }
     return 'continue';
   }
@@ -171,7 +179,7 @@ export class PipelineRegistry {
       ctx.egressIf = resolveBoundInterface(hopNode, outLinkId, world);
       ctx.currentLink = outLinkId ? linkMap.get(outLinkId) : undefined;
 
-      // On the source hop, only check egress interface UP/DOWN & egress link queue congestion
+      // On the source hop, check egress interface UP/DOWN, outbound ACLs, VPN encap (if VPN GW), and egress queue.
       if (hop === 0) {
         if (ctx.egressIf?.status === 'DOWN') {
           ctx.dropReason = `INTERFACE_DOWN: ${hopNode.name}/${ctx.egressIf.id} egress interface is DOWN`;
@@ -188,6 +196,26 @@ export class PipelineRegistry {
             spanMirroredPackets: world.spanMirroredPackets,
             natDirtyNodeIds: world.natDirtyNodeIds ?? new Set<string>(),
           };
+        }
+        if (hopNode.firewallRules.some((r) => r.enabled && r.direction === 'OUT')) {
+          const aclOut = conntrackAclStage.process(ctx, world);
+          if (aclOut === 'drop') {
+            return {
+              outcome: 'drop',
+              traversedNodeIds: traversed,
+              finalHopIndex: hop,
+              droppedByNodeId: ctx.droppedByNodeId || hopNode.id,
+              dropReason: ctx.dropReason,
+              cdnHit: false,
+              extraLatencyMs: ctx.extraLatencyMs,
+              trace: ctx.trace,
+              spanMirroredPackets: world.spanMirroredPackets,
+              natDirtyNodeIds: world.natDirtyNodeIds ?? new Set<string>(),
+            };
+          }
+        }
+        if (hopNode.type === 'vpn_gateway' || (hopNode.overlayTunnels && hopNode.overlayTunnels.length > 0)) {
+          vpnCryptoStage.process(ctx, world);
         }
         const qOutcome = linkQueueStage.process(ctx, world);
         if (qOutcome === 'drop') {

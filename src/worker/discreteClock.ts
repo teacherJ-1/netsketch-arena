@@ -15,10 +15,12 @@ import {
   WorkerTelemetryDigest,
 } from '../engine/types';
 import { computeWorldLinkLoads } from '../engine/pipeline/linkQueueStage';
+import { planPacketRoute } from '../engine/routerEngine';
 import { evaluateScenarioTriggers, ObservedPacketSummary } from '../engine/scenario/triggerEngine';
 import { evaluateTopologyAssertions } from '../engine/scenario/assertionEngine';
 import { convergeBgpInternet } from '../engine/bgpEngine';
 import { ReplayRecorder } from './replayRecorder';
+import { computeTargetNodeCpuOverrides, computeWorldSlaDeliveryRate } from './flowCongestion';
 
 export interface SimWorldSyncPayload {
   nodes: HostNode[];
@@ -130,23 +132,7 @@ export class DiscreteSimEngine {
       }
     }
     this.flows = Array.from(mergedFlowMap.values());
-
-    this.linkLoads = computeWorldLinkLoads({
-      nodes: this.nodes,
-      links: this.links,
-      flows: this.flows,
-    });
-    this.assertionResults = evaluateTopologyAssertions(this.assertions, {
-      tick: this.tick,
-      nodes: this.nodes,
-      links: this.links,
-      walls: this.walls,
-      vpnTunnels: this.vpnTunnels,
-      mitmSessions: this.mitmSessions,
-      linkLoads: this.linkLoads,
-      scores: this.scores,
-      slaDeliveryRate: this.computeSlaDeliveryRate(),
-    });
+    this.recomputeSnapshot();
   }
 
   upsertFlow(flow: TrafficFlowSpec): void {
@@ -168,22 +154,84 @@ export class DiscreteSimEngine {
     if (this.recentPackets.length > 32) this.recentPackets.shift();
   }
 
-  public computeSlaDeliveryRate(): number {
-    const loads = Object.values(this.linkLoads);
-    if (loads.length === 0) return 1;
-    const maxDrop = loads.reduce((m, l) => Math.max(m, l.queueDropRate), 0);
-    return Number(Math.max(0, 1 - maxDrop).toFixed(3));
+  resetDvr(): void {
+    this.tick = 0;
+    this.recorder.clear();
+    this.prevAssertionPass.clear();
+    this.congestedLinks.clear();
+    this.firedTriggerIds.clear();
+    this.firedTriggerTicks.clear();
+    this.dynamicFlows.clear();
+    this.recentPackets = [];
+    this.triggers = this.triggers.map((t) => ({ ...t, fired: false }));
+    this.recomputeSnapshot();
+  }
+
+  recomputeSnapshot(): WorkerTelemetryDigest {
+    const routeCache = new Map<string, ReturnType<typeof planPacketRoute>>();
+    this.linkLoads = computeWorldLinkLoads({
+      nodes: this.nodes,
+      links: this.links,
+      flows: this.flows,
+      walls: this.walls,
+      vpnTunnels: this.vpnTunnels,
+      routeCache,
+    });
+    const slaDeliveryRate = this.computeSlaDeliveryRate(routeCache);
+    this.assertionResults = evaluateTopologyAssertions(this.assertions, {
+      tick: this.tick,
+      nodes: this.nodes,
+      links: this.links,
+      walls: this.walls,
+      vpnTunnels: this.vpnTunnels,
+      mitmSessions: this.mitmSessions,
+      linkLoads: this.linkLoads,
+      scores: this.scores,
+      slaDeliveryRate,
+    });
+    return {
+      tick: this.tick,
+      running: this.running,
+      linkLoads: this.linkLoads,
+      nodeCpuOverrides: {},
+      assertionResults: this.assertionResults,
+      activeFlows: this.flows,
+      firedTriggerIds: Array.from(this.firedTriggerIds),
+      recentDvrEvents: this.recorder.getRecent(80),
+      dvrTotalEvents: this.recorder.getAll().length,
+      dvrKeyframes: this.recorder.getKeyframes(120),
+      slaDeliveryRate,
+    };
+  }
+
+  public computeSlaDeliveryRate(routeCache?: Map<string, ReturnType<typeof planPacketRoute>>): number {
+    return computeWorldSlaDeliveryRate(
+      {
+        nodes: this.nodes,
+        links: this.links,
+        walls: this.walls,
+        vpnTunnels: this.vpnTunnels,
+        mitmSessions: this.mitmSessions,
+        flows: this.flows,
+        linkLoads: this.linkLoads,
+      },
+      routeCache
+    );
   }
 
   stepTick(): TickStepResult {
     this.tick += 1;
     let bgpUpdatedNodes: HostNode[] | undefined;
 
-    // 1. Compute live link bandwidth utilization & tail-drop congestion from active flows
+    // 1. Compute live link bandwidth utilization & tail-drop congestion from active flows (shared routeCache)
+    const routeCache = new Map<string, ReturnType<typeof planPacketRoute>>();
     this.linkLoads = computeWorldLinkLoads({
       nodes: this.nodes,
       links: this.links,
       flows: this.flows,
+      walls: this.walls,
+      vpnTunnels: this.vpnTunnels,
+      routeCache,
     });
 
     // Record congestion transitions into DVR timeline
@@ -230,6 +278,7 @@ export class DiscreteSimEngine {
     if (effects.linkStateChanges.length > 0) {
       const changeMap = new Map(effects.linkStateChanges.map((c) => [c.linkId, c.active]));
       this.links = this.links.map((l) => (changeMap.has(l.id) ? { ...l, active: changeMap.get(l.id)! } : l));
+      routeCache.clear();
       for (const ch of effects.linkStateChanges) {
         this.recorder.record(
           this.tick,
@@ -248,7 +297,7 @@ export class DiscreteSimEngine {
           this.flows.push(sf);
         }
       }
-      this.linkLoads = computeWorldLinkLoads({ nodes: this.nodes, links: this.links, flows: this.flows });
+      this.linkLoads = computeWorldLinkLoads({ nodes: this.nodes, links: this.links, flows: this.flows, walls: this.walls, vpnTunnels: this.vpnTunnels, routeCache });
     }
 
     // Apply BGP announcements (including RTBH 65535:666.) and reconverge BGP immediately
@@ -256,7 +305,7 @@ export class DiscreteSimEngine {
       for (const inj of effects.bgpInjections) {
         this.nodes = this.nodes.map((n) => {
           if (n.id !== inj.nodeId) return n;
-          const prevTab = n.bgpTable ? [...n.bgpTable] : [];
+          const prevTab = (n.bgpTable ?? []).filter((e) => !(e.prefix === inj.prefix && e.nextHopIp === '0.0.0.0'));
           prevTab.push({
             prefix: inj.prefix,
             originAs: inj.asPath[inj.asPath.length - 1] ?? n.asNumber ?? 65001,
@@ -280,7 +329,8 @@ export class DiscreteSimEngine {
       const bgpRes = convergeBgpInternet(this.nodes, this.links, null, this.subnets);
       this.nodes = bgpRes.updatedNodes;
       bgpUpdatedNodes = bgpRes.updatedNodes;
-      this.linkLoads = computeWorldLinkLoads({ nodes: this.nodes, links: this.links, flows: this.flows });
+      routeCache.clear();
+      this.linkLoads = computeWorldLinkLoads({ nodes: this.nodes, links: this.links, flows: this.flows, walls: this.walls, vpnTunnels: this.vpnTunnels, routeCache });
     }
 
     // Apply certificate revocations
@@ -295,7 +345,7 @@ export class DiscreteSimEngine {
     }
 
     // 3. Evaluate Universal Dry-Run Topology Assertions (every 5 ticks or when triggers fire)
-    const slaDeliveryRate = this.computeSlaDeliveryRate();
+    const slaDeliveryRate = this.computeSlaDeliveryRate(routeCache);
     if (this.tick % 5 === 0 || effects.firedTriggers.length > 0) {
       this.assertionResults = evaluateTopologyAssertions(this.assertions, {
         tick: this.tick,
@@ -322,12 +372,34 @@ export class DiscreteSimEngine {
       }
     }
 
-    // 4. Compute live CPU pressure on targets receiving active traffic flows
-    const nodeCpuOverrides: Record<string, number> = {};
-    for (const f of this.flows) {
-      if (!f.active) continue;
-      const bump = Math.min(82, Math.round(f.rateMbps * 0.12));
-      nodeCpuOverrides[f.targetId] = Math.min(99, (nodeCpuOverrides[f.targetId] || 15) + bump);
+    // 4. Compute live CPU pressure only on targets reachable by active traffic flows
+    const nodeCpuOverrides = computeTargetNodeCpuOverrides({
+      nodes: this.nodes,
+      links: this.links,
+      walls: this.walls,
+      vpnTunnels: this.vpnTunnels,
+      mitmSessions: this.mitmSessions,
+      flows: this.flows,
+      linkLoads: this.linkLoads,
+    });
+
+    // 5. Record periodic or state-transition DVR Keyframe for time-travel replay
+    if (
+      this.tick === 1 ||
+      this.tick % 5 === 0 ||
+      effects.firedTriggers.length > 0 ||
+      effects.linkStateChanges.length > 0 ||
+      effects.bgpInjections.length > 0
+    ) {
+      this.recorder.recordKeyframe({
+        tick: this.tick,
+        slaDeliveryRate,
+        linkLoads: this.linkLoads,
+        nodeCpuOverrides,
+        passedAssertions: this.assertionResults.filter((a) => a.passed).length,
+        totalAssertions: this.assertionResults.length,
+        activeFlowCount: this.flows.filter((f) => f.active).length,
+      });
     }
 
     const digest: WorkerTelemetryDigest = {
@@ -340,6 +412,7 @@ export class DiscreteSimEngine {
       firedTriggerIds: Array.from(this.firedTriggerIds),
       recentDvrEvents: this.recorder.getRecent(80),
       dvrTotalEvents: this.recorder.getAll().length,
+      dvrKeyframes: this.recorder.getKeyframes(120),
       slaDeliveryRate,
     };
 

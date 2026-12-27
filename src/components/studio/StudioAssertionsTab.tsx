@@ -125,7 +125,7 @@ export const StudioAssertionsTab: React.FC = () => {
               <div
                 key={a.id}
                 className="sub-row-card row-between"
-                style={{ background: res?.passed ? '#E6F7F1' : '#FDEAEA' }}
+                style={{ background: res?.passed ? 'var(--teal-soft)' : 'var(--red-soft)' }}
               >
                 <div>
                   <b>

@@ -12,7 +12,10 @@ import {
   runSandboxedMicroScript,
   validateMicroScript,
 } from '../../src/engine/sandboxScriptEngine';
-import { createDmzMultiNicPkiPreset } from '../../src/engine/presets';
+import { createDmzMultiNicPkiPreset, createGlobalIspCloudPreset } from '../../src/engine/presets';
+import { executeHostCommand } from '../../src/engine/terminalEngine';
+import { dispatchPacketCore } from '../../src/engine/dispatch/packetDispatchCore';
+import { INITIAL_SCORES } from '../../src/store/sessionStore';
 import { AppProtocol, AttackKind } from '../../src/engine/types';
 import { makeNode } from './testHelpers';
 
@@ -143,8 +146,8 @@ describe('9-Stage Pipeline, Stateful Conntrack, WAF/IDS, PKI & Micro-Script VM',
     expect(dirty.has('fw-ct')).toBe(true);
   });
 
-  it('registers all 9 built-in pipeline stages and supports custom device stage composition + SPAN mirroring', () => {
-    expect(defaultPipelineRegistry.listStageIds().length).toBe(9);
+  it('registers all 10 built-in pipeline stages (incl. PREROUTING DNAT + POSTROUTING SNAT) and supports custom device stage composition + SPAN mirroring', () => {
+    expect(defaultPipelineRegistry.listStageIds().length).toBe(10);
     const customReg = new PipelineRegistry();
     customReg.registerStage(ipsSpanStage);
     customReg.registerCustomDevice({
@@ -648,5 +651,169 @@ describe('9-Stage Pipeline, Stateful Conntrack, WAF/IDS, PKI & Micro-Script VM',
     expect(res.outcome).toBe('drop');
     expect(res.droppedByNodeId).toBe('wan-fw');
     expect(res.dropReason).toContain('deny nat public ip');
+  });
+
+  it('runs custom_script pipeline stage (Modbus drop & BBR latency pacing) and mutates node scriptState', () => {
+    const cli = ensureNodeInterfaces(
+      makeNode({ id: 'cli', name: 'SCADA-Client', type: 'pc', ip: '10.0.0.10', cidr: '10.0.0.0/24', gateway: '10.0.0.1' })
+    );
+    const plc = ensureNodeInterfaces(
+      makeNode({
+        id: 'plc',
+        name: 'PLC-Guard',
+        type: 'server',
+        ip: '10.0.0.20',
+        cidr: '10.0.0.0/24',
+        gateway: '10.0.0.1',
+        microScript: MICRO_SCRIPT_TEMPLATES[0]!.script,
+        scriptState: {},
+      })
+    );
+    const links = [
+      { id: 'l1', sourceId: 'cli', targetId: 'plc', medium: 'ethernet' as const, bandwidthMbps: 1000, latencyMs: 1, lossRate: 0, linkSecurity: 'none' as const, active: true, jammed: false },
+    ];
+    const dirty = new Set<string>();
+    const badWriteCtx: import('../../src/engine/pipeline/types').PacketContext = {
+      id: 'p-mod-bad',
+      sourceId: 'cli',
+      targetId: 'plc',
+      currentNodeId: 'cli',
+      srcIp: '10.0.0.10',
+      dstIp: '10.0.0.20',
+      srcPort: 50000,
+      dstPort: 502,
+      protocol: 'TCP',
+      vlanId: 10,
+      ttl: 64,
+      sizeBytes: 80,
+      crypto: 'none',
+      attackKind: 'none',
+      payload: 'MODBUS FC=0x06 WRITE_REG=99',
+      extraLatencyMs: 0,
+      trace: [],
+    };
+    const rBad = defaultPipelineRegistry.runPath(
+      badWriteCtx,
+      { tick: 1, nodes: [cli, plc], links, walls: [], subnets: [], vpnTunnels: [], mitmSessions: [], linkLoads: {}, spanMirroredPackets: [], scriptStateDirtyNodeIds: dirty },
+      ['cli', 'plc'],
+      ['l1']
+    );
+    expect(rBad.outcome).toBe('drop');
+    expect(rBad.dropReason).toContain('MODBUS_ILLEGAL_WRITE');
+    expect(dirty.has('plc')).toBe(true);
+    expect(plc.scriptState?.modbus_seen).toBe(1);
+
+    const goodReadCtx = { ...badWriteCtx, id: 'p-mod-ok', payload: 'MODBUS FC=0x03 READ_TEMP', trace: [] as string[] };
+    const rOk = defaultPipelineRegistry.runPath(
+      goodReadCtx,
+      { tick: 2, nodes: [cli, plc], links, walls: [], subnets: [], vpnTunnels: [], mitmSessions: [], linkLoads: {}, spanMirroredPackets: [], scriptStateDirtyNodeIds: dirty },
+      ['cli', 'plc'],
+      ['l1']
+    );
+    expect(rOk.outcome).toBe('continue');
+    expect(rOk.generatedResponse?.payload).toContain('TEMP=42.6C');
+  });
+
+  it('records only immediate same-subnet local gateway in ARP table (never remote WAN routers) and resolves multi-tenant overlapping IPs', async () => {
+    const preset = createGlobalIspCloudPreset();
+    let nodes = preset.nodes.map(ensureNodeInterfaces);
+    const links = preset.links;
+    const hqClient = nodes.find((n) => n.id === 'hq-pc')!;
+    const webPod = nodes.find((n) => n.type === 'server')!;
+    await dispatchPacketCore(
+      {
+        sourceId: hqClient.id,
+        targetId: webPod.id,
+        protocol: 'HTTPS',
+        dstPort: 443,
+        payload: 'arp-locality-check',
+        crypto: 'tls13-aes-256-gcm',
+        skipAutoReply: true,
+        quietLog: true,
+      },
+      {
+        getNodes: () => nodes,
+        getLinks: () => links,
+        getWalls: () => [],
+        getSubnets: () => preset.subnets,
+        getVpnTunnels: () => [],
+        getMitmSessions: () => [],
+        getLinkLoads: () => ({}),
+        getTick: () => 1,
+        getSpeed: () => 1,
+        setNodes: (u) => {
+          nodes = typeof u === 'function' ? u(nodes) : u;
+        },
+        setPackets: () => {},
+        setScores: () => INITIAL_SCORES,
+        recordEnvelope: () => {},
+        scheduleAutoReply: () => {},
+        pushCallout: () => {},
+        pushEvent: () => {},
+      }
+    );
+    const updatedClient = nodes.find((n) => n.id === 'hq-pc')!;
+    expect(updatedClient.arpTable.some((a) => a.ip === '192.168.100.1')).toBe(true);
+    expect(updatedClient.arpTable.some((a) => a.ip === '198.51.100.1')).toBe(false);
+
+    const pcA = ensureNodeInterfaces(makeNode({ id: 'pc-a', name: 'PC-A', type: 'pc', ip: '192.168.1.10', cidr: '192.168.1.0/24', gateway: '192.168.1.1', routes: [{ destinationCidr: '192.168.1.0/24', nextHop: '0.0.0.0', interfaceName: 'eth0', metric: 0, proto: 'C' }, { destinationCidr: '0.0.0.0/0', nextHop: '192.168.1.1', interfaceName: 'eth0', metric: 10, proto: 'S' }] }));
+    const gwB = ensureNodeInterfaces(makeNode({ id: 'gw-b', name: 'GW-Other', type: 'router', ip: '192.168.1.1', cidr: '192.168.1.0/24', gateway: '192.168.1.1' }));
+    const gwA = ensureNodeInterfaces(makeNode({ id: 'gw-a', name: 'GW-Local', type: 'router', ip: '192.168.1.1', cidr: '192.168.1.0/24', gateway: '192.168.1.1', routes: [{ destinationCidr: '192.168.1.0/24', nextHop: '0.0.0.0', interfaceName: 'eth0', metric: 0, proto: 'C' }, { destinationCidr: '10.9.0.0/24', nextHop: '0.0.0.0', interfaceName: 'eth1', metric: 0, proto: 'C' }] }));
+    const srv = ensureNodeInterfaces(makeNode({ id: 'srv-ext', name: 'Srv-Ext', type: 'server', ip: '10.9.0.5', cidr: '10.9.0.0/24', gateway: '10.9.0.1' }));
+    const plan = planPacketRoute({
+      source: pcA,
+      target: srv,
+      nodes: [gwB, pcA, gwA, srv],
+      links: [
+        { id: 'mt1', sourceId: 'pc-a', targetId: 'gw-a', medium: 'ethernet', bandwidthMbps: 1000, latencyMs: 1, lossRate: 0, linkSecurity: 'none', active: true, jammed: false },
+        { id: 'mt2', sourceId: 'gw-a', targetId: 'srv-ext', medium: 'fiber_wan', bandwidthMbps: 1000, latencyMs: 2, lossRate: 0, linkSecurity: 'none', active: true, jammed: false },
+      ],
+      mitmSessions: [],
+      protocol: 'HTTPS',
+      dstPort: 443,
+    });
+    expect(plan.reachable).toBe(true);
+    expect(plan.pathNodeIds).toEqual(['pc-a', 'gw-a', 'srv-ext']);
+  });
+
+  it('executes core host CLI commands cleanly with properly spaced show interfaces output', async () => {
+    const h = ensureNodeInterfaces(
+      makeNode({
+        id: 'h1',
+        name: 'HQ-Client',
+        type: 'pc',
+        ip: '192.168.100.10',
+        cidr: '192.168.100.0/24',
+        gateway: '192.168.100.1',
+        vlanId: 100,
+        services: [{ port: 443, protocol: 'TCP', service: 'nginx', state: 'OPEN', banner: 'nginx/1.25' }],
+      })
+    );
+    const peer = ensureNodeInterfaces(makeNode({ id: 'h2', name: 'Web-Srv', type: 'server', ip: '10.0.20.10', cidr: '10.0.20.0/24' }));
+    const ctx = {
+      host: h,
+      allNodes: [h, peer],
+      onSendPacket: async () => 'Delivered',
+      onPortScan: async () => '443/tcp open',
+      onStartArpSpoof: () => 'MITM started',
+      onToggleSniff: () => {},
+      onAddFirewallDeny: () => {},
+    };
+    const ifOut = await executeHostCommand('show interfaces', ctx);
+    expect(ifOut[1]).toContain('192.168.100.10 (192.168.100.0/24) 100');
+    expect((await executeHostCommand('help', ctx)).length).toBeGreaterThan(5);
+    expect((await executeHostCommand('ifconfig', ctx)).join('\n')).toContain('192.168.100.10');
+    expect((await executeHostCommand('netstat', ctx)).join('\n')).toContain('nginx');
+    expect((await executeHostCommand('crypto list', ctx)).length).toBeGreaterThan(10);
+    expect((await executeHostCommand('ping 10.0.20.10', ctx)).join('\n')).toContain('Delivered');
+    expect((await executeHostCommand('whoami', ctx))[0]).toContain('HQ-Client');
+    expect((await executeHostCommand('uname', ctx))[0]).toContain('NetSketch-Kernel');
+    expect((await executeHostCommand('show conntrack', ctx)).length).toBeGreaterThan(0);
+    expect((await executeHostCommand('show bgp', ctx)).length).toBeGreaterThan(0);
+    expect((await executeHostCommand('show ospf', ctx)).length).toBeGreaterThan(0);
+    expect((await executeHostCommand('show mac', ctx)).length).toBeGreaterThan(0);
+    expect((await executeHostCommand('show nat', ctx)).length).toBeGreaterThan(0);
+    expect((await executeHostCommand('iptables deny 198.51.100.66', ctx))[0]).toContain('198.51.100.66');
+    expect((await executeHostCommand('unknowncmd', ctx))[0]).toContain('command not found');
   });
 });

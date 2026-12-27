@@ -16,6 +16,7 @@ module.exports = function registerFiles({ipcMain, dialog, fs, path, atomicWriteT
     }
   });
 
+  const MAX_IMPORT_JSON_BYTES = 16 * 1024 * 1024;
   ipcMain.handle('file:openJson', async () => {
     try {
       const res = await dialog.showOpenDialog({
@@ -24,6 +25,10 @@ module.exports = function registerFiles({ipcMain, dialog, fs, path, atomicWriteT
         filters: [{ name: 'NetSketch Topology JSON', extensions: ['json'] }],
       });
       if (res.canceled || !res.filePaths.length) return { canceled: true };
+      const stat = fs.statSync(res.filePaths[0]);
+      if (stat.size > MAX_IMPORT_JSON_BYTES) {
+        return { canceled: true, error: 'Topology JSON exceeds 16 MB size limit' };
+      }
       return {
         canceled: false,
         content: fs.readFileSync(res.filePaths[0], 'utf8'),

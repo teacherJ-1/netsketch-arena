@@ -5,7 +5,7 @@ const os = require('node:os');
 const MAX_LOG_BYTES = 2 * 1024 * 1024; // 2 MB per rotating file
 const MAX_ROTATED_FILES = 5;
 const SENSITIVE_KEY_RE =
-  /^(password|passwd|token|secret|apikey|api_key|privatekey|private_key|authorization|access_token)$/i;
+  /(password|passwd|token|secret|apikey|api_key|privatekey|private_key|authorization|masterkey|master_key|wrappedkey|sharedsecret|derivedkey|sessionkey|joinurl|cookie)/i;
 
 function atomicWriteSync(filePath, content) {
   const dir = path.dirname(filePath);
@@ -23,26 +23,35 @@ function sanitizeString(input) {
   if (typeof input !== 'string') return input;
   return (
     input
-      // Mask Windows/Unix user home paths (handles single \ or JSON-escaped \\+)
-      .replace(/[A-Za-z]:\\+Users\\+[^\\/\s"']+/gi, '<USER_HOME>')
-      .replace(/\/Users\/[^/\s"']+/g, '<USER_HOME>')
-      .replace(/\/home\/[^/\s"']+/g, '<USER_HOME>')
+      // Mask Windows/Unix user home paths (handles \, \\, or forward-slash file:/// URLs, including spaces)
+      .replace(/[A-Za-z]:(?:\\+|\/+)Users(?:\\+|\/+)[^\\/\r\n"']+?(?=[\\/]|$)/gi, '<USER_HOME>')
+      .replace(/\/Users\/[^/\r\n"']+?(?=\/|$)/g, '<USER_HOME>')
+      .replace(/\/home\/[^/\r\n"']+?(?=\/|$)/g, '<USER_HOME>')
+      // Mask LAN query tokens (?t=..., &ps=...)
+      .replace(/([?&](?:t|ps|token|secret)=)[^&#\s"']+/gi, '$1<REDACTED>')
       // Mask Bearer tokens, sk_live keys, GitHub/Google API keys
       .replace(/(sk_live_|sk_test_|ghp_|gho_|AIza)[A-Za-z0-9_-]{8,}/g, '<REDACTED_SECRET>')
       .replace(/Bearer\s+[A-Za-z0-9._~+/-]+=*/gi, 'Bearer <REDACTED>')
       .replace(/\b(?:github_pat_|ghs_)[A-Za-z0-9_]{10,}/g, '<REDACTED_SECRET>')
       .replace(/\bAKIA[0-9A-Z]{16}\b/g, '<REDACTED_SECRET>')
       .replace(/-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?-----END [^-]*PRIVATE KEY-----/g, '<REDACTED_PRIVATE_KEY>')
-      .replace(/("?(?:password|passwd|token|secret|apiKey|api_key|privateKey|private_key|authorization|access_token)"?\s*[:=]\s*"?)([^",\s}]+)/gi, '$1<REDACTED>')
+      .replace(
+        /("?(?:[a-zA-Z0-9_-]*(?:password|passwd|token|secret|apiKey|api_key|privateKey|private_key|authorization|masterKey))"?\s*[:=]\s*)"([^"]*)"/gi,
+        '$1"<REDACTED>"'
+      )
+      .replace(
+        /("?(?:[a-zA-Z0-9_-]*(?:password|passwd|token|secret|apiKey|api_key|privateKey|private_key|authorization|masterKey))"?\s*[:=]\s*)([^",\s}]+)/gi,
+        '$1<REDACTED>'
+      )
   );
 }
 
 /**
  * Recursive structured sanitizer for log metadata:
  * - Traverses objects/arrays directly (NEVER regex-mutates JSON strings or risks JSON.parse failure.)
- * - Handles circular references, BigInt, Error instances, and deep nesting safely
+ * - Uses an active ancestor set so DAG shared references are preserved while true cycles become '[Circular]'
  */
-function sanitizeValue(val, seen = new WeakSet(), depth = 0) {
+function sanitizeValue(val, ancestors = new Set(), depth = 0) {
   if (val === null || val === undefined) return val;
   const t = typeof val;
   if (t === 'string') return sanitizeString(val);
@@ -60,22 +69,25 @@ function sanitizeValue(val, seen = new WeakSet(), depth = 0) {
     };
   }
 
-  if (seen.has(val)) return '[Circular]';
-  seen.add(val);
-
-  if (Array.isArray(val)) {
-    return val.map((item) => sanitizeValue(item, seen, depth + 1));
-  }
-
-  const out = {};
-  for (const [k, v] of Object.entries(val)) {
-    if (SENSITIVE_KEY_RE.test(k)) {
-      out[k] = '<REDACTED>';
-    } else {
-      out[k] = sanitizeValue(v, seen, depth + 1);
+  if (ancestors.has(val)) return '[Circular]';
+  ancestors.add(val);
+  try {
+    if (Array.isArray(val)) {
+      return val.map((item) => sanitizeValue(item, ancestors, depth + 1));
     }
+
+    const out = {};
+    for (const [k, v] of Object.entries(val)) {
+      if (SENSITIVE_KEY_RE.test(k)) {
+        out[k] = '<REDACTED>';
+      } else {
+        out[k] = sanitizeValue(v, ancestors, depth + 1);
+      }
+    }
+    return out;
+  } finally {
+    ancestors.delete(val);
   }
-  return out;
 }
 
 function sanitizeTopologyForDiagnostics(snapshot) {

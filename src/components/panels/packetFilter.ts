@@ -1,17 +1,34 @@
 import { HostNode, SimPacket } from '../../engine/types';
+import { compileDisplayFilter } from '../../engine/displayFilterEngine';
+
+const WIRESHARK_EXPR_RE =
+  /(==|!=|>=|<=|[()<>]|&&|\|\||!|\bcontains\b|\b(ip|tcp|udp|tls|frame|dpi)\.[a-z_]+\b)/i;
+
+export function isWiresharkExpression(query: string): boolean {
+  return WIRESHARK_EXPR_RE.test(query.trim());
+}
 
 /**
- * Wireshark-inspired fast display filter supporting token predicates
- * (`proto:`, `ip:`, `port:`, `status:`, `cipher:`) plus free-text substring search.
+ * Wireshark-inspired display filter supporting both full boolean expressions
+ * (`ip.src == 10.90.0.50 && tcp.port == 443 && !tls`, `dpi.action == rst`)
+ * and fast token predicates (`proto:`, `ip:`, `port:`, `status:`, `cipher:`) plus free-text search.
  */
 export function matchesPacketDisplayFilter(
   pkt: SimPacket,
   rawQuery: string,
   nodeMap: Map<string, HostNode>
 ): boolean {
-  const q = rawQuery.trim().toLowerCase();
-  if (!q) return true;
+  const trimmed = rawQuery.trim();
+  if (!trimmed) return true;
 
+  if (isWiresharkExpression(trimmed)) {
+    const compiled = compileDisplayFilter(trimmed);
+    if (compiled) return compiled(pkt);
+    // Keep syntax errors visibly empty rather than misleadingly matching raw text tokens.
+    return false;
+  }
+
+  const q = trimmed.toLowerCase();
   const srcName = (nodeMap.get(pkt.sourceId)?.name || '').toLowerCase();
   const dstName = (nodeMap.get(pkt.targetId)?.name || '').toLowerCase();
   const protoText = `${pkt.protocol} ${pkt.phaseLabel || ''}`.toLowerCase();

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, Upload } from 'lucide-react';
+import { Plus, Trash2, Upload } from 'lucide-react';
 import { useTopologyStore } from '../../store/topologyStore';
 import { useBi, useLocale } from '../../i18n';
 
@@ -37,6 +37,7 @@ export const StudioPacksTab: React.FC<StudioPacksTabProps> = ({ onImportExtensio
   const locale = useLocale();
   const bi = useBi();
   const extensionPacks = useTopologyStore((s) => s.extensionPacks);
+  const removeExtensionPack = useTopologyStore((s) => s.removeExtensionPack);
   const [packJson, setPackJson] = useState('');
   const [packMsg, setPackMsg] = useState('');
 
@@ -89,9 +90,25 @@ export const StudioPacksTab: React.FC<StudioPacksTabProps> = ({ onImportExtensio
       </div>
       <div className="stack-xs">
         {extensionPacks.map((ep) => (
-          <div key={ep.id} className="sub-row-card" style={{ background: '#EEF5FF' }}>
-            <b>{ep.name}</b> v{ep.version} · by {ep.author}
-            <div className="text-xs text-muted">{ep.description}</div>
+          <div
+            key={ep.id}
+            className="sub-row-card row-between"
+            style={{ background: 'var(--blue-soft)', gap: 8 }}
+          >
+            <div style={{ minWidth: 0 }}>
+              <b>{ep.name}</b> v{ep.version} · by {ep.author}
+              <div className="text-xs text-muted">{ep.description}</div>
+            </div>
+            <button
+              className="sketch-btn sm danger"
+              title={bi('Unload extension pack', '卸载扩展包')}
+              onClick={() => {
+                removeExtensionPack(ep.id);
+                setPackMsg(bi(`Unloaded pack "${ep.name}"`, `已卸载扩展包「${ep.name}」`));
+              }}
+            >
+              <Trash2 size={12} />
+            </button>
           </div>
         ))}
       </div>

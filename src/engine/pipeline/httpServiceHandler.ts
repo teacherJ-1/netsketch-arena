@@ -51,7 +51,7 @@ export function parseRawHttp(payload: string): {
       headers[line.slice(0, colon).trim()] = line.slice(colon + 1).trim();
     }
   }
-  const body = bodyStart < lines.length ? lines.slice(bodyStart).join('\n') : lines.slice(1).join('\n');
+  const body = bodyStart < lines.length ? lines.slice(bodyStart).join('\n') : Object.keys(headers).length === 0 ? lines.slice(1).join('\n') : '';
   return { method, path, headers, body };
 }
 
@@ -69,11 +69,14 @@ export function buildHttpServiceResponse(
       }
     : parseRawHttp(ctx.payload);
 
+  const cleanPath = parsed.path.split('?')[0] || '/';
   const routes = node.serviceConfig?.httpRoutes || [];
   const matched = [...routes].sort((a, b) => b.path.length - a.path.length).find(
     (r) =>
       (r.method === 'ANY' || r.method === parsed.method) &&
-      (r.path === parsed.path || (r.path.endsWith('/') && parsed.path.startsWith(r.path)) || (!r.path.endsWith('/') && parsed.path.startsWith(`${r.path}/`)))
+      (r.path === cleanPath ||
+        (r.path.endsWith('/') && cleanPath.startsWith(r.path)) ||
+        (!r.path.endsWith('/') && cleanPath.startsWith(`${r.path}/`)))
   );
 
   const headerKeysLower = new Map(Object.entries(parsed.headers).map(([k, v]) => [k.toLowerCase(), v]));

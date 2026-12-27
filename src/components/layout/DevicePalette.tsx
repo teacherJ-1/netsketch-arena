@@ -1,10 +1,12 @@
 import React from 'react';
 import { MousePointer2, Link2, PlusCircle, Radio, Layers, BrickWall, BoxSelect, Puzzle } from 'lucide-react';
 import { DEVICE_CATALOG, MEDIUM_CATALOG, WALL_CATALOG } from '../../engine/catalog';
+import { defaultPipelineRegistry } from '../../engine/pipeline/registry';
 import { ArchitecturePrefab, DeviceType, MediumType, SubnetZone, WallMaterial } from '../../engine/types';
 import { useTopologyStore } from '../../store/topologyStore';
 import { useUiStore } from '../../store/uiStore';
-import { useT } from '../../i18n';
+import type { CanvasTool } from '../../store/uiTypes';
+import { useBi, useT } from '../../i18n';
 import {
   getLocalizedDeviceShortLabel,
   getLocalizedPrefab,
@@ -12,7 +14,7 @@ import {
   getLocalizedWallOption,
 } from '../../i18n/detectLocale';
 
-export type CanvasTool = 'select' | 'marquee' | 'place' | 'connect' | 'wall';
+export type { CanvasTool };
 
 interface DevicePaletteProps {
   tool: CanvasTool;
@@ -77,9 +79,17 @@ export const DevicePalette: React.FC<DevicePaletteProps> = React.memo(
     onInstantiatePrefab,
   }) => {
     const prefabs = useTopologyStore((s) => s.prefabs);
+    const extensionPacks = useTopologyStore((s) => s.extensionPacks);
+    const customDevices = React.useMemo(
+      () => defaultPipelineRegistry.getCustomDevices(),
+      // Re-read registry whenever extensionPacks change
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      [extensionPacks]
+    );
     const leftRailWidth = useUiStore((s) => s.leftRailWidth);
     const locale = useUiStore((s) => s.locale);
     const t = useT();
+    const bi = useBi();
     const renderTile = (dtype: DeviceType) => {
       const meta = DEVICE_CATALOG[dtype];
       const shortName = getLocalizedDeviceShortLabel(dtype, meta.shortLabel, locale);
@@ -87,6 +97,8 @@ export const DevicePalette: React.FC<DevicePaletteProps> = React.memo(
       return (
         <div
           key={dtype}
+          role="button"
+          tabIndex={0}
           className={`device-tile ${isSelected ? 'selected' : ''}`}
           data-testid={`palette-device-${dtype}`}
           draggable
@@ -94,10 +106,20 @@ export const DevicePalette: React.FC<DevicePaletteProps> = React.memo(
             e.dataTransfer.setData('application/x-netsketch-device', dtype);
             e.dataTransfer.effectAllowed = 'copy';
           }}
-          title={`${shortName} — Drag to canvas / Click / Double-click`}
+          title={bi(
+            `${shortName} — Drag to canvas / Click / Double-click`,
+            `${shortName} — 拖拽到画布 / 单击放置 / 双击快添`
+          )}
           onClick={() => {
             onSelectPlaceType(dtype);
             onChangeTool('place');
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              onSelectPlaceType(dtype);
+              onChangeTool('place');
+            }
           }}
           onDoubleClick={() => onQuickAddDevice(dtype)}
         >
@@ -244,6 +266,30 @@ export const DevicePalette: React.FC<DevicePaletteProps> = React.memo(
               : `添加「${DEVICE_CATALOG[placeDeviceType].shortLabel}」`}
           </button>
         </div>
+
+        {customDevices.length > 0 && (
+          <div className="sketch-card blue-tint">
+            <div className="section-label">
+              <span>{bi('Extension Pack Devices', '扩展包自定义设备')}</span>
+              <span className="tag blue">{customDevices.length}</span>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              {customDevices.map((dev) => (
+                <button
+                  key={dev.id}
+                  type="button"
+                  className="sketch-btn sm"
+                  style={{ justifyContent: 'space-between', fontSize: 11 }}
+                  title={dev.description}
+                  onClick={() => onQuickAddDevice(dev.baseType)}
+                >
+                  <span>{dev.shortLabel || dev.label}</span>
+                  <span className="tag teal">{dev.baseType}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {onInstantiatePrefab && prefabs.length > 0 && (
           <div className="sketch-card teal-tint">

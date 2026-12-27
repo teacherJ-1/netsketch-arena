@@ -3,6 +3,7 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
+  min-width: 0;
 }
 
 .field-row label {
@@ -13,8 +14,9 @@
 
 .grid-2 {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 8px;
+  min-width: 0;
 }
 
 /* Shared layout & typography utility classes */
@@ -88,7 +90,7 @@
 
 .sub-row-card {
   padding: 5px 7px;
-  background: #fffdf7;
+  background: var(--paper-card);
   border: 1px solid rgba(36, 41, 54, 0.22);
   border-radius: 6px;
   font-size: 11px;

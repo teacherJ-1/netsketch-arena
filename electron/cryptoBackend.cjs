@@ -2,15 +2,18 @@ const nodeCrypto = require('node:crypto');
 const { buildSignaturePayload } = require('./cryptoSignatures.cjs');
 const { encryptAes128Ccm, decryptAes128Ccm, aes128CcmEncryptFallback, aes128CcmDecryptFallback } = require('./cryptoCcm.cjs');
 function createCryptoBackend() {
-  const { getOrCreateHostKeyBundle, lruSetKey, lruGetKey, getNonceWindow, recordSeenNonce, computeHash, signBuffer, verifyBuffer, encryptChaCha, decryptChaCha, wireKeyStore, receiverSeenNonces } = require('./cryptoKeys.cjs')();
+  const { getOrCreateHostKeyBundle, lruSetKey, lruGetKey, strictHexToBuf, getNonceWindow, recordSeenNonce, computeHash, signBuffer, verifyBuffer, encryptChaCha, decryptChaCha, wireKeyStore, receiverSeenNonces } = require('./cryptoKeys.cjs')();
   function seal(req) {
     const { algorithm, plaintext, senderId, receiverId, signatureMode, hashAlgo } = req;
     if (!['none', 'aes-256-gcm', 'wpa3-sae', 'zigbee-ccm', 'ble-sc', '5g-nea2', 'aes-128-cbc-hmac', 'chacha20-poly1305', 'rsa-2048-oaep', 'x25519-aes-256-gcm', 'tls13-aes-256-gcm', 'tls13-chacha20', 'wireguard-noise'].includes(algorithm)) {
       throw new Error('UNSUPPORTED_ALGORITHM');
     }
+    const normSender = senderId || 'default-send';
+    const normRecv = receiverId || 'default-recv';
     const data = Buffer.from(String(plaintext ?? ''), 'utf8');
     const hashed = computeHash(plaintext, hashAlgo);
-    const envelopeId = `env-${Date.now()}-${nodeCrypto.randomBytes(5).toString('hex')}`;
+    const envPrefix = algorithm === 'none' ? 'env-clr' : 'env-enc';
+    const envelopeId = `${envPrefix}-${Date.now()}-${nodeCrypto.randomBytes(5).toString('hex')}`;
     let wireCiphertext = data;
     let ivHex = '';
     let authTagHex = '';
@@ -86,7 +89,7 @@ function createCryptoBackend() {
       actualPrimitive = 'ChaCha20-Poly1305 (RFC 8439)';
       lruSetKey(envelopeId, { mode: 'chacha20-poly1305', key, usesNonceReplay: true });
     } else if (algorithm === 'rsa-2048-oaep') {
-      const recv = getOrCreateHostKeyBundle(receiverId || 'default-recv');
+      const recv = getOrCreateHostKeyBundle(normRecv, { needRsa: true });
       const dek = nodeCrypto.randomBytes(32);
       const iv = nodeCrypto.randomBytes(12);
       const wrappedDek = nodeCrypto.publicEncrypt(
@@ -104,7 +107,7 @@ function createCryptoBackend() {
       actualPrimitive = 'Native RSA-2048-OAEP KeyWrap + AES-256-GCM Envelope';
       lruSetKey(envelopeId, {
         mode: 'rsa-hybrid',
-        receiverId: receiverId || 'default-recv',
+        receiverId: normRecv,
         usesNonceReplay: true,
       });
     } else if (
@@ -113,17 +116,17 @@ function createCryptoBackend() {
       algorithm === 'tls13-chacha20' ||
       algorithm === 'wireguard-noise'
     ) {
-      const sender = getOrCreateHostKeyBundle(senderId || 'default-send');
-      const recv = getOrCreateHostKeyBundle(receiverId || 'default-recv');
+      // Ephemeral sender X25519 keypair per envelope provides genuine Forward Secrecy (PFS).
+      const ephSender = nodeCrypto.generateKeyPairSync('x25519');
+      const recv = getOrCreateHostKeyBundle(normRecv);
       const shared = nodeCrypto.diffieHellman({
-        privateKey: sender.x25519.privateKey,
+        privateKey: ephSender.privateKey,
         publicKey: recv.x25519.publicKey,
       });
       const salt = nodeCrypto.randomBytes(16);
       const derivedKey = Buffer.from(nodeCrypto.hkdfSync('sha256', shared, salt, Buffer.from(algorithm), 32));
       const useChaCha = algorithm === 'tls13-chacha20' || algorithm === 'wireguard-noise';
       const nonce = nodeCrypto.randomBytes(12);
-      const modeName = useChaCha ? 'chacha20-poly1305' : 'aes-256-gcm';
       if (useChaCha) {
         const res = encryptChaCha(derivedKey, nonce, data);
         wireCiphertext = res.ciphertext;
@@ -135,25 +138,32 @@ function createCryptoBackend() {
       }
       ivHex = nonce.toString('hex');
       nonceHex = ivHex;
-      keyExchangeInfo = `X25519 ECDH + HKDF-SHA256 (Shared: ${shared.toString('hex').slice(0, 12)}…)`;
+      const ephPubDer = ephSender.publicKey.export({ type: 'spki', format: 'der' });
+      const ephFp = nodeCrypto.createHash('sha256').update(ephPubDer).digest('hex').slice(0, 12).toUpperCase();
+      keyExchangeInfo = `Ephemeral X25519 (PFS) + HKDF-SHA256 (EphPub FP: ${ephFp})`;
       keyBits = 256;
       actualPrimitive = useChaCha
-        ? 'X25519 + HKDF-SHA256 + ChaCha20-Poly1305 (RFC 8439)'
-        : 'X25519 + HKDF-SHA256 + AES-256-GCM';
-      lruSetKey(envelopeId, { mode: modeName, key: derivedKey, usesNonceReplay: true });
+        ? 'Ephemeral X25519 + HKDF-SHA256 + ChaCha20-Poly1305 (RFC 8439)'
+        : 'Ephemeral X25519 + HKDF-SHA256 + AES-256-GCM';
+      lruSetKey(envelopeId, {
+        mode: useChaCha ? 'x25519-chacha20' : 'x25519-aes-256-gcm',
+        ephPubKey: ephSender.publicKey,
+        salt,
+        usesNonceReplay: true,
+      });
     } else {
       lruSetKey(envelopeId, { mode: 'none', usesNonceReplay: false });
     }
-    const signaturePayload = buildSignaturePayload({ wireBuf: wireCiphertext, algorithm, senderId, receiverId, ivHex, nonceHex, authTagHex });
-    Object.assign(lruGetKey(envelopeId), { ivHex, nonceHex, authTagHex, algorithm, signatureMode: signatureMode || 'none', senderId: senderId || 'default-send', receiverId: receiverId || 'default-recv' });
-    const signatureHex = signBuffer(signaturePayload, senderId, receiverId, signatureMode);
+    const signaturePayload = buildSignaturePayload({ wireBuf: wireCiphertext, algorithm, senderId: normSender, receiverId: normRecv, ivHex, nonceHex, authTagHex, wrappedKeyHex });
+    Object.assign(lruGetKey(envelopeId), { ivHex, nonceHex, authTagHex, wrappedKeyHex, algorithm, signatureMode: signatureMode || 'none', senderId: normSender, receiverId: normRecv });
+    const signatureHex = signBuffer(signaturePayload, normSender, normRecv, signatureMode);
     return {
       backend: 'node-openssl',
       actualPrimitive,
       envelopeId,
       algorithm,
-      senderId: senderId || 'default-send',
-      receiverId: receiverId || 'default-recv',
+      senderId: normSender,
+      receiverId: normRecv,
       keyBits,
       ivHex,
       nonceHex,
@@ -183,27 +193,34 @@ function createCryptoBackend() {
       signatureHex,
       checkReplay,
     } = req;
-    const wireBuf = Buffer.from(String(ciphertextHex || ''), 'hex');
-    const signaturePayload = buildSignaturePayload({ wireBuf, algorithm, senderId, receiverId, ivHex, nonceHex, authTagHex });
-    const meta = lruGetKey(envelopeId);
-    if (!meta) {
-      if (algorithm && algorithm !== 'none') {
-        return {
-          ok: false,
-          replayRejected: false,
-          signatureValid: false,
-          decryptedText: '',
-          error: 'KEY_EXPIRED_OR_UNKNOWN: Session key expired or evicted; ciphertext rejected.',
-        };
-      }
+    const normSender = senderId || 'default-send';
+    const normRecv = receiverId || 'default-recv';
+    const wireBuf = strictHexToBuf(typeof ciphertextHex === 'string' ? ciphertextHex : '');
+    const iv = strictHexToBuf(typeof ivHex === 'string' ? ivHex : '');
+    const tag = strictHexToBuf(typeof authTagHex === 'string' ? authTagHex : '');
+    const wrappedBuf = strictHexToBuf(typeof wrappedKeyHex === 'string' ? wrappedKeyHex : '');
+    if (!wireBuf || !iv || !tag || !wrappedBuf) {
+      return { ok: false, replayRejected: false, signatureValid: false, decryptedText: '', error: 'INVALID_WIRE_HEX: Non-hex or odd-length wire encoding rejected.' };
     }
-    const effectiveMeta = meta || { mode: 'none', usesNonceReplay: false };
+    const signaturePayload = buildSignaturePayload({ wireBuf, algorithm, senderId: normSender, receiverId: normRecv, ivHex, nonceHex, authTagHex, wrappedKeyHex });
+    // Peek without refreshing LRU so probing unknown/replayed envelopes cannot pin keys ahead of nonce eviction
+    const meta = wireKeyStore.get(envelopeId) || null;
+    if (!meta) {
+      return {
+        ok: false,
+        replayRejected: false,
+        signatureValid: false,
+        decryptedText: '',
+        error: 'KEY_EXPIRED_OR_UNKNOWN: Session key expired, evicted, or unknown envelope; rejected.',
+      };
+    }
+    const effectiveMeta = meta;
     const replayKey = typeof ivHex === 'string' ? ivHex.toLowerCase() : '';
     if (checkReplay && effectiveMeta.usesNonceReplay && !replayKey) {
       return { ok: false, replayRejected: false, signatureValid: false, decryptedText: '', error: 'REPLAY_KEY_MISSING' };
     }
     if (checkReplay && effectiveMeta.usesNonceReplay && replayKey) {
-      const win = getNonceWindow(receiverId);
+      const win = getNonceWindow(normRecv);
       if (win.has(replayKey)) {
         return {
           ok: false,
@@ -214,11 +231,11 @@ function createCryptoBackend() {
         };
       }
     }
-    if (effectiveMeta.mode === 'rsa-hybrid' && effectiveMeta.receiverId !== (receiverId || 'default-recv')) {
+    if (effectiveMeta.mode === 'rsa-hybrid' && effectiveMeta.receiverId !== normRecv) {
       return { ok: false, replayRejected: false, signatureValid: false, decryptedText: '', error: 'RECEIVER_MISMATCH' };
     }
     const effectiveSigMode = signatureMode || 'none';
-    const sigVerified = verifyBuffer(signaturePayload, senderId, receiverId, effectiveSigMode, signatureHex);
+    const sigVerified = verifyBuffer(signaturePayload, normSender, normRecv, effectiveSigMode, signatureHex);
     if (!sigVerified) {
       return {
         ok: false,
@@ -228,22 +245,21 @@ function createCryptoBackend() {
         error: `SIGNATURE_INVALID: ${String(effectiveSigMode).toUpperCase()} verification failed; packet bytes were tampered!`,
       };
     }
-    const metaMatches =
+    // Verify envelope header/routing binding; for AEAD/MAC modes, cryptographic decryption below
+    // validates IV, ciphertext, wrappedKey, and authTag directly instead of relying on stored copies.
+    const headerMatches =
       !meta ||
-      (meta.ivHex === ivHex &&
-        meta.nonceHex === nonceHex &&
-        meta.authTagHex === authTagHex &&
-        meta.algorithm === algorithm &&
-        meta.senderId === senderId &&
-        meta.receiverId === receiverId &&
+      (meta.algorithm === algorithm &&
+        meta.senderId === normSender &&
+        meta.receiverId === normRecv &&
         meta.signatureMode === effectiveSigMode);
-    if (!metaMatches) {
+    if (!headerMatches) {
       const isSigned = effectiveSigMode !== 'none';
       const errMsg = isSigned
         ? `SIGNATURE_INVALID: ${String(effectiveSigMode).toUpperCase()} envelope metadata binding mismatch!`
         : effectiveMeta.mode === 'none'
-          ? 'ENVELOPE_TAMPERED: Plaintext envelope metadata tampered in transit!'
-          : 'AEAD_AUTH_FAILED: Envelope IV/nonce/authTag or header metadata tampered in transit!';
+          ? 'ENVELOPE_TAMPERED: Plaintext envelope routing/algorithm binding mismatch!'
+          : 'AEAD_AUTH_FAILED: Envelope algorithm or endpoint binding tampered in transit!';
       return {
         ok: false,
         replayRejected: false,
@@ -254,10 +270,9 @@ function createCryptoBackend() {
     }
     try {
       let plainBuf = wireBuf;
-      const iv = Buffer.from(ivHex || '', 'hex');
-      const tag = Buffer.from(authTagHex || '', 'hex');
       if (effectiveMeta.mode === 'aes-256-gcm' || effectiveMeta.mode === 'aes-128-gcm') {
-        const decipher = nodeCrypto.createDecipheriv(effectiveMeta.mode, effectiveMeta.key, iv);
+        if (tag.length !== 16) throw new Error('Invalid AES-GCM authTag length (expected 16 bytes)');
+        const decipher = nodeCrypto.createDecipheriv(effectiveMeta.mode, effectiveMeta.key, iv, { authTagLength: 16 });
         decipher.setAuthTag(tag);
         plainBuf = Buffer.concat([decipher.update(wireBuf), decipher.final()]);
       } else if (effectiveMeta.mode === 'aes-128-ccm') {
@@ -270,17 +285,35 @@ function createCryptoBackend() {
         );
       } else if (effectiveMeta.mode === 'chacha20-poly1305') {
         plainBuf = decryptChaCha(effectiveMeta.key, iv, wireBuf, tag);
-      } else if (effectiveMeta.mode === 'rsa-hybrid') {
+      } else if (effectiveMeta.mode === 'x25519-aes-256-gcm' || effectiveMeta.mode === 'x25519-chacha20') {
         const recv = getOrCreateHostKeyBundle(effectiveMeta.receiverId);
+        const shared = nodeCrypto.diffieHellman({
+          privateKey: recv.x25519.privateKey,
+          publicKey: effectiveMeta.ephPubKey,
+        });
+        const derivedKey = Buffer.from(
+          nodeCrypto.hkdfSync('sha256', shared, effectiveMeta.salt, Buffer.from(effectiveMeta.algorithm), 32)
+        );
+        if (effectiveMeta.mode === 'x25519-chacha20') {
+          plainBuf = decryptChaCha(derivedKey, iv, wireBuf, tag);
+        } else {
+          if (tag.length !== 16) throw new Error('Invalid AES-GCM authTag length (expected 16 bytes)');
+          const decipher = nodeCrypto.createDecipheriv('aes-256-gcm', derivedKey, iv, { authTagLength: 16 });
+          decipher.setAuthTag(tag);
+          plainBuf = Buffer.concat([decipher.update(wireBuf), decipher.final()]);
+        }
+      } else if (effectiveMeta.mode === 'rsa-hybrid') {
+        const recv = getOrCreateHostKeyBundle(effectiveMeta.receiverId, { needRsa: true });
         const dek = nodeCrypto.privateDecrypt(
           {
             key: recv.rsa.privateKey,
             padding: nodeCrypto.constants.RSA_PKCS1_OAEP_PADDING,
             oaepHash: 'sha256',
           },
-          Buffer.from(wrappedKeyHex || '', 'hex')
+          wrappedBuf
         );
-        const decipher = nodeCrypto.createDecipheriv('aes-256-gcm', dek, iv);
+        if (tag.length !== 16) throw new Error('Invalid AES-GCM authTag length (expected 16 bytes)');
+        const decipher = nodeCrypto.createDecipheriv('aes-256-gcm', dek, iv, { authTagLength: 16 });
         decipher.setAuthTag(tag);
         plainBuf = Buffer.concat([decipher.update(wireBuf), decipher.final()]);
       } else if (effectiveMeta.mode === 'aes-128-cbc-hmac' || effectiveMeta.mode === 'aes-128-ctr-hmac') {
@@ -296,7 +329,7 @@ function createCryptoBackend() {
         plainBuf = Buffer.concat([decipher.update(wireBuf), decipher.final()]);
       }
       if (effectiveMeta.usesNonceReplay && replayKey) {
-        recordSeenNonce(receiverId, replayKey);
+        recordSeenNonce(normRecv, replayKey);
       }
       return {
         ok: true,

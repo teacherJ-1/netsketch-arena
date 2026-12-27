@@ -1,8 +1,15 @@
-import React, { useState } from 'react';
-import { KeyRound, Play, CheckCircle2 } from 'lucide-react';
-import { CryptoAlgorithm, CryptoResult, HashAlgo, SignatureMode } from '../../engine/types';
+import React, { useEffect, useState } from 'react';
+import { KeyRound, Play, CheckCircle2, AlertTriangle, Cpu } from 'lucide-react';
+import {
+  CryptoAlgorithm,
+  CryptoResult,
+  HashAlgo,
+  ScenarioPreset,
+  SignatureMode,
+} from '../../engine/types';
 import { CRYPTO_CATALOG, HASH_CATALOG, SIGNATURE_CATALOG } from '../../engine/catalog';
 import { runCryptoEngine } from '../../engine/cryptoEngine';
+import { useTopologyStore } from '../../store/topologyStore';
 import { useBi, useLocale } from '../../i18n';
 import {
   localizeCryptoCategory,
@@ -10,19 +17,33 @@ import {
   localizeHashLabel,
   localizeSignatureLabel,
 } from '../../i18n/catalogLabels';
+import { NodeComputeHubPanel } from './NodeComputeHubPanel';
 
-export const CryptoLabPanel: React.FC = () => {
+interface CryptoLabPanelProps {
+  onLoadPreset?: (preset: ScenarioPreset) => void;
+}
+
+export const CryptoLabPanel: React.FC<CryptoLabPanelProps> = ({ onLoadPreset }) => {
   const locale = useLocale();
   const bi = useBi();
+  const activePresetId = useTopologyStore((s) => s.activePresetId);
+  const [subMode, setSubMode] = useState<'suites' | 'compute'>(
+    activePresetId === 'des-distributed-crack' ? 'compute' : 'suites'
+  );
+  useEffect(() => {
+    if (activePresetId === 'des-distributed-crack') setSubMode('compute');
+  }, [activePresetId]);
   const [algo, setAlgo] = useState<CryptoAlgorithm>('aes-256-gcm');
   const [sig, setSig] = useState<SignatureMode>('ed25519');
   const [hash, setHash] = useState<HashAlgo>('sha256');
   const [input, setInput] = useState('NetSketch Secret Payload: 2026-RedBlue-SessionKey-Alpha');
   const [result, setResult] = useState<CryptoResult | null>(null);
+  const [runError, setRunError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const runTest = async () => {
     setBusy(true);
+    setRunError(null);
     try {
       const res = await runCryptoEngine({
         algorithm: algo,
@@ -33,6 +54,8 @@ export const CryptoLabPanel: React.FC = () => {
         hashAlgo: hash,
       });
       setResult(res);
+    } catch (err) {
+      setRunError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
@@ -42,6 +65,27 @@ export const CryptoLabPanel: React.FC = () => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ display: 'flex', gap: 6 }}>
+        <button
+          className={`sketch-btn ${subMode === 'suites' ? 'primary' : ''}`}
+          style={{ flex: 1, fontSize: 11, padding: '5px 8px' }}
+          onClick={() => setSubMode('suites')}
+        >
+          <KeyRound size={12} /> {bi('Cipher Suites', '密码套件实验')}
+        </button>
+        <button
+          className={`sketch-btn ${subMode === 'compute' ? 'primary' : ''}`}
+          style={{ flex: 1, fontSize: 11, padding: '5px 8px' }}
+          onClick={() => setSubMode('compute')}
+        >
+          <Cpu size={12} /> {bi('Compute & LAN', '节点算力与实机')}
+        </button>
+      </div>
+
+      {subMode === 'compute' && onLoadPreset ? (
+        <NodeComputeHubPanel onLoadPreset={onLoadPreset} />
+      ) : (
+        <>
       <div className="sketch-card amber-tint">
         <div className="section-label">
           <span>
@@ -58,8 +102,8 @@ export const CryptoLabPanel: React.FC = () => {
         <div className="field-row" style={{ marginBottom: 6 }}>
           <label>
             {bi(
-              'Cipher / Protocol Suite (14 Open Standards)',
-              '加密算法 / 协议安全套件 (14 种主流公开标准)'
+              `Cipher / Protocol Suite (${Object.keys(CRYPTO_CATALOG).length} Open Standards)`,
+              `加密算法 / 协议安全套件 (${Object.keys(CRYPTO_CATALOG).length} 种主流公开标准)`
             )}
           </label>
           <select
@@ -132,15 +176,27 @@ export const CryptoLabPanel: React.FC = () => {
         </button>
       </div>
 
+      {runError && (
+        <div className="sketch-card red-tint text-xs" style={{ color: 'var(--red)', fontWeight: 700 }}>
+          <AlertTriangle size={12} style={{ verticalAlign: -2 }} /> {runError}
+        </div>
+      )}
+
       {result && (
         <div className="sketch-card">
           <div className="section-label">
             <span>
               {bi('Live Crypto Output', '实测加密输出')} ({result.backend})
             </span>
-            <span className="tag teal">
-              <CheckCircle2 size={11} /> {bi('Decryption Verified', '解密校验通过')}
-            </span>
+            {result.verifyError || (result.signatureMode !== 'none' && !result.signatureValid) ? (
+              <span className="tag red">
+                <AlertTriangle size={11} /> {bi('Verification Failed', '解密/验签失败')}
+              </span>
+            ) : (
+              <span className="tag teal">
+                <CheckCircle2 size={11} /> {bi('Decryption Verified', '解密校验通过')}
+              </span>
+            )}
           </div>
           <div className="mono-box selectable" style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
             {result.actualPrimitive && (
@@ -203,12 +259,20 @@ export const CryptoLabPanel: React.FC = () => {
           {Object.values(CRYPTO_CATALOG).map((c) => (
             <div
               key={c.id}
+              role="button"
+              tabIndex={0}
               onClick={() => setAlgo(c.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setAlgo(c.id);
+                }
+              }}
               style={{
                 padding: '5px 7px',
                 borderRadius: 7,
                 border: '1.5px solid var(--border-ink)',
-                background: algo === c.id ? 'var(--blue-soft)' : '#fff',
+                background: algo === c.id ? 'var(--blue-soft)' : 'var(--paper-card)',
                 cursor: 'pointer',
                 fontSize: 11,
               }}
@@ -224,6 +288,8 @@ export const CryptoLabPanel: React.FC = () => {
           ))}
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 };

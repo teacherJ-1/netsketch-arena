@@ -1,9 +1,15 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { ShieldAlert } from 'lucide-react';
 import { HostNode, SimPacket } from '../../engine/types';
 import { CRYPTO_CATALOG, MEDIUM_CATALOG } from '../../engine/catalog';
+import { buildPacketWireFrame } from '../../engine/pcapExporter';
 import { localizeCryptoName } from '../../i18n/catalogLabels';
 import { useUiStore } from '../../store/uiStore';
+
+export function formatFrameShortId(id: string): string {
+  const seg = id.split('-').filter(Boolean).pop();
+  return seg || id.slice(-4);
+}
 
 interface WiresharkDecodeTreeProps {
   packet: SimPacket;
@@ -38,12 +44,13 @@ export const PacketStatusBadge: React.FC<{ packet: SimPacket; isEn: boolean }> =
 export const WiresharkDecodeTree: React.FC<WiresharkDecodeTreeProps> = React.memo(({ packet, nodeMap }) => {
   const locale = useUiStore((s) => s.locale);
   const isEn = locale === 'en-US';
+  const wireBytesLen = useMemo(() => buildPacketWireFrame(packet, 0).length, [packet]);
   return (
     <>
       <div className="mono-box stack-xs">
         <details open>
           <summary style={{ cursor: 'pointer', fontWeight: 800 }}>
-            ▸ Frame #{packet.id.slice(-5)}: {packet.sizeBytes} bytes on wire
+            ▸ Frame #{formatFrameShortId(packet.id)}: {wireBytesLen} bytes on wire
             {packet.extraLatencyMs
               ? ` (+${packet.extraLatencyMs}ms ${isEn ? 'queue delay' : '拥塞排队'})`
               : ''}
@@ -51,7 +58,7 @@ export const WiresharkDecodeTree: React.FC<WiresharkDecodeTreeProps> = React.mem
           <div style={{ paddingLeft: 12 }} className="text-muted">
             {isEn ? 'Path' : '路径'}:{' '}
             {packet.pathNodeIds.map((id) => nodeMap.get(id)?.name || id).join(' → ')}
-            {packet.inReplyToId ? ` | In-Reply-To: #${packet.inReplyToId.slice(-5)}` : ''}
+            {packet.inReplyToId ? ` | In-Reply-To: #${formatFrameShortId(packet.inReplyToId)}` : ''}
           </div>
         </details>
 
@@ -122,6 +129,13 @@ export const WiresharkDecodeTree: React.FC<WiresharkDecodeTreeProps> = React.mem
           {packet.attackerReadable ? (
             <span style={{ color: 'var(--red)', fontWeight: 700 }}>
               {isEn ? '[PLAINTEXT]' : '[明文暴露]'} {packet.plaintext}
+            </span>
+          ) : packet.crypto.algorithm === 'none' ? (
+            <span className="text-muted">
+              {isEn
+                ? '[NOT INTERCEPTED · PLAINTEXT]'
+                : '[未被窃听 · 明文帧]'}
+              {packet.plaintext ? ` ${packet.plaintext.slice(0, 68)}` : ''}
             </span>
           ) : (
             <span>

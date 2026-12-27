@@ -1,6 +1,13 @@
 import { DEVICE_CATALOG, MEDIUM_CATALOG, WALL_CATALOG } from './catalog';
 import { parseCidr } from './subnet';
 import { migrateTopologyToV5 } from './migrations';
+import { validateNodeProgramCode } from './nodeRuntime/sandboxExecutor';
+import {
+  isValidIconDataUrl,
+  validateNodeSecurityFields,
+  validateScenarioAutomation,
+} from './topologySecurityValidation';
+import type { NodeProgramSpec } from './nodeRuntime/types';
 import {
   CustomMissionSpec,
   ExtensionPack,
@@ -34,6 +41,7 @@ export interface ValidatedTopologyPayload {
   triggers: ScenarioTrigger[];
   assertions: TopologyAssertion[];
   flows: TrafficFlowSpec[];
+  nodePrograms?: Record<string, NodeProgramSpec>;
 }
 
 const VALID_DEVICE_TYPES = new Set<string>(Object.keys(DEVICE_CATALOG));
@@ -150,6 +158,8 @@ export function validateTopologyPayload(
         }
       }
     }
+    const secErr = validateNodeSecurityFields(hn);
+    if (secErr) return { ok: false, error: secErr };
     nodeIds.add(hn.id);
   }
 
@@ -184,6 +194,12 @@ export function validateTopologyPayload(
     if (lk.lossRate !== undefined && (!isFiniteCoord(lk.lossRate) || lk.lossRate < 0 || lk.lossRate > 1)) {
       return { ok: false, error: `Link ${lk.id} lossRate must be between 0 and 1` };
     }
+    if (lk.capacityMbps !== undefined && (!isFiniteCoord(lk.capacityMbps) || lk.capacityMbps <= 0)) {
+      return { ok: false, error: `Link ${lk.id} has invalid capacityMbps` };
+    }
+    if (lk.ospfCost !== undefined && (!isFiniteCoord(lk.ospfCost) || lk.ospfCost < 1 || lk.ospfCost > 65535)) {
+      return { ok: false, error: `Link ${lk.id} has invalid ospfCost` };
+    }
     linkIds.add(lk.id);
   }
 
@@ -193,16 +209,24 @@ export function validateTopologyPayload(
     if (!Array.isArray(obj.walls)) {
       return { ok: false, error: 'walls field must be an array' };
     }
+    const wallIds = new Set<string>();
     for (let i = 0; i < obj.walls.length; i++) {
       const w = obj.walls[i] as Partial<RfWall>;
       if (!w || typeof w !== 'object' || typeof w.id !== 'string' || !w.id.trim()) {
         return { ok: false, error: `walls[${i}] is missing a valid id` };
       }
+      if (wallIds.has(w.id)) {
+        return { ok: false, error: `Duplicate wall id: ${w.id}` };
+      }
+      wallIds.add(w.id);
       if (typeof w.material !== 'string' || !VALID_WALL_MATERIALS.has(w.material)) {
         return { ok: false, error: `Wall ${w.id} has unsupported material: ${String(w.material)}` };
       }
       if (!isFiniteCoord(w.x1) || !isFiniteCoord(w.y1) || !isFiniteCoord(w.x2) || !isFiniteCoord(w.y2)) {
         return { ok: false, error: `Wall ${w.id} has non-finite coordinates (NaN/Infinity)` };
+      }
+      if (w.attenuationDb !== undefined && (!isFiniteCoord(w.attenuationDb) || w.attenuationDb < 0 || w.attenuationDb > 200)) {
+        return { ok: false, error: `Wall ${w.id} has invalid attenuationDb` };
       }
     }
     walls = obj.walls as RfWall[];
@@ -223,6 +247,9 @@ export function validateTopologyPayload(
     customMissions = obj.customMissions as CustomMissionSpec[];
   }
 
+  const autoErr = validateScenarioAutomation(obj);
+  if (autoErr) return { ok: false, error: autoErr };
+
   const migrated = migrateTopologyToV5({
     subnets: obj.subnets as SubnetZone[],
     nodes: obj.nodes as HostNode[],
@@ -233,6 +260,29 @@ export function validateTopologyPayload(
     assertions: Array.isArray(obj.assertions) ? (obj.assertions as TopologyAssertion[]) : [],
     flows: Array.isArray(obj.flows) ? (obj.flows as TrafficFlowSpec[]) : [],
   });
+
+  let nodePrograms: Record<string, NodeProgramSpec> | undefined;
+  if (obj.nodePrograms && typeof obj.nodePrograms === 'object' && !Array.isArray(obj.nodePrograms)) {
+    const validatedPrograms: Record<string, NodeProgramSpec> = Object.create(null);
+    for (const [nid, rawProg] of Object.entries(obj.nodePrograms as Record<string, unknown>)) {
+      if (nid === '__proto__' || nid === 'constructor' || nid === 'prototype') continue;
+      if (!rawProg || typeof rawProg !== 'object' || Array.isArray(rawProg)) continue;
+      const p = rawProg as Partial<NodeProgramSpec>;
+      if (typeof p.code !== 'string') continue;
+      const codeCheck = validateNodeProgramCode(p.code);
+      if (!codeCheck.ok) {
+        return { ok: false, error: `nodePrograms[${nid}] failed sandbox security check: ${codeCheck.error}` };
+      }
+      validatedPrograms[nid] = {
+        name: typeof p.name === 'string' && p.name.trim() ? p.name.trim().slice(0, 64) : `${nid}-app`,
+        code: p.code,
+        enabled: p.enabled !== false,
+        tickMs: Number.isFinite(p.tickMs) ? Math.max(0, Math.min(60000, Number(p.tickMs))) : 400,
+        env: p.env && typeof p.env === 'object' && !Array.isArray(p.env) ? (p.env as Record<string, unknown>) : undefined,
+      };
+    }
+    if (Object.keys(validatedPrograms).length > 0) nodePrograms = { ...validatedPrograms };
+  }
 
   return {
     ok: true,
@@ -245,6 +295,7 @@ export function validateTopologyPayload(
       triggers: migrated.triggers,
       assertions: migrated.assertions,
       flows: migrated.flows,
+      nodePrograms,
     },
   };
 }
@@ -285,27 +336,61 @@ export function validateExtensionPack(
         return { ok: false, error: `Custom device ${d.id} contains a pipeline stage not in the allowlist` };
       }
       if (d.iconDataUrl !== undefined) {
-        if (
-          typeof d.iconDataUrl !== 'string' ||
-          !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i.test(d.iconDataUrl)
-        ) {
+        if (!isValidIconDataUrl(d.iconDataUrl)) {
           return {
             ok: false,
-            error: `Custom device ${d.id} icon must be a safe png/jpeg/webp Base64 DataURL (SVG scripts and external URLs are forbidden)`,
+            error: `Custom device ${d.id} icon must be a safe png/jpeg/webp Base64 DataURL <= 256 KB`,
           };
         }
       }
     }
   }
-  if (p.scenarios !== undefined) {
-    if (!Array.isArray(p.scenarios)) return { ok: false, error: 'scenarios must be an array' };
-    const scenarios = [];
-    for (const sc of p.scenarios) {
+  const rawPack = p as Partial<ExtensionPack> & { presets?: ExtensionPack['scenarios'] };
+  const rawScenarios = p.scenarios ?? rawPack.presets;
+  let validatedScenarios: ExtensionPack['scenarios'];
+  if (rawScenarios !== undefined) {
+    if (!Array.isArray(rawScenarios)) return { ok: false, error: 'scenarios must be an array' };
+    validatedScenarios = [];
+    for (const sc of rawScenarios) {
       const check = validateTopologyPayload(sc);
       if (!check.ok) return { ok: false, error: `Extension pack scenario ${String(sc?.id)} validation failed: ${check.error}` };
-      scenarios.push({ id: sc.id, name: sc.name, subtitle: sc.subtitle, description: sc.description, ...check.data });
+      validatedScenarios.push({ id: sc.id, name: sc.name, subtitle: sc.subtitle, description: sc.description, ...check.data });
     }
-    return { ok: true, data: { ...p, scenarios } as ExtensionPack };
   }
-  return { ok: true, data: p as ExtensionPack };
+  let validatedPrefabs: ExtensionPack['prefabs'];
+  if (p.prefabs !== undefined) {
+    if (!Array.isArray(p.prefabs)) return { ok: false, error: 'prefabs must be an array' };
+    validatedPrefabs = [];
+    for (const pf of p.prefabs) {
+      if (!pf || typeof pf !== 'object' || pf.schema !== 'netsketch-prefab/v1' || typeof pf.id !== 'string' || !pf.id.trim()) {
+        return { ok: false, error: 'Extension pack contains an invalid prefab header' };
+      }
+      const check = validateTopologyPayload({
+        subnets: pf.subnets,
+        nodes: pf.nodes,
+        links: pf.links,
+        walls: pf.walls,
+        nodePrograms: pf.nodePrograms,
+      });
+      if (!check.ok) {
+        return { ok: false, error: `Extension pack prefab ${pf.id} validation failed: ${check.error}` };
+      }
+      validatedPrefabs.push({
+        ...pf,
+        subnets: check.data.subnets,
+        nodes: check.data.nodes,
+        links: check.data.links,
+        walls: check.data.walls,
+        nodePrograms: check.data.nodePrograms,
+      });
+    }
+  }
+  return {
+    ok: true,
+    data: {
+      ...p,
+      ...(validatedScenarios !== undefined ? { scenarios: validatedScenarios } : {}),
+      ...(validatedPrefabs !== undefined ? { prefabs: validatedPrefabs } : {}),
+    } as ExtensionPack,
+  };
 }

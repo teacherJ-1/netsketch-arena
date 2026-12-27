@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, Check } from 'lucide-react';
 import { SimPacket } from '../../engine/types';
 import { buildPacketWireFrame } from '../../engine/pcapExporter';
@@ -38,15 +38,30 @@ export function formatHexAsciiRows(bytes: Uint8Array, maxBytes = 512): string[] 
 export const PacketHexDump: React.FC<PacketHexDumpProps> = React.memo(({ packet }) => {
   const bi = useBi();
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    },
+    []
+  );
 
   const wireBytes = useMemo(() => buildPacketWireFrame(packet, 0), [packet]);
   const rows = useMemo(() => formatHexAsciiRows(wireBytes), [wireBytes]);
 
   const handleCopyHex = () => {
     const hex = Array.from(wireBytes, (b) => b.toString(16).padStart(2, '0')).join('');
-    void navigator.clipboard?.writeText(hex);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard
+        .writeText(hex)
+        .then(() => {
+          setCopied(true);
+          if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+          copyTimerRef.current = setTimeout(() => setCopied(false), 1800);
+        })
+        .catch(() => {});
+    }
   };
 
   return (

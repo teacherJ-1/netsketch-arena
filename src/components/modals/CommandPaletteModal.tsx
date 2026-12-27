@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { HostNode, SubnetZone } from '../../engine/types';
 import { useUiStore } from '../../store/uiStore';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useT } from '../../i18n';
 import { buildCommandPaletteItems, PaletteItem } from './commandPaletteItems';
 
@@ -64,6 +65,9 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   const [query, setQuery] = useState('');
   const [selectedIdx, setSelectedIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, open);
+  const listRef = useRef<HTMLDivElement | null>(null);
   const theme = useUiStore((s) => s.theme);
   const toggleTheme = useUiStore((s) => s.toggleTheme);
   const locale = useUiStore((s) => s.locale);
@@ -136,6 +140,12 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     setSelectedIdx((idx) => (items.length === 0 ? 0 : Math.min(idx, items.length - 1)));
   }, [items.length]);
 
+  useEffect(() => {
+    if (!open || !listRef.current) return;
+    const el = listRef.current.children[selectedIdx] as HTMLElement | undefined;
+    el?.scrollIntoView?.({ block: 'nearest' });
+  }, [open, selectedIdx]);
+
   if (!open) return null;
 
   const executeItem = (item?: PaletteItem) => {
@@ -151,7 +161,14 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       onMouseDown={onClose}
       data-testid="command-palette-modal"
     >
-      <div className="cmd-palette-card" onMouseDown={(e) => e.stopPropagation()}>
+      <div
+        ref={dialogRef}
+        className="cmd-palette-card"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t.cmdPlaceholder}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
         <div
           style={{
             display: 'flex',
@@ -201,7 +218,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
           <span className="context-menu-kbd">ESC</span>
         </div>
 
-        <div style={{ overflowY: 'auto', maxHeight: '56vh' }}>
+        <div ref={listRef} style={{ overflowY: 'auto', maxHeight: '56vh' }}>
           {items.length === 0 ? (
             <div style={{ padding: 24, textAlign: 'center', color: 'var(--ink-muted)', fontSize: 12.5 }}>
               {locale === 'en-US'

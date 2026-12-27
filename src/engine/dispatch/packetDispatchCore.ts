@@ -26,10 +26,10 @@ export async function dispatchPacketCore(
   req: SendPacketRequest,
   runtime: PacketDispatchRuntime
 ): Promise<PacketDispatchOutcome> {
-  const curNodes = runtime.getNodes();
+  let curNodes = runtime.getNodes();
   const curLinks = runtime.getLinks();
   const curWalls = runtime.getWalls();
-  const source = curNodes.find((n) => n.id === req.sourceId);
+  let source = curNodes.find((n) => n.id === req.sourceId);
   let target = curNodes.find((n) => n.id === req.targetId);
   if (!source || !target) return { ok: false, blocked: false, dropped: true, summary: bi('Source or target node not found', '源或目标节点不存在') };
   let lbNote = '';
@@ -82,9 +82,15 @@ export async function dispatchPacketCore(
   const count = Math.max(1, Math.min(8, req.burstCount ?? 1));
   let lastOutcome: PacketDispatchOutcome = { ok: true, blocked: false, dropped: false, summary: '' };
   for (let i = 0; i < count; i++) {
+    if (i > 0) {
+      curNodes = runtime.getNodes();
+      source = curNodes.find((n) => n.id === req.sourceId) ?? source;
+      target = curNodes.find((n) => n.id === target!.id) ?? target;
+    }
+    let iterTarget = target;
     const plan = planPacketRoute({
       source,
-      target,
+      target: iterTarget,
       nodes: curNodes,
       links: curLinks,
       walls: curWalls,
@@ -99,42 +105,32 @@ export async function dispatchPacketCore(
       runtime.pushEvent(
         'system',
         'warning',
-        bi(`Route Unreachable (${source.name} → ${target.name})`, `路由不可达 (${source.name} → ${target.name})`),
+        bi(`Route Unreachable (${source.name} → ${iterTarget.name})`, `路由不可达 (${source.name} → ${iterTarget.name})`),
         plan.reason || bi('No available link', '无可用链路'),
         source.id
       );
       runtime.pushCallout(source.id, bi('❌ Unreachable', '❌ 路由不可达'), 'red');
       return { ok: false, blocked: false, dropped: true, summary: bi(`Send failed: ${plan.reason}`, `发送失败: ${plan.reason}`) };
     }
-    const pipeOut = runPipelineWithRedirects({
-      runtime,
-      req,
-      source,
-      target,
-      curNodes,
-      curLinks,
-      curWalls,
+    const mitmPre = resolveProgrammableMitm({
       plan,
-      effectiveSrcIp,
-      effectiveVlan,
-      initialTtl,
-      srcPort,
+      mitmSessions: runtime.getMitmSessions(),
+      source,
+      target: iterTarget,
+      req,
       dstPort,
-      effectiveTcpFlags,
-      attackType,
-      burstIndex: i,
     });
-    target = pipeOut.target;
-    const {
-      worldNodes,
-      conntrackDirtyNodeIds,
-      sessionDirtyNodeIds,
-      scriptStateDirtyNodeIds,
-      natDirtyNodeIds,
-      pktCtx,
-      pipeRes,
-      redirectedNote,
-    } = pipeOut;
+    const effectiveReq: SendPacketRequest =
+      mitmPre.tamperedBy && (mitmPre.effectiveCryptoReq !== req.crypto || mitmPre.effectiveTamperText)
+        ? { ...req, crypto: mitmPre.effectiveCryptoReq, payload: mitmPre.effectiveCryptoReq === 'none' && mitmPre.effectiveTamperText ? mitmPre.effectiveTamperText : req.payload }
+        : req;
+    const pipeOut = runPipelineWithRedirects({
+      runtime, req: effectiveReq, source, target: iterTarget, curNodes, curLinks, curWalls, plan,
+      effectiveSrcIp, effectiveVlan, initialTtl, srcPort, dstPort, effectiveTcpFlags, attackType, burstIndex: i,
+    });
+    iterTarget = pipeOut.target;
+    const { worldNodes, conntrackDirtyNodeIds, sessionDirtyNodeIds, scriptStateDirtyNodeIds, natDirtyNodeIds, pktCtx, pipeRes, redirectedNote } = pipeOut;
+    if (mitmPre.traceNote) pipeRes.trace.push(mitmPre.traceNote);
     let blockedBy = plan.blockedBy;
     let blockReason = req.simulatedDrop ? 'SIMULATED_LOSS' : plan.blockReason;
     let ipsTriggeredNodeId: string | undefined;
@@ -155,12 +151,11 @@ export async function dispatchPacketCore(
       blockedBy = pipeRes.droppedByNodeId || pipeRes.traversedNodeIds[pipeRes.traversedNodeIds.length - 1];
       blockReason = pipeRes.dropReason || 'PIPELINE_DROPPED';
       if (blockReason?.startsWith('IPS_AUTOBLOCK')) ipsTriggeredNodeId = blockedBy;
-      // Dropped frames are recorded for animation and packet capture without entering the receiver.
       openOutcome = { ...openOutcome, error: blockReason || 'PIPELINE_DROPPED' };
     } else if (pipeRes.outcome === 'consume' && pipeRes.cdnHit) {
       plan.pathNodeIds = pipeRes.traversedNodeIds;
       plan.pathLinkIds = plan.pathLinkIds.slice(0, Math.max(0, plan.pathNodeIds.length - 1));
-      const cdnHopId = pipeRes.traversedNodeIds[pipeRes.traversedNodeIds.length - 1] ?? target.id;
+      const cdnHopId = pipeRes.traversedNodeIds[pipeRes.traversedNodeIds.length - 1] ?? iterTarget.id;
       const cdnNode = curNodes.find((n) => n.id === cdnHopId);
       runtime.pushCallout(cdnHopId, bi('⚡ CDN Cache HIT!', '⚡ CDN 缓存命中!'), 'teal');
       runtime.pushEvent(
@@ -171,18 +166,12 @@ export async function dispatchPacketCore(
         cdnHopId
       );
     }
-    const { effectiveCryptoReq, effectiveTamperText, tamperedBy } = resolveProgrammableMitm({
-      plan,
-      mitmSessions: runtime.getMitmSessions(),
-      source,
-      target,
-      req,
-      dstPort,
-      pktCtx,
-    });
+    const { effectiveCryptoReq, effectiveTamperText, tamperedBy } = mitmPre;
+    const strippedSignedTls = Boolean(tamperedBy && effectiveCryptoReq !== req.crypto && sigMode !== 'none');
     const vpnTunnel = findTraversedVpnTunnel(plan.pathNodeIds, runtime.getVpnTunnels());
+    const baseSealCrypto: CryptoAlgorithm = strippedSignedTls ? req.crypto : effectiveCryptoReq;
     const wireCryptoForSeal: CryptoAlgorithm =
-      effectiveCryptoReq === 'none' && vpnTunnel ? vpnTunnel.cipher : effectiveCryptoReq;
+      baseSealCrypto === 'none' && vpnTunnel ? vpnTunnel.cipher : baseSealCrypto;
     if (effectiveCryptoReq === 'none' && vpnTunnel && i === 0 && !req.quietLog) {
       runtime.pushCallout(vpnTunnel.peerAId, bi('🔒 VPN Tunnel Sealed!', '🔒 VPN 隧道封装!'), 'teal');
       runtime.pushEvent(
@@ -211,32 +200,39 @@ export async function dispatchPacketCore(
           algorithm: wireCryptoForSeal,
           plaintext: payloadForSeal,
           senderId: source.id,
-          receiverId: target.id,
+          receiverId: iterTarget.id,
           signatureMode: sigMode,
           hashAlgo,
         });
-    if (tamperedBy && effectiveTamperText && !tamperedBeforeVpnPlaintext) {
+    if (strippedSignedTls) {
+      // Simulate in-transit TLS stripping on a signed frame: tamper wire algorithm to 'none' so receiver catches downgrade
+      wireEnvelope = { ...wireEnvelope, algorithm: 'none' };
+    } else if (tamperedBy && effectiveTamperText && !tamperedBeforeVpnPlaintext) {
       wireEnvelope = tamperWireFrame(wireEnvelope, effectiveTamperText);
     }
-    if (pipeRes.outcome !== 'drop') {
+    const wasDropped = pipeRes.outcome === 'drop' || Boolean(req.simulatedDrop);
+    if (!wasDropped) {
       openOutcome = await openAndVerifyWireFrame(wireEnvelope, true);
       if (openOutcome.replayRejected) {
-        blockedBy = target.id;
+        blockedBy = iterTarget.id;
         blockReason = openOutcome.error;
       }
       attackerReadable = isAttackerAbleToRead(effectiveCryptoReq, plan.interceptions);
       tamperCaught = Boolean(!openOutcome.ok && !openOutcome.replayRejected);
       deliveredText = openOutcome.ok ? openOutcome.decryptedText : '';
       if (tamperCaught) blockReason = openOutcome.error;
+    } else if (req.simulatedDrop) {
+      openOutcome = { ...openOutcome, error: 'SIMULATED_LOSS' };
     }
     const natTranslatedIp = pktCtx.natTranslatedIp;
+    const commitDropped = wasDropped || !openOutcome.ok;
     commitPacketNodeMutations({
-      dropped: pipeRes.outcome === 'drop',
+      dropped: commitDropped,
       runtime,
       curNodes,
       worldNodes,
       source,
-      target,
+      target: iterTarget,
       plan,
       effectiveSrcIp,
       effectiveSrcMac,
@@ -259,7 +255,7 @@ export async function dispatchPacketCore(
       pktId,
       req,
       source,
-      target,
+      target: iterTarget,
       plan,
       wireEnvelope,
       openOutcome,
@@ -268,6 +264,7 @@ export async function dispatchPacketCore(
       effectiveSrcMac,
       effectiveVlan,
       initialTtl,
+      finalTtl: pktCtx.ttl,
       srcPort,
       dstPort,
       effectiveTcpFlags,
@@ -291,27 +288,29 @@ export async function dispatchPacketCore(
       protocol: req.protocol,
       payload: req.payload,
       srcNodeId: source.id,
-      dstNodeId: target.id,
+      dstNodeId: iterTarget.id,
     });
-    runtime.setScores((sc) =>
-      applyDispatchScoreUpdate(sc, {
-        wireCryptoForSeal,
-        blockedBy,
-        tamperCaught,
-        tamperedBy,
-        attackerReadable,
-        cdnHit,
-        phaseLabel: req.phaseLabel,
-        plan,
-      })
-    );
+    if (!req.simulatedDrop) {
+      runtime.setScores((sc) =>
+        applyDispatchScoreUpdate(sc, {
+          wireCryptoForSeal,
+          blockedBy,
+          tamperCaught,
+          tamperedBy,
+          attackerReadable,
+          cdnHit,
+          phaseLabel: req.phaseLabel,
+          plan,
+        })
+      );
+    }
     const summary =
       i === 0 && !req.quietLog
         ? emitDispatchTelemetry({
             runtime,
             req,
             source,
-            target,
+            target: iterTarget,
             plan,
             blockedBy,
             blockReason,
@@ -334,13 +333,16 @@ export async function dispatchPacketCore(
       !req.phaseLabel &&
       i === 0 &&
       autoResp &&
-      ((!blockedBy && !tamperCaught && openOutcome.ok) || blockReason?.startsWith('TTL_EXCEEDED'));
+      ((!blockedBy && !tamperCaught && !req.simulatedDrop && openOutcome.ok) ||
+        blockReason?.startsWith('TTL_EXCEEDED') ||
+        blockReason?.startsWith('DPI_DNS_POISON'));
     if (canReply && autoResp) {
-      const responderId = blockReason?.startsWith('TTL_EXCEEDED')
-        ? blockedBy || target.id
-        : cdnHit
-          ? (plan.pathNodeIds[plan.pathNodeIds.length - 1] ?? target.id)
-          : target.id;
+      const responderId =
+        blockReason?.startsWith('TTL_EXCEEDED') || blockReason?.startsWith('DPI_DNS_POISON')
+          ? blockedBy || iterTarget.id
+          : cdnHit
+            ? (plan.pathNodeIds[plan.pathNodeIds.length - 1] ?? iterTarget.id)
+            : iterTarget.id;
       const replyDelayMs = Math.max(
         150,
         Math.round(AUTO_REPLY_BASE_DELAY_MS / Math.max(0.5, runtime.getSpeed()))

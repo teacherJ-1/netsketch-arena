@@ -41,6 +41,11 @@ export function ensureNodeInterfaces(node: HostNode): HostNode {
         inboundAclIds: Array.isArray(nic.inboundAclIds) ? nic.inboundAclIds : undefined,
         outboundAclIds: Array.isArray(nic.outboundAclIds) ? nic.outboundAclIds : undefined,
         mtu: typeof nic.mtu === 'number' && Number.isFinite(nic.mtu) && nic.mtu >= 576 ? nic.mtu : 1500,
+        capacityMbps:
+          typeof nic.capacityMbps === 'number' && Number.isFinite(nic.capacityMbps) && nic.capacityMbps > 0
+            ? nic.capacityMbps
+            : undefined,
+        status: nic.status === 'DOWN' ? 'DOWN' : nic.status === 'UP' ? 'UP' : undefined,
       }))
     : [
         {
@@ -57,6 +62,11 @@ export function ensureNodeInterfaces(node: HostNode): HostNode {
 
   return {
     ...node,
+    routes: Array.isArray(node.routes) ? node.routes : [],
+    firewallRules: Array.isArray(node.firewallRules) ? node.firewallRules : [],
+    services: Array.isArray(node.services) ? node.services : [],
+    arpTable: Array.isArray(node.arpTable) ? node.arpTable : [],
+    logs: Array.isArray(node.logs) ? node.logs : [],
     interfaces,
     conntrack: Array.isArray(node.conntrack) ? node.conntrack : [],
   };

@@ -1,5 +1,7 @@
 import { useTopologyStore } from '../store/topologyStore';
 import { useSessionStore } from '../store/sessionStore';
+import { useNodeRuntimeStore } from '../store/nodeRuntimeStore';
+import { useUiStore } from '../store/uiStore';
 
 export function deleteNodes(ids: ReadonlySet<string>) {
   const topo = useTopologyStore.getState();
@@ -66,5 +68,18 @@ export function deleteNodes(ids: ReadonlySet<string>) {
       (m) => keep(m.attackerId) && keep(m.victimId) && keep(m.targetId)
     ),
     vpnTunnels: session.vpnTunnels.filter((t) => keep(t.peerAId) && keep(t.peerBId)),
+  });
+  const runtime = useNodeRuntimeStore.getState();
+  for (const id of ids) {
+    if (runtime.programs[id] || runtime.states[id]) runtime.removeProgram(id);
+    if (runtime.lanDevices[id]) runtime.removeLanDevice(id);
+  }
+  const ui = useUiStore.getState();
+  const nextSelectedIds = ui.selectedNodeIds.filter(keep);
+  const nextSelectedId = ui.selectedNodeId && keep(ui.selectedNodeId) ? ui.selectedNodeId : (nextSelectedIds[0] ?? null);
+  useUiStore.setState({
+    selectedNodeId: nextSelectedId,
+    selectedNodeIds: nextSelectedIds,
+    selectedLinkId: ui.selectedLinkId && removedLinks.has(ui.selectedLinkId) ? null : ui.selectedLinkId,
   });
 }

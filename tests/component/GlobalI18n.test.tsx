@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { cleanup, render, screen, fireEvent } from '@testing-library/react';
 import { TopBar } from '../../src/components/layout/TopBar';
 import { ReplayTimelineBar } from '../../src/components/layout/ReplayTimelineBar';
 import { PacketDrawer } from '../../src/components/panels/PacketDrawer';
@@ -11,7 +11,25 @@ import { CommandPaletteModal } from '../../src/components/modals/CommandPaletteM
 import { ScenarioStudioModal } from '../../src/components/studio/ScenarioStudioModal';
 import { DevicePalette } from '../../src/components/layout/DevicePalette';
 import { CanvasContextMenu } from '../../src/components/canvas/CanvasContextMenu';
+import { MacroAsOverlay } from '../../src/components/canvas/MacroAsOverlay';
+import { CryptoLabPanel } from '../../src/components/panels/CryptoLabPanel';
+import { HostInspector } from '../../src/components/inspector/HostInspector';
+import { WallInspector } from '../../src/components/inspector/WallInspector';
+import { LanArenaModal } from '../../src/components/arena/LanArenaModal';
+import { ArenaMatchHud } from '../../src/components/arena/ArenaMatchHud';
+import { SealedChallengePanel } from '../../src/components/arena/SealedChallengePanel';
+import { ProtocolForgeTab } from '../../src/components/studio/ProtocolForgeTab';
+import { BlueprintExportTab } from '../../src/components/studio/BlueprintExportTab';
+import { HostDpiSection } from '../../src/components/inspector/HostDpiSection';
+import { DpiRuleWorkbenchModal } from '../../src/components/inspector/DpiRuleWorkbenchModal';
+import { GFW_CLASS_DPI_PROFILE } from '../../src/engine/dpiEngine';
+import { ProPentestSection } from '../../src/components/panels/ProPentestSection';
+import { createArenaRoom } from '../../src/engine/arena';
+import { useArenaStore } from '../../src/store/arenaStore';
+import { formatFrameShortId } from '../../src/components/panels/WiresharkDecodeTree';
 import { SCENARIO_PRESETS } from '../../src/engine/presets';
+import { buildPacketWireFrame } from '../../src/engine/pcapExporter';
+import { useSimRuntimeStore } from '../../src/store/simRuntimeStore';
 import { generateAuditReportMarkdown } from '../../src/engine/auditReport';
 import { enUS } from '../../src/i18n/en-US';
 import {
@@ -65,6 +83,10 @@ describe('Global English (en-US) Zero-CJK Audit', () => {
       flows: [],
     });
     useSessionStore.getState().resetSession();
+  });
+
+  afterEach(() => {
+    cleanup();
   });
 
   it('localizes all 9 presets (names, subtitles, descriptions, subnets, walls, flows, triggers, callouts, assertions, ACLs) with zero CJK', () => {
@@ -380,5 +402,360 @@ describe('Global English (en-US) Zero-CJK Audit', () => {
       assertNoCjk(m.container, `CanvasContextMenu (${menu.kind})`);
       m.unmount();
     }
+  });
+
+  it('renders MacroAsOverlay on Anycast+ECMP with distinct AS cards, real inter-AS trunks, and zero CJK', () => {
+    const anycastPreset = SCENARIO_PRESETS.find((p) => p.id === 'global-anycast-ecmp-lab')!;
+    const { container } = render(
+      <MacroAsOverlay
+        subnets={anycastPreset.subnets}
+        nodes={anycastPreset.nodes}
+        links={anycastPreset.links}
+        linkLoads={{}}
+        onDrillDown={() => {}}
+        onExitMacro={() => {}}
+      />
+    );
+    assertNoCjk(container, 'MacroAsOverlay (Anycast+ECMP)');
+    expect(container.textContent).toContain('US-West Anycast PoP (Area 0)');
+    expect(container.textContent).toContain('Europe Anycast PoP (Area 1 Stub)');
+    expect(container.textContent).toContain('4 AS / VPCs');
+    expect(container.textContent).not.toContain('0 Inter-AS Trunks');
+  });
+
+  it('localizes DVR ReplayTimelineBar events, PacketDrawer frames/hex, CryptoLab Compute+DSL, HostComputeTab, and WallInspector with zero CJK', () => {
+    useSimRuntimeStore.setState({
+      tick: 55,
+      dvrTotalEvents: 2,
+      dvrEvents: [
+        {
+          id: 'ev-1',
+          tick: 51,
+          timestamp: 1700000000000,
+          kind: 'trigger_fired',
+          summary: '⚡ Chaos trigger fired: 链路负载 >85% 触发拥塞告警',
+        },
+        {
+          id: 'ev-2',
+          tick: 52,
+          timestamp: 1700000001000,
+          kind: 'assertion_flipped',
+          summary: 'Assertion "全网 SLA 交付率 ≥ 85%" changed: ❌ FAIL',
+        },
+      ],
+    });
+    const dvr = render(
+      <ReplayTimelineBar
+        running
+        onToggleRunning={() => {}}
+        onStepOnce={() => {}}
+        onResetDvr={() => {}}
+        onClose={() => {}}
+      />
+    );
+    assertNoCjk(dvr.container, 'ReplayTimelineBar with real preset trigger/assertion events');
+    expect(dvr.container.textContent).toContain('Link Load >85% Congestion Alert');
+    dvr.unmount();
+
+    // PacketDrawer with real captured packet: verify clean frame short ID & exact wire byte parity & zero CJK
+    const topo = useTopologyStore.getState();
+    const n0 = topo.nodes[0]!;
+    const n1 = topo.nodes[1]!;
+    const pkt = {
+      id: 'pkt-1700000000000-k8ce',
+      timestamp: 1700000000000,
+      sourceId: n0.id,
+      targetId: n1.id,
+      srcIp: n0.ip,
+      dstIp: n1.ip,
+      srcMac: n0.mac,
+      dstMac: n1.mac,
+      srcPort: 51234,
+      dstPort: 443,
+      medium: 'fiber_wan' as const,
+      protocol: 'HTTPS' as const,
+      tcpFlags: 'PSH,ACK',
+      vlanTag: 100,
+      plaintext: 'GET /api/health',
+      deliveredText: 'GET /api/health',
+      crypto: {
+        backend: 'webcrypto-ts' as const,
+        actualPrimitive: 'WebCrypto AES-256-GCM AEAD',
+        envelopeId: 'env-1',
+        algorithm: 'aes-256-gcm' as const,
+        keyBits: 256,
+        ivHex: '00112233445566778899aabb',
+        nonceHex: '00112233445566778899aabb',
+        authTagHex: 'ffeeddccbbaa99887766554433221100',
+        wrappedKeyHex: '',
+        ciphertextHex: 'deadbeefcafe0102',
+        ciphertextBase64: '3q2+78r+AQI=',
+        decryptedPreview: 'GET /api/health',
+        hashAlgo: 'sha256' as const,
+        digestHex: 'aa'.repeat(32),
+        signatureMode: 'ed25519' as const,
+        signatureHex: 'bb'.repeat(64),
+        signatureValid: true,
+        keyExchangeInfo: '',
+      },
+      pathNodeIds: [n0.id, n1.id],
+      hopIndex: 0,
+      progress: 1,
+      status: 'delivered' as const,
+      interceptedBy: [],
+      attackerReadable: false,
+      attackKind: 'none' as const,
+      ttl: 63,
+      sizeBytes: 999, // intentionally stale to verify UI derives exact wire length
+    };
+    expect(formatFrameShortId(pkt.id)).toBe('k8ce');
+    const exactBytes = buildPacketWireFrame(pkt, 0).length;
+    const drawer = render(
+      <PacketDrawer
+        packets={[pkt]}
+        events={[]}
+        tcpSessions={[]}
+        nodes={topo.nodes}
+        onReplayPacket={() => {}}
+        onClearPackets={() => {}}
+      />
+    );
+    fireEvent.click(screen.getByTestId('toggle-drawer-btn'));
+    assertNoCjk(drawer.container, 'PacketDrawer with real captured packet (Decode)');
+    expect(drawer.container.textContent).toContain(`Frame #k8ce`);
+    expect(drawer.container.textContent).toContain(`${exactBytes} bytes on wire`);
+    fireEvent.click(screen.getByRole('button', { name: /Hex \+ ASCII/i }));
+    assertNoCjk(drawer.container, 'PacketDrawer with real captured packet (Hex + ASCII)');
+    expect(drawer.container.textContent).toContain(`${exactBytes} bytes`);
+    drawer.unmount();
+
+    // CryptoLabPanel: dynamic 15 count + Compute & LAN + DSL Export Canvas zero CJK
+    const cryptoLab = render(<CryptoLabPanel onLoadPreset={() => {}} />);
+    assertNoCjk(cryptoLab.container, 'CryptoLabPanel (Suites)');
+    expect(cryptoLab.container.textContent).toContain('15 Open Standards');
+    fireEvent.click(screen.getByRole('button', { name: /Compute & LAN/i }));
+    assertNoCjk(cryptoLab.container, 'CryptoLabPanel (Compute & LAN)');
+    fireEvent.click(screen.getByRole('button', { name: /Export Canvas/i }));
+    const dslArea = cryptoLab.container.querySelector('textarea') as HTMLTextAreaElement;
+    expect(CJK_RE.test(dslArea.value), `Exported DSL leaked CJK: ${dslArea.value}`).toBe(false);
+    cryptoLab.unmount();
+
+    // HostInspector App/Compute tab + WallInspector on built-in Chinese wall name
+    useUiStore.setState({ hostSubTab: 'compute' });
+    const hostComp = render(
+      <HostInspector
+        node={n0}
+        selectedLink={null}
+        allNodes={topo.nodes}
+        subnets={topo.subnets}
+        onUpdateNode={() => {}}
+        onUpdateLink={() => {}}
+        onDeleteNode={() => {}}
+        onDeleteLink={() => {}}
+        terminalActions={{
+          onSendPacket: async () => 'ok',
+          onPortScan: async () => 'ok',
+          onStartArpSpoof: () => 'ok',
+          onToggleSniff: () => {},
+          onAddFirewallDeny: () => {},
+        }}
+      />
+    );
+    assertNoCjk(hostComp.container, 'HostInspector (Compute/App tab)');
+    hostComp.unmount();
+
+    const wall = render(
+      <WallInspector
+        wall={{
+          id: 'w1',
+          name: '办公玻璃隔断',
+          material: 'glass',
+          attenuationDb: 4,
+          x1: 0,
+          y1: 0,
+          x2: 100,
+          y2: 0,
+        }}
+        onUpdateWall={() => {}}
+        onDeleteWall={() => {}}
+      />
+    );
+    assertNoCjk(wall.container, 'WallInspector on built-in wall');
+    const wallInput = wall.container.querySelector('input') as HTMLInputElement;
+    expect(CJK_RE.test(wallInput.value), `WallInspector input leaked CJK: ${wallInput.value}`).toBe(false);
+    wall.unmount();
+  });
+
+  it('renders LanArenaModal (Create, Join, Lobby) and ArenaMatchHud (Prep, Live, Ended Reveal) with zero CJK', () => {
+    const noop = () => {};
+    const noopAsync = async () => {};
+    const noopIntent = async () => ({ ok: true });
+
+    // 1. Create Room View
+    useArenaStore.getState().resetArena();
+    const createView = render(
+      <LanArenaModal
+        open
+        onClose={noop}
+        onCreateRoom={noopAsync}
+        onJoinRoom={async () => true}
+        onSendIntent={noopIntent}
+        onStopOrLeave={noopAsync}
+      />
+    );
+    assertNoCjk(createView.container, 'LanArenaModal (Create Room)');
+    createView.unmount();
+
+    // 2. Join Room View
+    useArenaStore.getState().setClientPendingJoin({ transport: 'electron-lan', clientToken: 'tok', clientChannelId: '' });
+    const joinView = render(
+      <LanArenaModal
+        open
+        onClose={noop}
+        onCreateRoom={noopAsync}
+        onJoinRoom={async () => true}
+        onSendIntent={noopIntent}
+        onStopOrLeave={noopAsync}
+      />
+    );
+    assertNoCjk(joinView.container, 'LanArenaModal (Join Room)');
+    joinView.unmount();
+
+    // 3. Active Host Lobby + ArenaMatchHud (Prep + Ended Victory Reveal)
+    const baseRoom = createArenaRoom({
+      roomName: 'EN Audit Arena',
+      presetId: 'blank-redblue-arena',
+      mode: 'team',
+      hostPlayerId: 'h1',
+      hostName: 'BlueArchitect',
+      hostRole: 'blue',
+    });
+    useArenaStore.getState().setHostSession({
+      room: {
+        ...baseRoom,
+        announcement: { id: 'a1', ts: Date.now(), text: 'Match begins in 30 seconds!' },
+      },
+      localPlayerId: 'h1',
+      localRole: 'blue',
+      transport: 'electron-lan',
+      serverStatus: {
+        running: true,
+        port: 47892,
+        token: 'abc',
+        addresses: ['192.168.1.10'],
+        joinUrl: 'http://192.168.1.10:47892/?arena=1&t=abc',
+        connectedClients: 0,
+      },
+    });
+    const lobbyView = render(
+      <LanArenaModal
+        open
+        onClose={noop}
+        onCreateRoom={noopAsync}
+        onJoinRoom={async () => true}
+        onSendIntent={noopIntent}
+        onStopOrLeave={noopAsync}
+      />
+    );
+    assertNoCjk(lobbyView.container, 'LanArenaModal (Active Lobby)');
+    lobbyView.unmount();
+
+    const hudPrep = render(
+      <ArenaMatchHud
+        onSendIntent={noopIntent}
+        onOpenRoomModal={noop}
+        onExportAuditReport={noopAsync}
+        onExportPcap={noopAsync}
+        onOpenDvr={noop}
+      />
+    );
+    assertNoCjk(hudPrep.container, 'ArenaMatchHud (Prep)');
+    hudPrep.unmount();
+
+    useArenaStore.getState().setRoom({
+      ...baseRoom,
+      phase: 'ended',
+      victory: {
+        winner: 'red',
+        reason: 'red_breach_flag',
+        endedAt: Date.now(),
+        summaryEn: 'Red Team exfiltrated the Crown Jewel Flag!',
+        summaryZh: '红方窃取核心靶标 Flag！',
+      },
+    });
+    const hudEnded = render(
+      <ArenaMatchHud
+        onSendIntent={noopIntent}
+        onOpenRoomModal={noop}
+        onExportAuditReport={noopAsync}
+        onExportPcap={noopAsync}
+        onOpenDvr={noop}
+      />
+    );
+    assertNoCjk(hudEnded.container, 'ArenaMatchHud (Ended Victory Reveal)');
+    hudEnded.unmount();
+    useArenaStore.getState().resetArena();
+
+    // 4. Pro Cyber Range Components (Protocol Forge, Blueprint Export, Sealed Challenge, Host DPI, Pro Pentest, Sealed Node Lock)
+    const forge = render(<ProtocolForgeTab />);
+    assertNoCjk(forge.container, 'ProtocolForgeTab');
+    forge.unmount();
+
+    const bp = render(<BlueprintExportTab />);
+    assertNoCjk(bp.container, 'BlueprintExportTab');
+    bp.unmount();
+
+    const sealed = render(<SealedChallengePanel />);
+    assertNoCjk(sealed.container, 'SealedChallengePanel');
+    sealed.unmount();
+
+    const topo = useTopologyStore.getState();
+    const dpiView = render(<HostDpiSection node={topo.nodes[0]!} onUpdateNode={noop} />);
+    assertNoCjk(dpiView.container, 'HostDpiSection');
+    dpiView.unmount();
+
+    const dpiWb = render(
+      <DpiRuleWorkbenchModal
+        open
+        nodeName="Border-GFW-DPI"
+        dpi={GFW_CLASS_DPI_PROFILE}
+        onChangeDpi={noop}
+        onClose={noop}
+      />
+    );
+    assertNoCjk(dpiWb.container, 'DpiRuleWorkbenchModal (USENIX tab)');
+    fireEvent.click(screen.getByTestId('dpi-tab-rules'));
+    assertNoCjk(dpiWb.container, 'DpiRuleWorkbenchModal (Custom Byte Rules tab)');
+    fireEvent.click(screen.getByTestId('dpi-tab-script'));
+    assertNoCjk(dpiWb.container, 'DpiRuleWorkbenchModal (Custom JS Inspector tab)');
+    dpiWb.unmount();
+
+    const pentestView = render(
+      <ProPentestSection nodes={topo.nodes} attackerId={topo.nodes[0]!.id} targetId={topo.nodes[1]!.id} />
+    );
+    assertNoCjk(pentestView.container, 'ProPentestSection');
+    pentestView.unmount();
+
+    const sealedLock = render(
+      <HostInspector
+        node={{ ...topo.nodes[0]!, sealedBlue: true }}
+        selectedLink={null}
+        allNodes={topo.nodes}
+        subnets={topo.subnets}
+        onUpdateNode={noop}
+        onUpdateLink={noop}
+        onDeleteNode={noop}
+        onDeleteLink={noop}
+        terminalActions={{
+          onSendPacket: async () => 'ok',
+          onPortScan: async () => 'ok',
+          onStartArpSpoof: () => 'ok',
+          onToggleSniff: noop,
+          onAddFirewallDeny: noop,
+        }}
+      />
+    );
+    assertNoCjk(sealedLock.container, 'HostInspector (Sealed Blue Lock Card)');
+    sealedLock.unmount();
   });
 });

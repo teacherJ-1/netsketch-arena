@@ -1,62 +1,76 @@
-import { AppProtocol, CryptoAlgorithm, HostNode, MediumType, NetworkLink } from './types';
+import { AppProtocol, CryptoAlgorithm, CustomWirePacket, HostNode, MediumType, NetworkLink, RfWall, SimPacket, VpnTunnel } from './types';
 import { CRYPTO_CATALOG } from './catalog';
 import { longestPrefixMatch, parseCidr } from './subnet';
 import { planPacketRoute } from './routerEngine';
 import { bi } from '../i18n';
 import { localizeCryptoCategory, localizeCryptoName } from '../i18n/catalogLabels';
+import { executeRealOsCommand } from './terminalNetCommands';
+import {
+  applyShellPipeline,
+  isShellOutputError,
+  parseShellPipeline,
+  splitShellChainWithOps,
+  tokenizeShellArgs,
+} from './terminalPipeline';
+import { executeShowCommand } from './terminalShowCommands';
+
+export { tokenizeShellArgs };
 
 export const TERMINAL_COMMANDS = [
-  'help',
-  'ifconfig',
-  'ip',
-  'route',
-  'show bgp',
-  'show ospf',
-  'show mac',
-  'show nat',
-  'show conntrack',
-  'show interfaces',
-  'traceroute',
-  'tracert',
-  'nslookup',
-  'arp -a',
-  'netstat',
-  'ping',
-  'send',
-  'nmap',
-  'arpspoof',
-  'sniff on',
-  'sniff off',
-  'iptables',
-  'crypto list',
-  'whoami',
-  'uname',
-  'clear',
+  'help', 'ifconfig', 'ip addr', 'ip route', 'ip neigh', 'route', 'show bgp', 'show ospf',
+  'show mac', 'show nat', 'show conntrack', 'show interfaces', 'curl', 'dig', 'ss -tulnp',
+  'tcpdump', 'ssh', 'iptables -L', 'iptables -A INPUT', 'sysctl', 'systemctl', 'cat /etc/hosts',
+  'traceroute', 'nslookup', 'arp -a', 'netstat', 'ping', 'send', 'nmap', 'arpspoof',
+  'sniff on', 'sniff off', 'crypto list', 'hostname', 'uptime', 'ps aux', 'free -h',
+  'whoami', 'uname', 'clear',
 ] as const;
 
 export interface TerminalContext {
   host: HostNode;
   allNodes: HostNode[];
   allLinks?: NetworkLink[];
+  walls?: RfWall[];
+  vpnTunnels?: VpnTunnel[];
+  recentPackets?: SimPacket[];
   onSendPacket: (opts: {
     sourceId: string;
     targetId: string;
     protocol: AppProtocol;
+    dstPort?: number;
     payload: string;
     crypto: CryptoAlgorithm;
     medium?: MediumType;
+    wirePacket?: CustomWirePacket;
   }) => Promise<string>;
   onPortScan: (attackerId: string, targetId: string) => Promise<string> | string;
   onStartArpSpoof: (attackerId: string, victimId: string, targetId: string) => string;
   onToggleSniff: (hostId: string, enabled: boolean) => void;
   onAddFirewallDeny: (hostId: string, ip: string) => void;
+  onUpdateHost?: (hostId: string, patch: Partial<HostNode>) => void;
   onDnsLookup?: (clientId: string, domain: string) => Promise<string>;
+  onRunRemoteCommand?: (nodeId: string, command: string) => Promise<string[] | null>;
 }
 
+
 export async function executeHostCommand(rawCmd: string, ctx: TerminalContext): Promise<string[]> {
-  const trimmed = rawCmd.trim();
+  const segments = splitShellChainWithOps(rawCmd.trim());
+  if (segments.length === 0) return [];
+  const allOut: string[] = [];
+  let prevFailed = false;
+  for (const seg of segments) {
+    if (seg.prevOp === '&&' && prevFailed) break;
+    const { baseCmd, stages } = parseShellPipeline(seg.cmd);
+    const lines = await executeSingleHostCommand(baseCmd, ctx);
+    const finalLines = stages.length > 0 ? applyShellPipeline(lines, stages) : lines;
+    allOut.push(...finalLines);
+    prevFailed = isShellOutputError(finalLines);
+  }
+  return allOut;
+}
+
+async function executeSingleHostCommand(trimmed: string, ctx: TerminalContext): Promise<string[]> {
   if (!trimmed) return [];
-  const parts = trimmed.split(/\s+/);
+  const parts = tokenizeShellArgs(trimmed);
   const cmd = (parts[0] ?? '').toLowerCase();
   const args = parts.slice(1);
   const { host, allNodes } = ctx;
@@ -66,25 +80,21 @@ export async function executeHostCommand(rawCmd: string, ctx: TerminalContext): 
 
   if (cmd === 'help' || cmd === '?') {
     return [
-      bi('NetSketch OS Shell — Available Host Commands:', 'NetSketch OS Shell — 支持的仿真主机命令：'),
-      bi('  ifconfig / ip        Show NIC IP, CIDR, netmask, MAC & key fingerprint', '  ifconfig / ip        查看网卡 IP、CIDR、掩码、MAC 与密钥指纹'),
-      bi('  route                Show L3 routing table (C/S/B/O flags)', '  route                查看主机/路由器三层路由表 (含 C/S/B/O 标记)'),
-      bi('  show bgp|ospf|mac|nat|conntrack|interfaces  Inspect control & data plane tables', '  show bgp|ospf|mac|nat|conntrack|interfaces  查看 BGP/OSPF/MAC/NAT/连接跟踪/网卡接口'),
-      bi('  traceroute <ip|name> Trace hop-by-hop L3/L2 path and per-hop RTT', '  traceroute <ip|name> 逐跳追踪三层/二层转发路径与延迟'),
-      bi('  nslookup <domain>    Run DNS domain resolution query', '  nslookup <domain>    发起真实 DNS 域名解析查询'),
-      bi('  arp -a               Show ARP cache table (including poisoned entries)', '  arp -a               查看当前 ARP 缓存表（含中毒标记）'),
-      bi('  netstat              Show open ports and listening services', '  netstat              查看本机开放端口与监听服务'),
-      bi('  ping <ip|name>       Send ICMP echo probe', '  ping <ip|name>       发送真实 ICMP 探测报文'),
-      bi('  send <ip> <msg> [algo] Send encrypted message (e.g. aes-256-gcm / chacha20-poly1305 / sm4-cbc / none)', '  send <ip> <msg> [algo] 发送自定义加密消息 (如 aes-256-gcm / chacha20-poly1305 / sm4-cbc / none)'),
-      bi('  nmap <ip|name>       Scan target host ports and service banners', '  nmap <ip|name>       对目标主机执行端口与服务指纹扫描'),
-      bi('  arpspoof <victim> <target>  Launch ARP spoofing MITM hijack', '  arpspoof <victim> <target>  发起 ARP 欺骗中间人劫持'),
-      bi('  sniff on|off         Toggle wireless / segment promiscuous capture', '  sniff on|off         开启/关闭无线与同网段被动抓包'),
-      bi('  iptables deny <ip>   Add a DENY firewall rule on this host', '  iptables deny <ip>   在本机防火墙添加一条封禁规则'),
-      bi('  crypto list          List all supported cipher suites and protocols', '  crypto list          列出当前支持的全部主流公开加密算法'),
-      bi('  whoami / uname       Show node identity and kernel info', '  whoami / uname       查看当前节点身份与内核系统'),
-      bi('  clear                Clear terminal output', '  clear                清空终端屏幕'),
+      bi('NetSketch Linux/NetOps Shell — Available Commands:', 'NetSketch 真实主机终端 — 支持的 Linux / NetOps 命令：'),
+      bi('  ip addr | ip route [add|del] | ip neigh | ifconfig   Real iproute2 NIC/route/ARP', '  ip addr | ip route [add|del] | ip neigh | ifconfig   真实 iproute2 网卡/路由/邻居管理'),
+      bi('  curl [-X POST] [-H "K:V"] http(s)://ip/path | ssh    Send real HTTP/HTTPS/SSH traffic', '  curl [-X POST] [-H "K:V"] http(s)://ip/path | ssh    经 9 阶段管线发送真实 HTTP/HTTPS/SSH'),
+      bi('  iptables -L | -A INPUT -s <ip> --dport <p> -j DROP   Live Netfilter firewall rules', '  iptables -L | -A INPUT -s <ip> --dport <p> -j DROP   实时 Linux 防火墙规则'),
+      bi('  sysctl -w net.ipv4.tcp_syncookies=1 | systemctl      Kernel tuning & daemon control', '  sysctl -w net.ipv4.tcp_syncookies=1 | systemctl      内核调优与系统服务启停'),
+      bi('  tcpdump | ss -tulnp | dig | traceroute | ping | nmap Live packet capture & diagnostics', '  tcpdump | ss -tulnp | dig | traceroute | ping | nmap 实时抓包/套接字/DNS/探测扫描'),
+      bi('  cat /etc/hosts | /etc/resolv.conf | /var/log/syslog  Inspect OS config & logs', '  cat /etc/hosts | /etc/resolv.conf | /var/log/syslog  查看系统配置与日志'),
+      bi('  show bgp|ospf|mac|nat|conntrack|interfaces           Control & data plane tables', '  show bgp|ospf|mac|nat|conntrack|interfaces           查看 BGP/OSPF/MAC/NAT/连接跟踪/接口'),
+      bi('  send <ip> <msg> [algo] | arpspoof | sniff | crypto   Custom crypto & Red/Blue tools', '  send <ip> <msg> [algo] | arpspoof | sniff | crypto   自定义加密发包与红蓝对抗命令'),
+      bi('  hostname | uptime | ps | free | whoami | uname | clear  Host OS telemetry', '  hostname | uptime | ps | free | whoami | uname | clear  主机系统信息与清屏'),
     ];
   }
+
+  const realOsOut = await executeRealOsCommand(cmd, args, trimmed, ctx);
+  if (realOsOut !== null) return realOsOut;
 
   if (cmd === 'whoami') {
     return [`${host.name} (${host.team.toUpperCase()} TEAM) — ${host.ip}`];
@@ -116,96 +126,7 @@ export async function executeHostCommand(rawCmd: string, ctx: TerminalContext): 
   }
 
   if (cmd === 'show') {
-    const sub = (args[0] || '').toLowerCase();
-    if (sub === 'bgp') {
-      if (!host.bgpTable || host.bgpTable.length === 0) {
-        return [bi('BGP RIB is empty (enable BGP or trigger BGP convergence on a border router).', '当前节点 BGP 路由表为空（请在边界路由器启用 BGP 或触发 BGP 收敛）。')];
-      }
-      const lines = [
-        `BGP RIB for ${host.name} (AS ${host.asNumber ?? '-'}, RPKI=${host.rpkiEnabled ? 'ENFORCED' : 'OFF'}):`,
-        'Prefix              NextHop          LocPrf RPKI     AS-Path',
-      ];
-      for (const b of host.bgpTable) {
-        const flags = [b.hijacked ? 'HIJACK' : '', b.blackholed ? 'RTBH' : '', b.leaked ? 'LEAK' : '']
-          .filter(Boolean)
-          .join(',');
-        lines.push(
-          `${b.prefix.padEnd(20)}${b.nextHopIp.padEnd(17)}${String(b.localPref).padEnd(7)}${b.rpkiStatus.padEnd(9)}${b.asPath.join(' ')}${flags ? ` [${flags}]` : ''}`
-        );
-      }
-      return lines;
-    }
-    if (sub === 'conntrack') {
-      if (!host.conntrack || host.conntrack.length === 0) {
-        return [bi('Conntrack table is empty (active stateful sessions appear as traffic traverses this node).', '连接跟踪表 (Conntrack) 为空（流量经过该节点后自动建立状态表项）。')];
-      }
-      return [
-        'State        5-Tuple                                      NAT Mapped           Expires',
-        ...host.conntrack.map((c) => {
-          const natStr = c.natMapped ? `${c.natMapped.ip}:${c.natMapped.port}` : '-';
-          return `${c.state.padEnd(13)}${c.fiveTuple.padEnd(45)}${natStr.padEnd(21)}tick ${c.expiresAtTick}`;
-        }),
-      ];
-    }
-    if (sub === 'interfaces' || sub === 'int') {
-      const nics =
-        host.interfaces && host.interfaces.length > 0
-          ? host.interfaces
-          : [
-              {
-                id: 'eth0',
-                name: 'eth0',
-                mac: host.mac,
-                ip: host.ip,
-                cidr: host.cidr,
-                vlanId: host.vlanId,
-                portMode: 'access' as const,
-                mtu: 1500,
-                capacityMbps: 1000,
-                status: host.status === 'offline' ? ('DOWN' as const) : ('UP' as const),
-              },
-            ];
-      return [
-        'Iface   State Mode   IP / CIDR                   VLAN MTU  MAC',
-        ...nics.map((nic) =>
-          `${nic.id.padEnd(8)}${(nic.status ?? 'UP').padEnd(6)}${nic.portMode.padEnd(7)}${`${nic.ip} (${nic.cidr})`.padEnd(28)}${String(nic.vlanId).padEnd(5)}${String(nic.mtu).padEnd(5)}${nic.mac}`
-        ),
-      ];
-    }
-    if (sub === 'ospf') {
-      if (!host.ospfLsdb || host.ospfLsdb.length === 0) {
-        return [bi('No OSPF LSDB on this node (trigger OSPF convergence in Labs or select a core router).', '当前节点暂无 OSPF LSDB（可在靶场面板触发 OSPF 收敛或选中核心路由器）。')];
-      }
-      return [
-        `OSPF Area ${host.ospfArea ?? 0} LSDB (${host.ospfLsdb.length} LSAs):`,
-        ...host.ospfLsdb.map(
-          (l) =>
-            `  Router ${l.routerName} seq=${l.seqNum} nets=[${l.networks.join(', ')}] neighbors=${l.neighbors.length}`
-        ),
-      ];
-    }
-    if (sub === 'mac') {
-      if (!host.macTable || host.macTable.length === 0) {
-        return [bi('Switch MAC (CAM) table is empty (learns automatically as frames traverse this switch).', '交换机 MAC(CAM) 表为空（发送报文流经该交换机后自动学习）。')];
-      }
-      return [
-        'VLAN  MAC Address         Learned Port/Peer',
-        ...host.macTable.map((m) => `${String(m.vlanId).padEnd(6)}${m.mac.padEnd(20)}${m.peerName}`),
-      ];
-    }
-    if (sub === 'nat') {
-      if (!host.natTable || host.natTable.length === 0) {
-        return [bi('NAT/PAT translation table is empty (recorded on cross-subnet traffic via NAT router).', 'NAT/PAT 地址转换表为空（跨子网经 NAT 路由器通信后自动记录）。')];
-      }
-      return [
-        'Proto Inside Local          Inside Global         Outside Dst',
-        ...host.natTable.map(
-          (n) =>
-            `${n.protocol.padEnd(6)}${n.insideLocal.padEnd(22)}${n.insideGlobal.padEnd(22)}${n.outsideDst}`
-        ),
-      ];
-    }
-    return [bi('Usage: show bgp | ospf | mac | nat | conntrack | interfaces', '用法: show bgp | ospf | mac | nat | conntrack | interfaces')];
+    return executeShowCommand(host, args[0] || '');
   }
 
   if (cmd === 'traceroute' || cmd === 'tracert') {
@@ -222,6 +143,8 @@ export async function executeHostCommand(rawCmd: string, ctx: TerminalContext): 
         target,
         nodes: allNodes,
         links: ctx.allLinks,
+        walls: ctx.walls,
+        vpnTunnels: ctx.vpnTunnels,
         mitmSessions: [],
         protocol: 'ICMP',
         dstPort: 0,
@@ -334,7 +257,7 @@ export async function executeHostCommand(rawCmd: string, ctx: TerminalContext): 
       targetId: target.id,
       protocol: 'ICMP',
       payload: `ICMP Echo Request seq=1 from ${host.ip}`,
-      crypto: host.defaultCrypto,
+      crypto: 'none',
     });
     return [`PING ${target.name} (${target.ip}): 64 bytes`, summary];
   }

@@ -30,6 +30,16 @@ function findPeerConfig(node: HostNode, peerId: string): BgpPeerConfig | undefin
   return node.bgpPeers?.find((p) => p.peerNodeId === peerId);
 }
 
+function matchesPrefixFilter(prefix: string, filterList?: string[]): boolean {
+  if (!filterList || filterList.length === 0) return false;
+  const p = parseCidr(prefix);
+  return filterList.some((f) => {
+    if (f === prefix) return true;
+    const fp = parseCidr(f);
+    return Boolean(p && fp && p.prefix >= fp.prefix && isIpInCidr(p.networkIp, f));
+  });
+}
+
 /**
  * RFC 4271 eBGP Path-Vector Routing Engine + RFC 6811 RPKI ROV:
  * - LOCAL_PREF is NEVER leaked across eBGP AS boundaries (always reset to 100 on eBGP receipt)
@@ -49,8 +59,9 @@ export function convergeBgpInternet(
   const isBgpSpeaker = (n: HostNode) =>
     n.status !== 'offline' &&
     n.status !== 'quarantined' &&
+    n.bgpEnabled !== false &&
     n.asNumber !== undefined &&
-    (n.bgpEnabled ||
+    (n.bgpEnabled === true ||
       n.type === 'router' ||
       n.type === 'vpn_gateway' ||
       n.type === 'blue_firewall' ||
@@ -70,20 +81,26 @@ export function convergeBgpInternet(
   }
 
   // Deterministic ROA registry: explicit ROAs > SubnetZone AS assignments > non-red speaker defaults
+  const redAsns = new Set<number>([65666]);
+  for (const n of nodes) {
+    if (n.team === 'red' && n.asNumber !== undefined) redAsns.add(n.asNumber);
+  }
   const roas: RoaEntry[] = [...explicitRoas];
   const roaCovered = new Set(roas.map((r) => r.prefix));
   for (const sub of subnets) {
-    if (sub.asNumber && !roaCovered.has(sub.cidr) && sub.asNumber !== 65666) {
+    if (sub.asNumber && !roaCovered.has(sub.cidr) && !redAsns.has(sub.asNumber)) {
       const parsed = parseCidr(sub.cidr);
       roas.push({ prefix: sub.cidr, originAs: sub.asNumber, maxLength: parsed?.prefix ?? 24 });
       roaCovered.add(sub.cidr);
     }
   }
-  for (const n of nodes) {
-    if (n.team !== 'red' && n.asNumber !== undefined && !roaCovered.has(n.cidr)) {
-      const parsed = parseCidr(n.cidr);
-      roas.push({ prefix: n.cidr, originAs: n.asNumber, maxLength: parsed?.prefix ?? 24 });
-      roaCovered.add(n.cidr);
+  if (explicitRoas.length === 0) {
+    for (const n of nodes) {
+      if (n.team !== 'red' && n.asNumber !== undefined && !roaCovered.has(n.cidr)) {
+        const parsed = parseCidr(n.cidr);
+        roas.push({ prefix: n.cidr, originAs: n.asNumber, maxLength: parsed?.prefix ?? 24 });
+        roaCovered.add(n.cidr);
+      }
     }
   }
 
@@ -112,6 +129,13 @@ export function convergeBgpInternet(
     const a = nodeMap.get(l.sourceId);
     const b = nodeMap.get(l.targetId);
     if (!a || !b) continue;
+    if (
+      a.status === 'offline' ||
+      a.status === 'quarantined' ||
+      b.status === 'offline' ||
+      b.status === 'quarantined'
+    )
+      continue;
     if (!adj.has(l.sourceId)) adj.set(l.sourceId, []);
     if (!adj.has(l.targetId)) adj.set(l.targetId, []);
     adj.get(l.sourceId)!.push(l.targetId);
@@ -213,30 +237,57 @@ export function convergeBgpInternet(
 
         for (const route of myTable.values()) {
           if (route.nextHopNodeId === peer.id) continue;
-          // RFC 4271 AS-PATH Loop Prevention
+          // RFC 4271 AS-PATH Loop Prevention (eBGP) & iBGP Split-Horizon / Route Reflector (RFC 4456)
           if (isEbgp && route.asPath.includes(peerAs)) continue;
+          const existingPeerRoute = peerTable.get(route.prefix);
+          // Protect locally originated prefixes from being overwritten by higher-LP external announcements.
+          if (existingPeerRoute && existingPeerRoute.nextHopIp === '0.0.0.0' && existingPeerRoute.originAs === peerAs) {
+            continue;
+          }
+          if (!isEbgp) {
+            if (route.originatorId && route.originatorId === peer.id) continue;
+            if (route.clusterList?.includes(peer.id)) continue;
+            if (route.learnedVia === 'iBGP') {
+              const fromClient = Boolean(findPeerConfig(sp, route.nextHopNodeId)?.isRouteReflectorClient);
+              const toClient = Boolean(spExportCfg?.isRouteReflectorClient);
+              // RFC 4456: iBGP routes are never re-advertised to iBGP peers unless speaker is an RR reflecting with >=1 client.
+              if (!sp.bgpRouteReflector || (!fromClient && !toClient)) continue;
+            }
+          }
 
-          // Export Prefix Deny Filter
-          if (spExportCfg?.deniedPrefixes?.includes(route.prefix)) continue;
+          // Export Prefix Deny & Route-Map Filters (exact or CIDR containment)
+          if (matchesPrefixFilter(route.prefix, spExportCfg?.deniedPrefixes)) continue;
+          if (matchesPrefixFilter(route.prefix, spExportCfg?.routeMapDenyPrefixes)) continue;
+          if (
+            spExportCfg?.routeMapAllowPrefixes &&
+            spExportCfg.routeMapAllowPrefixes.length > 0 &&
+            !matchesPrefixFilter(route.prefix, spExportCfg.routeMapAllowPrefixes)
+          ) {
+            continue;
+          }
 
           // Gao-Rexford Valley-Free Export Rule:
-          // A route learned from a 'provider' or 'peer' MUST NOT be re-advertised to another 'provider' or 'peer'.
-          // Setting enforceValleyFree = false intentionally reproduces a real Verizon-style BGP Route Leak.
           const isNonCustomerRoute =
             route.learnedFromRelationship === 'provider' || route.learnedFromRelationship === 'peer';
           const exportingToNonCustomer =
             spExportCfg?.relationship === 'provider' || spExportCfg?.relationship === 'peer';
           let isLeak = Boolean(route.leaked);
           if (isEbgp && isNonCustomerRoute && exportingToNonCustomer) {
-            if (spExportCfg?.enforceValleyFree !== false) {
-              continue; // Valley-Free enforced -> Route Leak blocked!
-            }
+            if (spExportCfg?.enforceValleyFree !== false) continue;
             isLeak = true;
             routeLeaksDetected.add(JSON.stringify([sp.id, peer.id, route.prefix, route.originAs]));
           }
 
-          // Import Prefix Deny Filter on receiving peer
-          if (peerImportCfg?.deniedPrefixes?.includes(route.prefix)) continue;
+          // Import Prefix Deny & Route-Map Filters on receiving peer
+          if (matchesPrefixFilter(route.prefix, peerImportCfg?.deniedPrefixes)) continue;
+          if (matchesPrefixFilter(route.prefix, peerImportCfg?.routeMapDenyPrefixes)) continue;
+          if (
+            peerImportCfg?.routeMapAllowPrefixes &&
+            peerImportCfg.routeMapAllowPrefixes.length > 0 &&
+            !matchesPrefixFilter(route.prefix, peerImportCfg.routeMapAllowPrefixes)
+          ) {
+            continue;
+          }
 
           const rpkiStatus = validateRpki(route.prefix, route.originAs);
           if (peer.rpkiEnabled && rpkiStatus === 'INVALID') {
@@ -244,46 +295,75 @@ export function convergeBgpInternet(
             continue;
           }
 
-          // AS-PATH Prepending on export (multi-homed traffic engineering.)
+          // AS-PATH Prepending on eBGP export
           const prependCount = Math.max(0, Math.min(6, spExportCfg?.exportAsPathPrepend ?? 0));
           const prepended = prependCount > 0 ? Array(prependCount).fill(sp.asNumber!) : [];
-          const newAsPath = isEbgp ? [...prepended, ...(route.asPath[0] === sp.asNumber ? [] : [sp.asNumber!]), ...route.asPath] : [...route.asPath];
+          const newAsPath = isEbgp
+            ? [...prepended, ...(route.asPath[0] === sp.asNumber ? [] : [sp.asNumber!]), ...route.asPath]
+            : [...route.asPath];
 
-          // Commercial Import LOCAL_PREF: Customer(200) > Peer(100) > Provider(50) (strictly AS-local, never leaked.)
+          // Commercial Import LOCAL_PREF: strictly AS-local on eBGP, preserved across iBGP
           const importLp = isEbgp
             ? (peerImportCfg?.importLocalPref ??
               (peerImportCfg ? DEFAULT_LP_BY_REL[peerImportCfg.relationship] : 100))
             : route.localPref;
+
+          const candidateMed = isEbgp ? (spExportCfg?.exportMed ?? 0) : (route.med ?? 0);
 
           // RTBH Blackhole Community (65535:666) scrubbing recognition
           const hasRtbh = Boolean(route.communities?.includes('65535:666'));
           const blackholed = Boolean(hasRtbh && peerImportCfg?.acceptRtbhCommunity === true);
           if (blackholed) rtbhBlackholedCount.add(JSON.stringify([sp.id, peer.id, route.prefix, route.originAs]));
 
+          const isReflectedIbgp = !isEbgp && route.learnedVia === 'iBGP' && Boolean(sp.bgpRouteReflector);
+          const preserveReflectedNh = isReflectedIbgp && route.nextHopIp !== '0.0.0.0';
           const candidate: BgpRouteEntry = {
             prefix: route.prefix,
             originAs: route.originAs,
             asPath: newAsPath,
-            nextHopIp: sp.ip,
-            nextHopNodeId: sp.id,
+            nextHopIp: preserveReflectedNh ? route.nextHopIp : sp.ip,
+            nextHopNodeId: preserveReflectedNh ? route.nextHopNodeId : sp.id,
             localPref: importLp,
+            med: candidateMed,
+            learnedVia: isEbgp ? 'eBGP' : 'iBGP',
+            originatorId: !isEbgp ? (route.originatorId ?? sp.id) : undefined,
+            clusterList: isReflectedIbgp ? [...(route.clusterList ?? []), sp.id] : undefined,
             rpkiStatus,
             hijacked: route.hijacked,
             communities: route.communities ? [...route.communities] : undefined,
             blackholed,
-            learnedFromRelationship: peerImportCfg?.relationship || route.learnedFromRelationship,
+            learnedFromRelationship: isEbgp
+              ? (peerImportCfg?.relationship || route.learnedFromRelationship)
+              : route.learnedFromRelationship,
             leaked: isLeak || undefined,
           };
 
           const existing = peerTable.get(route.prefix);
+          const sameNeighborAs = Boolean(existing && existing.asPath[0] === candidate.asPath[0]);
+          const candMedVal = candidate.med ?? 0;
+          const existMedVal = existing?.med ?? 0;
+          const candEbgpRank = candidate.learnedVia === 'eBGP' ? 1 : 0;
+          const existEbgpRank = existing?.learnedVia === 'eBGP' ? 1 : 0;
+          const medTied = !sameNeighborAs || candMedVal === existMedVal;
           const isBetter =
             !existing ||
             candidate.localPref > existing.localPref ||
-            (candidate.localPref === existing.localPref &&
-              candidate.asPath.length < existing.asPath.length) ||
+            (candidate.localPref === existing.localPref && candidate.asPath.length < existing.asPath.length) ||
             (candidate.localPref === existing.localPref &&
               candidate.asPath.length === existing.asPath.length &&
-              ipToInt(candidate.nextHopIp) < ipToInt(existing.nextHopIp));
+              sameNeighborAs &&
+              candMedVal < existMedVal) ||
+            (candidate.localPref === existing.localPref &&
+              candidate.asPath.length === existing.asPath.length &&
+              medTied &&
+              candEbgpRank > existEbgpRank) ||
+            (candidate.localPref === existing.localPref &&
+              candidate.asPath.length === existing.asPath.length &&
+              medTied &&
+              candEbgpRank === existEbgpRank &&
+              (candidate.nextHopIp.includes(':') || existing.nextHopIp.includes(':')
+                ? candidate.nextHopIp.localeCompare(existing.nextHopIp) < 0
+                : ipToInt(candidate.nextHopIp) < ipToInt(existing.nextHopIp)));
 
           if (isBetter) {
             peerTable.set(route.prefix, candidate);

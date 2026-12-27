@@ -86,6 +86,30 @@ const EN_SUBNET_DESCRIPTIONS: Record<string, string> = {
     'Includes CDN edge cache, L7 load balancer, active-active web pods, multi-tier DNS, and cloud VPN gateway.',
   '红队流氓运营商 AS，可对全球路由表发起 BGP 前缀劫持与 DNS 投毒。':
     'Rogue Red Team AS capable of launching BGP prefix hijacks and DNS poisoning.',
+  '包含中立竞赛裁判服务器（仅提供密文与验答）及一台空白公网云主机，供你自由决定是否部署调度器或中继。':
+    'Hosts the neutral Contest Judge (ciphertext + verification only) and a blank public Cloud VPS for your own coordinator or relay.',
+  '公网核心路由与潜在中间人窃听节点，用于检验你的通信加密与签名方案。':
+    'Public core router and optional Red Team MITM sniffer to test your transport encryption and signing.',
+  '你的普通上网电脑与家庭 NAT 志愿者节点，初始为空白可编程主机，等待你编写并部署方案。':
+    'Your ordinary internet PC and home NAT volunteer host—both start blank for your own scripts.',
+  '远程可征集的互联网志愿者主机，支持自由部署诚实节点、中继节点或模拟恶意投毒节点来验证你的方案。':
+    'Remote internet volunteer hosts where you can deploy honest workers, relays, or custom malicious actors.',
+  '蓝方自由架构区：可从左侧拖入防火墙、路由器、服务器、CDN、负载均衡与屏蔽墙自由布防。':
+    'Blue free-build enterprise zone: drag firewalls, routers, servers, CDNs, load balancers, and RF walls to harden your network.',
+  '红方公网攻击阵地：可在准备阶段部署跳板机、扫描节点与 MITM/组包策略，开战后全速渗透。':
+    'Red external staging zone: deploy pivot hosts, scanners, and MITM/crafting payloads during Prep, then attack live.',
+  '专业红队渗透起始阵地，配备多协议隧道与高级漏洞利用工具链。':
+    'Red Team penetration-testing staging zone equipped with multi-protocol tunnels and exploit chains.',
+  '对外暴露的 Edge CDN/WAF、DMZ Web/API 网关、堡垒机与诱捕高交互蜜罐。':
+    'Public-facing Edge CDN/WAF, DMZ Web/API gateway, bastion host, and high-interaction deception honeypot.',
+  '受核心 NGFW（DPI+IPS+微隔离）保护的内网 AD/Kerberos 域控、企业 PKI 与核心数据金库。':
+    'Core production VPC protected by NGFW (Stateful DPI + IPS + micro-segmentation) hosting AD/Kerberos, PKI, and Vault KMS.',
+  '协议研究员客户端与本地隧道入口，可切换 VLESS/TUIC/Mieru/AmneziaWG/自定义协议测试。':
+    'Protocol researcher client testing VLESS-Reality, TUIC, Mieru, Hysteria2, AmneziaWG, DoH, or Custom Protocols.',
+  '部署 GFW 级状态深度包检测集群：SNI RST、JA4、熵值检测、主动探测、WireGuard 特征阻断与 DNS 污染。':
+    'Carrier/National-scale Stateful DPI gateway enforcing SNI RST, JA4, entropy classification, active probing, WireGuard sig block, and DNS poisoning.',
+  '部署 Xray Reality / TUIC / Mieru / Hysteria2 服务端与伪装回落站点（Nginx HTTPS Decoy）。':
+    'Overseas exit server hosting Xray Reality, TUIC, Mieru, Hysteria2, AmneziaWG, and HTTPS decoy fallback.',
 };
 
 const EN_ACL_COMMENTS: Record<string, string> = {
@@ -120,4 +144,28 @@ export function getLocalizedSubnetDescription(desc: string, locale: Locale): str
 export function getLocalizedAclComment(comment: string, locale: Locale): string {
   if (locale !== 'en-US') return comment;
   return EN_ACL_COMMENTS[comment] ?? comment;
+}
+
+/** Localizes Worker DVR event summaries (which embed preset trigger/assertion/flow names). */
+export function localizeDvrSummary(summary: string, locale: Locale): string {
+  let out = summary;
+  if (locale === 'en-US') {
+    for (const [zh, en] of Object.entries(EN_TRIGGER_NAMES)) {
+      if (out.includes(zh)) out = out.replaceAll(zh, en);
+    }
+    for (const [zh, en] of Object.entries(EN_ASSERTION_LABELS)) {
+      if (out.includes(zh)) out = out.replaceAll(zh, en);
+    }
+    for (const [zh, en] of Object.entries(EN_FLOW_NAMES)) {
+      if (out.includes(zh)) out = out.replaceAll(zh, en);
+    }
+    for (const [zh, en] of Object.entries(EN_CALLOUT_TEXTS)) {
+      if (out.includes(zh)) out = out.replaceAll(zh, en);
+    }
+    return out;
+  }
+  return out
+    .replace('Chaos trigger fired:', '混沌触发器生效:')
+    .replace('Assertion "', '断言「')
+    .replace('" changed:', '」状态变更:');
 }

@@ -1,17 +1,24 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { BgpRelationship, HostNode } from '../../engine/types';
 import { useBi } from '../../i18n';
+import { HostBgpNatSection } from './HostBgpNatSection';
 
 interface HostRoutingTabProps {
   node: HostNode;
+  allNodes: HostNode[];
   onUpdateNode: (id: string, patch: Partial<HostNode>) => void;
   onReconvergeBgp?: () => void;
 }
 
-export const HostRoutingTab: React.FC<HostRoutingTabProps> = ({ node, onUpdateNode, onReconvergeBgp }) => {
+export const HostRoutingTab: React.FC<HostRoutingTabProps> = ({ node, allNodes, onUpdateNode, onReconvergeBgp }) => {
   const bi = useBi();
   const [bgpPrefix, setBgpPrefix] = useState(node.cidr);
   const [bgpRtbh, setBgpRtbh] = useState(false);
+
+  useEffect(() => {
+    setBgpPrefix(node.cidr);
+    setBgpRtbh(false);
+  }, [node.id, node.cidr]);
 
   const isL3Device =
     node.bgpEnabled || node.type === 'router' || node.type === 'blue_firewall' || node.type === 'vpn_gateway';
@@ -113,27 +120,42 @@ export const HostRoutingTab: React.FC<HostRoutingTabProps> = ({ node, onUpdateNo
                 <div
                   key={peer.peerNodeId}
                   className="sub-row-card stack-xs"
-                  style={{ background: peer.enforceValleyFree ? '#E6F7F1' : '#FDEAEA' }}
+                  style={{ background: peer.enforceValleyFree ? 'var(--teal-soft)' : 'var(--red-soft)' }}
                 >
                   <div className="row-between">
-                    <b className="mono-xs">Peer AS{peer.peerAs}</b>
-                    <select
-                      className="sketch-select"
-                      style={{ width: 98, padding: '1px 4px', fontSize: 10 }}
-                      value={peer.relationship}
-                      onChange={(e) => {
-                        const rel = e.target.value as BgpRelationship;
-                        const nextPeers = node.bgpPeers!.map((bp, j) =>
-                          j === idx ? { ...bp, relationship: rel } : bp
-                        );
-                        onUpdateNode(node.id, { bgpPeers: nextPeers });
-                        onReconvergeBgp?.();
-                      }}
-                    >
-                      <option value="customer">Customer (200)</option>
-                      <option value="peer">Peer (100)</option>
-                      <option value="provider">Provider (50)</option>
-                    </select>
+                    <b className="mono-xs">
+                      Peer AS{peer.peerAs}
+                      {peer.peerAs === node.asNumber ? ' (iBGP)' : ' (eBGP)'}
+                    </b>
+                    <div className="row-xs">
+                      <select
+                        className="sketch-select"
+                        style={{ width: 92, padding: '1px 4px', fontSize: 10 }}
+                        value={peer.relationship}
+                        onChange={(e) => {
+                          const rel = e.target.value as BgpRelationship;
+                          const nextPeers = node.bgpPeers!.map((bp, j) =>
+                            j === idx ? { ...bp, relationship: rel } : bp
+                          );
+                          onUpdateNode(node.id, { bgpPeers: nextPeers });
+                          onReconvergeBgp?.();
+                        }}
+                      >
+                        <option value="customer">Customer (200)</option>
+                        <option value="peer">Peer (100)</option>
+                        <option value="provider">Provider (50)</option>
+                      </select>
+                      <button
+                        className="sketch-btn sm danger"
+                        style={{ padding: '1px 5px', fontSize: 10 }}
+                        onClick={() => {
+                          onUpdateNode(node.id, { bgpPeers: node.bgpPeers!.filter((_, j) => j !== idx) });
+                          onReconvergeBgp?.();
+                        }}
+                      >
+                        ×
+                      </button>
+                    </div>
                   </div>
                   <div className="row-wrap text-xs">
                     <label className="row-xs" style={{ cursor: 'pointer' }}>
@@ -162,7 +184,7 @@ export const HostRoutingTab: React.FC<HostRoutingTabProps> = ({ node, onUpdateNo
                           onReconvergeBgp?.();
                         }}
                       />
-                      RTBH 65535:666
+                      RTBH
                     </label>
                     <label className="row-xs">
                       Prepend:
@@ -170,12 +192,30 @@ export const HostRoutingTab: React.FC<HostRoutingTabProps> = ({ node, onUpdateNo
                         type="number"
                         min={0}
                         max={6}
-                        style={{ width: 38, fontSize: 10.5 }}
+                        style={{ width: 34, fontSize: 10.5 }}
                         value={peer.exportAsPathPrepend ?? 0}
                         onChange={(e) => {
                           const val = Math.max(0, Math.min(6, Number(e.target.value) || 0));
                           const nextPeers = node.bgpPeers!.map((bp, j) =>
                             j === idx ? { ...bp, exportAsPathPrepend: val } : bp
+                          );
+                          onUpdateNode(node.id, { bgpPeers: nextPeers });
+                          onReconvergeBgp?.();
+                        }}
+                      />
+                    </label>
+                    <label className="row-xs">
+                      MED:
+                      <input
+                        type="number"
+                        min={0}
+                        max={9999}
+                        style={{ width: 42, fontSize: 10.5 }}
+                        value={peer.exportMed ?? 0}
+                        onChange={(e) => {
+                          const val = Math.max(0, Number(e.target.value) || 0);
+                          const nextPeers = node.bgpPeers!.map((bp, j) =>
+                            j === idx ? { ...bp, exportMed: val } : bp
                           );
                           onUpdateNode(node.id, { bgpPeers: nextPeers });
                           onReconvergeBgp?.();
@@ -232,16 +272,29 @@ export const HostRoutingTab: React.FC<HostRoutingTabProps> = ({ node, onUpdateNo
         </div>
       )}
 
-      {/* Switch CAM Table */}
+      {/* Switch CAM Table & Editable STP Bridge Priority */}
       {node.type === 'switch' && (
-        <div className="sketch-card blue-tint">
+        <div className="sketch-card blue-tint stack-xs">
           <div className="section-label">
             <span>
               {bi('L2 Switch CAM / MAC Table', '二层交换机 CAM/MAC 地址表')} ({node.macTable?.length || 0})
             </span>
-            <span className="tag blue">
-              {bi('STP Priority', 'STP 优先级')} {node.bridgePriority ?? 32768}
-            </span>
+          </div>
+          <div className="field-row">
+            <label>{bi('STP Bridge Priority (lower wins Root Bridge, step 4096)', 'STP 桥优先级（越小越优先当根桥，如 4096）')}</label>
+            <input
+              type="number"
+              min={0}
+              max={61440}
+              step={4096}
+              className="sketch-input mono-xs"
+              value={node.bridgePriority ?? 32768}
+              onChange={(e) =>
+                onUpdateNode(node.id, {
+                  bridgePriority: Math.max(0, Math.min(61440, Number(e.target.value) || 0)),
+                })
+              }
+            />
           </div>
           {!node.macTable || node.macTable.length === 0 ? (
             <div className="text-xs text-muted">
@@ -262,33 +315,41 @@ export const HostRoutingTab: React.FC<HostRoutingTabProps> = ({ node, onUpdateNo
         </div>
       )}
 
-      {/* Routing Table (OSPF/BGP/Static) & NAT Table */}
-      {isL3Device && (
+      {/* Editable Static Routes, NAT/DNAT, and Add BGP Peer / RR */}
+      <HostBgpNatSection
+        node={node}
+        allNodes={allNodes}
+        onUpdateNode={onUpdateNode}
+        onReconvergeBgp={onReconvergeBgp}
+      />
+
+      {/* BGP RIB & Live NAT Translation Table */}
+      {isL3Device && ((node.bgpTable && node.bgpTable.length > 0) || (node.natTable && node.natTable.length > 0)) && (
         <div className="sketch-card stack-xs">
           <div className="section-label">
             <span>
-              {bi('Routing Table (OSPF/BGP) & NAT', '路由表 (OSPF/BGP) & NAT')} ({node.natTable?.length || 0})
+              {bi('BGP RIB & Live NAT Translations', 'BGP 路由库与实时 NAT 转换表')} ({node.natTable?.length || 0})
             </span>
             <span className="tag teal">
               {node.asNumber ? `AS${node.asNumber}` : `Area ${node.ospfArea ?? 0}`}
             </span>
           </div>
           {node.bgpTable && node.bgpTable.length > 0 && (
-            <div className="mono-box" style={{ background: '#F3ECFB' }}>
+            <div className="mono-box" style={{ background: 'var(--paper-warm)' }}>
               <b>
                 {bi(
-                  `eBGP-4 RIB (${node.bgpTable.length} prefixes):`,
-                  `eBGP-4 路由表 (${node.bgpTable.length} 前缀):`
+                  `BGP-4 RIB (${node.bgpTable.length} prefixes):`,
+                  `BGP-4 路由表 (${node.bgpTable.length} 前缀):`
                 )}
               </b>
               {node.bgpTable.map((b, i) => (
                 <div
                   key={i}
                   style={{
-                    color: b.hijacked || b.leaked ? 'var(--red)' : b.blackholed ? '#6B7280' : 'inherit',
+                    color: b.hijacked || b.leaked ? 'var(--red)' : b.blackholed ? 'var(--ink-muted)' : 'inherit',
                   }}
                 >
-                  {b.prefix} AS-PATH:[{b.asPath.join('→')}] RPKI:{b.rpkiStatus}
+                  {b.prefix} [{b.learnedVia ?? 'eBGP'}] LP:{b.localPref} MED:{b.med ?? 0} AS:[{b.asPath.join('→')}] RPKI:{b.rpkiStatus}
                   {b.hijacked ? ' [HIJACK]' : ''}
                   {b.leaked ? ' [LEAK]' : ''}
                   {b.blackholed ? ' [RTBH]' : ''}
@@ -296,24 +357,17 @@ export const HostRoutingTab: React.FC<HostRoutingTabProps> = ({ node, onUpdateNo
               ))}
             </div>
           )}
-          <div className="mono-box">
-            {node.routes.map((r, i) => (
-              <div key={i}>
-                <b>[{r.proto || 'S'}]</b> {r.destinationCidr} via {r.nextHop} (metric={r.metric})
-              </div>
-            ))}
-          </div>
           {node.natTable && node.natTable.length > 0 && (
-            <div className="mono-box" style={{ background: '#FEF4E2' }}>
+            <div className="mono-box" style={{ background: 'var(--paper-warm)' }}>
               <b>
                 {bi(
-                  `SNAT / PAT Translation Table (${node.natPublicIp}):`,
-                  `SNAT / PAT 转换表 (${node.natPublicIp}):`
+                  `NAT/DNAT Translation Table (${node.natPublicIp || node.ip}):`,
+                  `NAT/DNAT 实时转换表 (${node.natPublicIp || node.ip}):`
                 )}
               </b>
-              {node.natTable.slice(0, 5).map((nt) => (
+              {node.natTable.slice(0, 6).map((nt) => (
                 <div key={nt.id}>
-                  {nt.insideLocal} → <b>{nt.insideGlobal}</b> ⇒ {nt.outsideDst}
+                  [{nt.kind ?? 'SNAT'}] {nt.insideLocal} ↔ <b>{nt.insideGlobal}</b> ⇒ {nt.outsideDst}
                 </div>
               ))}
             </div>

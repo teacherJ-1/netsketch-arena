@@ -26,8 +26,11 @@ export default defineConfig({
               return 'vendor-react';
             }
           }
-          if (id.includes('/src/engine/presets/') || id.includes('\\src\\engine\\presets\\')) {
-            return 'engine-presets';
+          if (
+            id.includes('/src/engine/') || id.includes('\\src\\engine\\') ||
+            id.includes('/src/i18n/') || id.includes('\\src\\i18n\\')
+          ) {
+            return 'engine-runtime';
           }
           return undefined;
         },
@@ -58,6 +61,7 @@ export default defineConfig({
       thresholds: {
         statements: 75,
         lines: 75,
+        branches: 65,
         functions: 85,
       },
     },

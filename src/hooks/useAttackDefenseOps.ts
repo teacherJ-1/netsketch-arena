@@ -1,5 +1,6 @@
 import { useCallback, useEffect } from 'react';
 import { CryptoAlgorithm, MitmRule, SimPacket } from '../engine/types';
+import { isL3Forwarder } from '../engine/routing/linkDiscovery';
 import { PacketDispatchOutcome, SendPacketRequest } from '../engine/dispatch/packetDispatchCore';
 import { AUTO_BATTLE_INTERVAL_MS } from '../config/constants';
 import { useTopologyStore } from '../store/topologyStore';
@@ -37,16 +38,23 @@ export function useAttackDefenseOps({ sendPacketCore }: UseAttackDefenseOpsOptio
       if (!attacker || !victim || !target) return bi('Invalid node', '节点无效');
       if (attacker.status === 'offline' || attacker.status === 'quarantined')
         return bi('Attack failed: attacker node is offline or quarantined', '攻击失败：攻击节点离线或已隔离');
+      // Traverse only the L2 broadcast domain (stop at L3 forwarders so remote-subnet DAI does not leak across routers).
+      const nodeMap = new Map(curNodes.map((n) => [n.id, n]));
       const connected = new Set<string>();
-      const queue = [attackerId, victimId, targetId];
+      const queue = [attackerId, victimId];
       while (queue.length) {
         const currentId = queue.shift()!;
         if (connected.has(currentId)) continue;
         connected.add(currentId);
+        const curNode = nodeMap.get(currentId);
+        if (curNode && currentId !== attackerId && currentId !== victimId && isL3Forwarder(curNode)) continue;
         for (const link of session.effectiveLinks) {
           if (!link.active || link.jammed || (link.sourceId !== currentId && link.targetId !== currentId))
             continue;
-          queue.push(link.sourceId === currentId ? link.targetId : link.sourceId);
+          const nextId = link.sourceId === currentId ? link.targetId : link.sourceId;
+          const nextNode = nodeMap.get(nextId);
+          if (nextNode && isL3Forwarder(nextNode)) continue;
+          queue.push(nextId);
         }
       }
       const guard = victim.daiEnabled
@@ -191,12 +199,13 @@ export function useAttackDefenseOps({ sendPacketCore }: UseAttackDefenseOpsOptio
   );
 
   const handleRfJam = useCallback((attackerId: string) => {
-    const attacker = useTopologyStore.getState().nodes.find((n) => n.id === attackerId);
+    const topo = useTopologyStore.getState();
+    const attacker = topo.nodes.find((n) => n.id === attackerId);
     if (!attacker) return;
     const nextState = !attacker.jammingActive;
-    useTopologyStore
-      .getState()
-      .setNodes((prev) => prev.map((n) => (n.id === attackerId ? { ...n, jammingActive: nextState } : n)));
+    topo.pushHistory();
+    topo.setNodes((prev) => prev.map((n) => (n.id === attackerId ? { ...n, jammingActive: nextState } : n)));
+    topo.markDirty();
     const session = useSessionStore.getState();
     session.pushCallout(
       attacker.id,

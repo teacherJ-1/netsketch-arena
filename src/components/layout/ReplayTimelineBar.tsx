@@ -1,7 +1,8 @@
 import React from 'react';
-import { Play, Pause, SkipForward, RotateCcw, X, History, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { Play, Pause, SkipForward, RotateCcw, X, History, CheckCircle2, AlertTriangle, Camera } from 'lucide-react';
 import { useSimRuntimeStore } from '../../store/simRuntimeStore';
-import { useBi } from '../../i18n';
+import { useBi, useLocale } from '../../i18n';
+import { localizeDvrSummary } from '../../i18n/scenarioLabels';
 
 interface ReplayTimelineBarProps {
   running: boolean;
@@ -19,9 +20,11 @@ export const ReplayTimelineBar: React.FC<ReplayTimelineBarProps> = ({
   onClose,
 }) => {
   const bi = useBi();
+  const locale = useLocale();
   const tick = useSimRuntimeStore((s) => s.tick);
   const dvrEvents = useSimRuntimeStore((s) => s.dvrEvents);
   const dvrTotalEvents = useSimRuntimeStore((s) => s.dvrTotalEvents);
+  const dvrKeyframes = useSimRuntimeStore((s) => s.dvrKeyframes);
   const slaDeliveryRate = useSimRuntimeStore((s) => s.slaDeliveryRate);
   const assertionResults = useSimRuntimeStore((s) => s.assertionResults);
   const isReplaying = useSimRuntimeStore((s) => s.isReplaying);
@@ -31,18 +34,46 @@ export const ReplayTimelineBar: React.FC<ReplayTimelineBarProps> = ({
 
   const maxTick = Math.max(10, tick);
   const cursor = isReplaying ? Math.min(dvrCursorTick, maxTick) : tick;
-  const visibleEvents = dvrEvents
-    .filter((e) => e.tick <= cursor)
-    .slice(-4)
-    .reverse();
-  const passedCount = assertionResults.filter((a) => a.passed).length;
-  const slaPct = Math.round(slaDeliveryRate * 100);
+  const eventsUpToCursor = dvrEvents.filter((e) => e.tick <= cursor);
+  const visibleEvents = eventsUpToCursor.slice(-4).reverse();
+
+  // Locate closest historical Keyframe <= cursor for true time-travel telemetry
+  let activeKeyframe = null as (typeof dvrKeyframes)[number] | null;
+  for (const kf of dvrKeyframes) {
+    if (kf.tick <= cursor) activeKeyframe = kf;
+    else break;
+  }
+
+  const passedCount =
+    isReplaying && activeKeyframe
+      ? activeKeyframe.passedAssertions
+      : assertionResults.filter((a) => a.passed).length;
+  const totalAssertions =
+    isReplaying && activeKeyframe ? activeKeyframe.totalAssertions : assertionResults.length;
+
+  const latestCongestionAtCursor = [...eventsUpToCursor]
+    .reverse()
+    .find((e) => e.kind === 'flow_congestion' && typeof e.payload?.queueDropRate === 'number');
+  const displaySlaRate =
+    isReplaying && activeKeyframe
+      ? activeKeyframe.slaDeliveryRate
+      : isReplaying && latestCongestionAtCursor
+        ? Math.max(0, 1 - Number(latestCongestionAtCursor.payload?.queueDropRate ?? 0))
+        : slaDeliveryRate;
+  const slaPct = Math.round(displaySlaRate * 100);
+
+  const congestedCount = activeKeyframe
+    ? Object.values(activeKeyframe.linkLoads).filter((l) => l.utilization >= 0.8).length
+    : 0;
+  const hotCpuCount = activeKeyframe
+    ? Object.values(activeKeyframe.nodeCpuOverrides).filter((c) => c >= 70).length
+    : 0;
 
   return (
     <div
       data-testid="dvr-timeline-bar"
       style={{
-        background: '#FFFDF7',
+        background: 'var(--paper-card)',
         borderTop: '2px solid var(--border-ink)',
         padding: '6px 12px',
         display: 'flex',
@@ -52,33 +83,51 @@ export const ReplayTimelineBar: React.FC<ReplayTimelineBarProps> = ({
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
           <span
             style={{ fontWeight: 900, fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }}
           >
-            <History size={14} /> {bi('Incremental DVR Timeline', 'DVR 增量时间轴')}
+            <History size={14} /> {bi('Time-Travel DVR Timeline', 'DVR 关键帧时间旅行')}
           </span>
-          <span className="tag blue" style={{ fontFamily: 'var(--font-mono)' }}>
-            T+{cursor} / {tick}
+          <span className={`tag ${isReplaying ? 'amber' : 'blue'}`} style={{ fontFamily: 'var(--font-mono)' }}>
+            {isReplaying ? '⏮ ' : ''}T+{cursor} / {tick}
           </span>
           <span className={`tag ${slaPct >= 90 ? 'teal' : slaPct >= 75 ? 'amber' : 'red'}`}>
             SLA {slaPct}%
           </span>
-          {assertionResults.length > 0 && (
+          {totalAssertions > 0 && (
             <span
-              className={`tag ${passedCount === assertionResults.length ? 'teal' : 'red'}`}
+              className={`tag ${passedCount === totalAssertions ? 'teal' : 'red'}`}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}
             >
-              {passedCount === assertionResults.length ? (
+              {passedCount === totalAssertions ? (
                 <CheckCircle2 size={11} />
               ) : (
                 <AlertTriangle size={11} />
               )}
-              {bi('Assertions', '断言')} {passedCount}/{assertionResults.length}
+              {bi('Assertions', '断言')} {passedCount}/{totalAssertions}
+            </span>
+          )}
+          {activeKeyframe && (
+            <span
+              className={`tag ${congestedCount > 0 || hotCpuCount > 0 ? 'amber' : 'gray'}`}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}
+              title={bi(
+                `Keyframe T+${activeKeyframe.tick}: ${activeKeyframe.activeFlowCount} flows, ${congestedCount} congested links, ${hotCpuCount} hot nodes`,
+                `关键帧 T+${activeKeyframe.tick}：${activeKeyframe.activeFlowCount} 条活跃流，${congestedCount} 条拥塞链路，${hotCpuCount} 台高负载节点`
+              )}
+            >
+              <Camera size={11} />
+              {bi(
+                `KF T+${activeKeyframe.tick} · Cong:${congestedCount} · Hot:${hotCpuCount}`,
+                `快照 T+${activeKeyframe.tick} · 拥塞:${congestedCount} · 高载:${hotCpuCount}`
+              )}
             </span>
           )}
           <span className="tag gray">
-            {bi(`Events ${dvrTotalEvents}`, `已录事件 ${dvrTotalEvents}`)}
+            {isReplaying
+              ? bi(`Shown ${eventsUpToCursor.length}/${dvrTotalEvents}`, `截至当前 ${eventsUpToCursor.length}/${dvrTotalEvents}`)
+              : bi(`Events ${dvrTotalEvents}`, `已录事件 ${dvrTotalEvents}`)}
           </span>
         </div>
 
@@ -115,7 +164,7 @@ export const ReplayTimelineBar: React.FC<ReplayTimelineBarProps> = ({
         </div>
       </div>
 
-      {/* Scrubbing Bar with Event Markers */}
+      {/* Scrubbing Bar with Keyframe Ticks */}
       <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 8 }}>
         <input
           type="range"
@@ -141,10 +190,11 @@ export const ReplayTimelineBar: React.FC<ReplayTimelineBarProps> = ({
               style={{
                 background:
                   ev.kind === 'flow_congestion' || ev.kind === 'cert_revoked'
-                    ? '#FDEAEA'
+                    ? 'var(--red-soft)'
                     : ev.kind === 'bgp_announce' || ev.kind === 'trigger_fired'
-                      ? '#FEF4E2'
-                      : '#EEF5FF',
+                      ? 'var(--amber-soft)'
+                      : 'var(--blue-soft)',
+                color: 'var(--ink)',
                 border: '1.3px solid var(--border-ink)',
                 borderRadius: 6,
                 padding: '2px 7px',
@@ -154,7 +204,7 @@ export const ReplayTimelineBar: React.FC<ReplayTimelineBarProps> = ({
               }}
               title={bi('Jump to this event tick', '点击跳转到该事件时刻')}
             >
-              <b>T+{ev.tick}</b> {ev.summary}
+              <b>T+{ev.tick}</b> {localizeDvrSummary(ev.summary, locale)}
             </button>
           ))}
         </div>

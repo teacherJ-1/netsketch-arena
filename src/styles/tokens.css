@@ -58,6 +58,7 @@
   --shadow-md: 4px 4px 0 #090c11;
 }
 
+[data-theme='dark'] .sketch-card,
 [data-theme='dark'] .sketch-btn,
 [data-theme='dark'] .sketch-input,
 [data-theme='dark'] .sketch-select,
@@ -163,6 +164,26 @@
   border-color: rgba(216, 180, 254, 0.45);
 }
 
+[data-theme='dark'] .tag.gray {
+  background: rgba(148, 163, 184, 0.2);
+  color: #cbd5e1;
+  border-color: rgba(148, 163, 184, 0.38);
+}
+
+[data-theme='dark'] .context-menu-kbd {
+  background: var(--paper-warm);
+  color: var(--ink-muted);
+}
+
+[data-theme='dark'] .sub-row-card {
+  background: var(--paper-card);
+  border-color: rgba(148, 163, 184, 0.3);
+}
+
+[data-theme='dark'] .sketch-table td {
+  border-bottom-color: rgba(148, 163, 184, 0.22);
+}
+
 [data-theme='dark'] .cmd-palette-card {
   background: var(--paper-card);
   color: var(--ink);
@@ -178,8 +199,17 @@ textarea,
 select,
 pre,
 code,
+.mono-box,
+.terminal-output,
+.packet-detail-wrap,
+.sketch-table td,
 .selectable {
   user-select: text;
+}
+
+:focus-visible {
+  outline: 2.5px solid var(--blue);
+  outline-offset: 2px;
 }
 
 html,

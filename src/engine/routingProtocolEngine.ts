@@ -1,7 +1,24 @@
 import { HostNode, NetworkLink, OspfLsaEntry, RouteEntry } from './types';
 
 export { computeStpTopology, updateSwitchMacTable } from './stpEngine';
-export { recordNatTranslation } from './natEngine';
+export { applyDnatForwarding, recordNatTranslation } from './natEngine';
+
+function getInterfaceOspfArea(node: HostNode | undefined, ifId?: string): number {
+  if (!node) return 0;
+  if (ifId && node.interfaces) {
+    const nic = node.interfaces.find((x) => x.id === ifId || x.name === ifId);
+    if (nic && typeof nic.ospfArea === 'number') return nic.ospfArea;
+  }
+  return node.ospfArea ?? 0;
+}
+
+function getNodeOspfAreas(node: HostNode | undefined): Set<number> {
+  const areas = new Set<number>([node?.ospfArea ?? 0]);
+  for (const nic of node?.interfaces ?? []) {
+    if (nic.status !== 'DOWN' && typeof nic.ospfArea === 'number') areas.add(nic.ospfArea);
+  }
+  return areas;
+}
 
 /**
  * RFC 2328 Multi-Area OSPF link-state routing engine (preserves manual Static routes).
@@ -50,19 +67,36 @@ export function convergeOspfNetwork(
   const now = Date.now();
 
   const lsaMap = new Map<string, OspfLsaEntry>();
+  const lsaNetAreas = new Map<string, Map<string, number>>();
   for (const r of routers) {
     const connectedCidrs = new Set<string>([r.cidr]);
+    const netAreas = new Map<string, number>([[r.cidr, r.ospfArea ?? 0]]);
+    for (const nic of r.interfaces ?? []) {
+      if (nic.status !== 'DOWN' && nic.cidr) {
+        connectedCidrs.add(nic.cidr);
+        netAreas.set(nic.cidr, nic.ospfArea ?? r.ospfArea ?? 0);
+      }
+    }
     const neighborCosts = new Map<string, { id: string; name: string; cost: number }>();
 
     const visited = new Set<string>([r.id]);
-    const queue: { id: string; cost: number }[] = [{ id: r.id, cost: 0 }];
+    const queue: { id: string; cost: number; vlanId: number }[] = [{ id: r.id, cost: 0, vlanId: r.vlanId }];
     while (queue.length > 0) {
       const cur = queue.shift()!;
       for (const e of adj.get(cur.id) || []) {
         const peer = nodeMap.get(e.to);
         if (!peer) continue;
         if (r.asNumber !== undefined && peer.asNumber !== undefined && peer.asNumber !== r.asNumber) continue;
-        const hopCost = e.link.ospfCost ?? Math.max(1, Math.round(1000 / Math.max(1, e.link.bandwidthMbps)));
+        if (
+          e.link.portMode === 'trunk' &&
+          e.link.allowedVlans &&
+          e.link.allowedVlans.length > 0 &&
+          !e.link.allowedVlans.includes(cur.vlanId)
+        ) {
+          continue;
+        }
+        // 100 Gbps OSPF reference bandwidth so 10G Fiber (cost 10) clearly beats 1G Ethernet (cost 100).
+        const hopCost = e.link.ospfCost ?? Math.max(1, Math.round(100000 / Math.max(1, e.link.bandwidthMbps)));
         if (routerIds.has(peer.id) && peer.id !== r.id) {
           const totalCost = cur.cost + hopCost;
           const prev = neighborCosts.get(peer.id);
@@ -83,13 +117,15 @@ export function convergeOspfNetwork(
           continue;
         }
         connectedCidrs.add(peer.cidr);
+        if (!netAreas.has(peer.cidr)) netAreas.set(peer.cidr, r.ospfArea ?? 0);
         if (!visited.has(peer.id) && (peer.type === 'switch' || peer.type === 'wifi_ap')) {
           visited.add(peer.id);
-          queue.push({ id: peer.id, cost: cur.cost + hopCost });
+          queue.push({ id: peer.id, cost: cur.cost + hopCost, vlanId: e.link.vlanId ?? peer.vlanId });
         }
       }
     }
 
+    lsaNetAreas.set(r.id, netAreas);
     lsaMap.set(r.id, {
       routerId: r.id,
       routerName: r.name,
@@ -100,12 +136,18 @@ export function convergeOspfNetwork(
     });
   }
 
-  // Multi-Area OSPF (RFC 2328): Area 0 Backbone + ABR Summary ('O IA') + Stub Area 0.0.0.0/0 + Equal-Cost Multi-Path (ECMP).
+  // Multi-Area OSPF (RFC 2328): Per-Interface Area ABR detection + Area 0 Backbone + Stub Area 0.0.0.0/0 + ECMP.
   const areaOf = (id: string) => nodeMap.get(id)?.ospfArea ?? 0;
 
-  // Identify Area Border Routers (ABRs): routers bordering Area 0 and at least one non-zero area
+  // Identify Area Border Routers (ABRs): either per-interface multi-area (e.g. eth0=Area 0, eth1=Area 1)
+  // or bordering Area 0 and a non-zero area neighbor.
   const abrIds = new Set<string>();
   for (const r of routers) {
+    const ownAreas = getNodeOspfAreas(r);
+    if (ownAreas.has(0) && ownAreas.size > 1) {
+      abrIds.add(r.id);
+      continue;
+    }
     const rArea = areaOf(r.id);
     const lsa = lsaMap.get(r.id);
     if (!lsa) continue;
@@ -147,13 +189,33 @@ export function convergeOspfNetwork(
       const curArea = areaOf(best);
 
       for (const nb of lsa.neighbors) {
-        const nbArea = areaOf(nb.id);
-        // RFC 2328 Area 0 Transit constraint: direct Area X (X.=0) <-> Area Y (Y.=0, Y.=X) forbidden.
-        if (curArea !== nbArea && curArea !== 0 && nbArea !== 0) continue;
+        const directLink = activeLinks.find(
+          (l) => (l.sourceId === best && l.targetId === nb.id) || (l.sourceId === nb.id && l.targetId === best)
+        );
+        const bestIf = directLink ? (directLink.sourceId === best ? directLink.sourceIfId : directLink.targetIfId) : undefined;
+        const nbIf = directLink ? (directLink.sourceId === nb.id ? directLink.sourceIfId : directLink.targetIfId) : undefined;
+        const curIfArea = getInterfaceOspfArea(nodeMap.get(best), bestIf);
+        const nbIfArea = getInterfaceOspfArea(nodeMap.get(nb.id), nbIf);
+        const bestHasArea0 = getNodeOspfAreas(nodeMap.get(best)).has(0);
+        const nbHasArea0 = getNodeOspfAreas(nodeMap.get(nb.id)).has(0);
+        // RFC 2328 Area 0 Transit constraint: direct Area X <-> Area Y (both non-zero) forbidden unless one is an ABR with Area 0.
+        if (curIfArea !== nbIfArea && curIfArea !== 0 && nbIfArea !== 0 && !bestHasArea0 && !nbHasArea0) continue;
+        // RFC 2328 E-bit Stub Area mismatch prevents adjacency within the same non-zero area (unless peer is an ABR).
+        const bestNode = nodeMap.get(best);
+        const nbNode = nodeMap.get(nb.id);
+        if (
+          curIfArea === nbIfArea &&
+          curIfArea !== 0 &&
+          !abrIds.has(best) &&
+          !abrIds.has(nb.id) &&
+          Boolean(bestNode?.ospfStubArea) !== Boolean(nbNode?.ospfStubArea)
+        ) {
+          continue;
+        }
         const alt = bestDist + nb.cost;
         const prevD = dist.get(nb.id) ?? Infinity;
         const stepFirstHops = best === r.id ? [nb.id] : Array.from(firstHops.get(best) || []);
-        const nowCrossed = Boolean(crossedArea.get(best)) || curArea !== nbArea;
+        const nowCrossed = Boolean(crossedArea.get(best)) || curIfArea !== nbIfArea || curArea !== nbIfArea;
 
         if (alt < prevD) {
           dist.set(nb.id, alt);
@@ -189,7 +251,8 @@ export function convergeOspfNetwork(
       });
     }
 
-    // Learned OSPF routes ('O' intra-area, 'O IA' inter-area summary, ECMP equal-cost multi-hops.)
+    // Learned OSPF routes ('O' intra-area strictly preferred over 'O IA' inter-area per RFC 2328 §16.4).
+    const bestProtoRankPerNet = new Map<string, number>();
     const bestMetricPerNet = new Map<string, number>();
     const bestEntriesPerNet = new Map<string, RouteEntry[]>();
     let nearestAbrMetric = Infinity;
@@ -203,20 +266,26 @@ export function convergeOspfNetwork(
 
       const metric = dist.get(rid) ?? 10;
       const nhList = Array.from(firstHops.get(rid) || []);
-      const isInterArea = areaOf(rid) !== myArea || Boolean(crossedArea.get(rid));
+      const baseInterArea = areaOf(rid) !== myArea || Boolean(crossedArea.get(rid));
 
       if (abrIds.has(rid) && metric < nearestAbrMetric && nhList.length > 0) {
         nearestAbrMetric = metric;
         nearestAbrNextHops = nhList;
       }
 
-      // Stub Area suppresses specific Inter-Area ('O IA') routes and uses a single 0.0.0.0/0 summary via ABR.
-      if (isStub && isInterArea) continue;
-
+      const netAreaMap = lsaNetAreas.get(rid);
       for (const net of lsa.networks) {
         if (routesByKey.has(`C::${net}`)) continue;
+        const netArea = netAreaMap?.get(net) ?? areaOf(rid);
+        const isInterArea = baseInterArea || netArea !== myArea;
+        // Stub Area suppresses specific Inter-Area ('O IA') routes and uses a single 0.0.0.0/0 summary via ABR.
+        if (isStub && isInterArea) continue;
+
+        const protoRank = isInterArea ? 1 : 2;
+        const prevRank = bestProtoRankPerNet.get(net) ?? 0;
         const prevMetric = bestMetricPerNet.get(net) ?? Infinity;
-        if (metric > prevMetric) continue;
+        if (protoRank < prevRank) continue;
+        if (protoRank === prevRank && metric > prevMetric) continue;
 
         const proto: RouteEntry['proto'] = isInterArea ? 'O IA' : 'O';
         const candidates: RouteEntry[] = nhList.map((nhId) => {
@@ -230,7 +299,8 @@ export function convergeOspfNetwork(
           };
         });
 
-        if (metric < prevMetric) {
+        if (protoRank > prevRank || metric < prevMetric) {
+          bestProtoRankPerNet.set(net, protoRank);
           bestMetricPerNet.set(net, metric);
           bestEntriesPerNet.set(net, candidates);
         } else {

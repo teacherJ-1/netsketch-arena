@@ -92,7 +92,7 @@ export function makeLink(
     active: true,
     jammed: false,
     portMode: 'access',
-    ospfCost: Math.max(1, Math.round(1000 / Math.max(1, meta.bandwidthMbps))),
+    ospfCost: Math.max(1, Math.min(65535, Math.round(100000 / Math.max(1, meta.bandwidthMbps)))),
     ...extra,
   };
 }

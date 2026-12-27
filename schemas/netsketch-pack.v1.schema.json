@@ -17,7 +17,7 @@
     },
     "id": {
       "type": "string",
-      "pattern": "^[a-z0-9][a-z0-9-_]{1,63}$",
+      "pattern": "^[a-z0-9][a-z0-9_-]{1,63}$",
       "description": "Unique lowercase slug identifying this extension pack."
     },
     "name": {
@@ -92,8 +92,8 @@
           },
           "iconDataUrl": {
             "type": "string",
-            "pattern": "^data:image/(png|jpeg|webp|svg\\+xml);base64,[A-Za-z0-9+/=]+$",
-            "description": "Optional safe base64 image data URI (scripts/javascript: URLs are strictly rejected)."
+            "pattern": "^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$",
+            "description": "Optional safe base64 image data URI (png/jpeg/webp only; scripts/svg/javascript URLs rejected)."
           },
           "stageIds": {
             "type": "array",
@@ -129,9 +129,45 @@
         }
       }
     },
-    "presets": {
+    "scenarios": {
       "type": "array",
       "description": "Optional custom topology scenarios bundled with the pack.",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "subnets", "nodes", "links"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "subtitle": { "type": "string" },
+          "description": { "type": "string" },
+          "subnets": { "type": "array" },
+          "nodes": { "type": "array" },
+          "links": { "type": "array" },
+          "walls": { "type": "array" }
+        }
+      }
+    },
+    "prefabs": {
+      "type": "array",
+      "description": "Optional reusable topology prefabs bundled with the pack.",
+      "items": {
+        "type": "object",
+        "required": ["schema", "id", "name", "subnets", "nodes", "links"],
+        "properties": {
+          "schema": { "const": "netsketch-prefab/v1" },
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "description": { "type": "string" },
+          "subnets": { "type": "array" },
+          "nodes": { "type": "array" },
+          "links": { "type": "array" },
+          "walls": { "type": "array" }
+        }
+      }
+    },
+    "presets": {
+      "type": "array",
+      "description": "Deprecated alias for scenarios (supported for backwards compatibility).",
       "items": {
         "type": "object",
         "required": ["id", "name", "subnets", "nodes", "links"],

@@ -24,7 +24,20 @@ export const l2VlanDaiStage: PipelineStage = {
       return 'drop';
     }
 
-    // Check ingress interface VLAN policy if link & interface exist
+    // Check ingress interface VLAN policy, link trunk allowedVlans, and MTU
+    const effectiveMtu = ctx.ingressIf?.mtu ?? ctx.egressIf?.mtu;
+    if (effectiveMtu && Number.isFinite(effectiveMtu) && ctx.sizeBytes > effectiveMtu) {
+      ctx.dropReason = `MTU_EXCEEDED: ${node.name} packet (${ctx.sizeBytes}B) exceeds interface MTU (${effectiveMtu}B)`;
+      ctx.droppedByNodeId = node.id;
+      return 'drop';
+    }
+    if (ctx.currentLink?.portMode === 'trunk' && ctx.currentLink.allowedVlans && ctx.currentLink.allowedVlans.length > 0) {
+      if (!ctx.currentLink.allowedVlans.includes(ctx.vlanId)) {
+        ctx.dropReason = `VLAN_DENIED: Link ${ctx.currentLink.id} trunk disallowed VLAN ${ctx.vlanId}`;
+        ctx.droppedByNodeId = node.id;
+        return 'drop';
+      }
+    }
     if (ctx.ingressIf) {
       if (ctx.ingressIf.portMode === 'trunk') {
         if (

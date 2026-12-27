@@ -1,50 +1,72 @@
 # Architecture — NetSketch Arena
 
-This document outlines the module boundaries, runtime data flow, and explicit fidelity boundaries of NetSketch Arena (`v1.0.0`).
+This document outlines the module boundaries, runtime data flow, and explicit fidelity boundaries of NetSketch Arena (`v2.0.0` Modular Multi-Workspace Architecture).
 
-## 1. Runtime Topology
+## 1. Runtime Topology (`1 Hub + 5 Isolated Workspaces + OOP Core`)
 
 ```mermaid
-flowchart LR
-  subgraph Renderer["Renderer Process (React 18 + Zustand)"]
-    Stores["Stores: topologyStore / sessionStore / simRuntimeStore / uiStore"]
-    Canvas["SVG Canvas + DOM-Ref PacketFlightLayer (60 FPS)"]
-    Hooks["Hooks: usePacketDispatcher / useTopologyEditing / useAttackDefenseOps / useScenarioPersistence"]
-    UI["Domain UI: layout / canvas / inspector / panels / studio / modals"]
+flowchart TB
+  Shell["Thin App Shell & WorkspaceRouter (src/app/)"]
+  Hub["Main Launcher Hub (src/workspaces/hub/)"]
+
+  subgraph Workspaces["5 Physically Isolated Lazy-Loaded Workspaces (ESLint Cross-Import Locked)"]
+    W1["net-sim: L1-L7 Network Simulator"]
+    W2["crypto-lab: Crypto & PKI Lab"]
+    W3["dpi-range: GFW DPI & Protocol Forge"]
+    W4["pvp-arena: Red vs Blue LAN Arena"]
+    W5["compute-grid: JS Distributed Compute"]
   end
 
-  subgraph Worker["Simulation Web Worker"]
-    Clock["DiscreteSimEngine (100ms tick)"]
-    Congestion["Link Load & ECMP Buckets"]
-    Triggers["Chaos Triggers & Dry-Run Assertions"]
-    DVR["Incremental ReplayRecorder"]
+  SharedUI["Workspace-Agnostic UI Primitives (src/shared-ui/)"]
+  Platform["Host Abstraction & ArtifactExchangeBus (src/platform/)"]
+
+  subgraph Core["OOP Domain Kernel (src/core/) — Framework-Free"]
+    C1["NetworkWorld"]
+    C2["CryptoRuntime"]
+    C3["DpiEngine"]
+    C4["ArenaMatchSession (Dual-World)"]
+    C5["ComputeClusterRuntime"]
   end
 
-  subgraph Main["Electron Main Process (sandbox: true)"]
-    Crypto["cryptoBackend.cjs (OpenSSL + @noble/* + NIST CCM)"]
-    Storage["Atomic Saves & Extension Packs (JSON only)"]
+  subgraph Main["Electron Main Process (sandbox: true · app://netsketch/)"]
+    Proto["appProtocol.cjs (Privileged app:// Origin + CSP + Write Probe)"]
+    Crypto["cryptoBackend.cjs (OpenSSL + @noble/* + Cascade LRU Eviction)"]
+    Storage["ipcSaves.cjs (16MB Cap + Verified .bak Rotation)"]
     Diag["diagnostics.cjs (Rotating JSONL + Recursive Scrub)"]
-    Updater["updater.cjs (HTTPS Allowlist + SHA-256)"]
+    Updater["updater.cjs (HTTPS Allowlist + Case-Sensitive SHA-512/256)"]
   end
 
-  Hooks -->|"Pure Dispatch Core (9-Stage Pipeline)"| Stores
-  Stores -->|"10Hz Telemetry Digest"| Worker
-  Worker -->|"linkLoads / assertions / triggers"| Stores
-  Hooks -->|"contextBridge IPC"| Main
-  Stores --> Canvas
-  Stores --> UI
+  Shell --> Hub
+  Shell --> Workspaces
+  Workspaces --> SharedUI
+  Workspaces --> Platform
+  Workspaces --> Core
+  Platform -->|"contextBridge IPC"| Main
 ```
 
 ## 2. Directory Layout
 
 ```text
 ├── electron/
-│   ├── main.cjs                 # BrowserWindow (sandbox: true), IPC handlers, navigation guard
+│   ├── appProtocol.cjs          # Privileged app://netsketch/ origin (enables Web Workers & strict CSP) + real write probe
+│   ├── main.cjs                 # BrowserWindow (sandbox: true), app:// loader, IPC handlers, navigation guard
 │   ├── preload.cjs              # Narrow contextBridge API (window.netSketchBridge)
-│   ├── cryptoBackend.cjs        # Node OpenSSL + @noble/* + AES-128-CCM + bounded LRU key/nonce stores
+│   ├── cryptoBackend.cjs        # Node OpenSSL + @noble/* + AES-128-CCM + cascade-evicting bounded LRU key/nonce stores
+│   ├── ipcSaves.cjs             # Atomic saves with 16MB cap and checksum-verified .bak rotation
 │   ├── diagnostics.cjs          # Rotating JSONL logger & recursive object sanitizer
-│   └── updater.cjs              # Private HTTP(S) manifest checker & SHA-256 verifier
+│   └── updater.cjs              # Private HTTP(S) manifest checker & constant-time SHA-256/SHA-512 verifier
 ├── src/
+│   ├── app/                     # Thin WorkspaceRouter (App.tsx) & globalPrefsStore.ts
+│   ├── core/                    # Framework-free OOP Domain Kernel (CryptoRuntime, DpiEngine, NetworkWorld, ArenaMatchSession, ComputeClusterRuntime)
+│   ├── platform/                # Host capability adapter (Electron/Web) & Cross-Workspace ArtifactExchangeBus
+│   ├── shared-ui/               # Reusable workspace-agnostic primitives (WorkspaceHeader, SafeNumberInput, BaseModal, CanvasCapabilities)
+│   ├── workspaces/              # Physically isolated lazy-loaded modules (ESLint forbids cross-workspace imports!)
+│   │   ├── hub/                 # Main Launcher Hub (5 workspace entry cards + Artifact Bus + Recent Saves)
+│   │   ├── net-sim/             # Focused L1-L7 Network Architecture Simulator
+│   │   ├── crypto-lab/          # Independent 3-Stage Crypto Wire Lab, RFC 6125 PKI Sandbox & DES-56 Anatomy
+│   │   ├── dpi-range/           # Independent GFW USENIX-23 DPI Wall, Protocol Forge & Offline PCAP Replay Auditor
+│   │   ├── pvp-arena/           # Independent Red vs Blue LAN Cyber Arena, Fog of War & Sealed CTF
+│   │   └── compute-grid/        # Independent Split-Screen JS Distributed Node Compute IDE & LAN Bridge
 │   ├── config/constants.ts      # Layout bounds, retention caps, worker & animation constants
 │   ├── store/
 │   │   ├── topologyStore.ts     # Authoritative topology graph + undo/redo stack
@@ -87,10 +109,10 @@ To keep engineering claims accurate:
 
 | Layer | Real Implementation | Simulation Abstraction |
 | --- | --- | --- |
-| **Cryptography** | Real OpenSSL / `@noble/ciphers` / `@noble/curves` / `@noble/hashes` / `sm-crypto` primitives (AES-256-GCM, ChaCha20-Poly1305, AES-128-CCM, RSA-2048-OAEP hybrid envelope, Ed25519, SM2/SM3/SM4), `timingSafeEqual`, real wire-byte mutation, bounded LRU key & nonce replay stores. | Key exchange handshakes (X25519/TLS 1.3/WireGuard) derive session keys in-process rather than running a full TLS record-layer state machine over TCP sockets. |
-| **Packet Capture** | Real Libpcap 2.4 (`0xa1b2c3d4`) binary export with valid RFC 1071 IPv4 checksums, RFC 793 TCP/UDP pseudo-header checksums, 802.1Q tags, NAT/PAT ports, 24-byte OSPFv2 headers, and wire ciphertext bytes readable by Wireshark. | Captured frames are synthesized from simulated packet metadata and sealed cryptographic wire payloads rather than sniffed from an OS kernel NIC. |
-| **Routing & Switching** | Hop-by-hop LPM (`/0`–`/32`), Multi-Area OSPF (`Area 0`, `O IA`, `Stub`), RFC 4271 eBGP path selection + Gao-Rexford Valley-Free + RPKI ROA + RTBH `65535:666`, 5-tuple ECMP, Anycast failover, weighted 802.1D STP + L2 storm detection, Access/Trunk 802.1Q isolation. | Control-plane convergence runs synchronously on topology edits/triggers rather than exchanging real periodic Hello/Keepalive timers over live sockets. |
-| **L4 / L7 & Congestion** | 9-stage per-hop packet pipeline, stateful Conntrack (`SYN_SENT -> ESTABLISHED`), custom L7 WAF/IDS rules, cross-request HTTP Cookie sessions, discrete-tick multi-flow bandwidth queue utilization & tail-drop, bounded zero-eval micro-script VM. | Host OS networking stack and CLI (`ifconfig`, `ping`, `nslookup`, etc.) are simulated in-memory; no real host network interfaces or external packets are sent. |
+| **Cryptography** | Real OpenSSL / `@noble/ciphers` / `@noble/curves` / `@noble/hashes` / `sm-crypto` primitives (AES-256-GCM, ChaCha20-Poly1305, AES-128-CCM, RSA-2048-OAEP hybrid envelope, ephemeral X25519 + HKDF PFS, Ed25519, SM2/SM3/SM4-CBC+EtM), `timingSafeEqual`, real wire-byte mutation, bounded LRU key & nonce replay stores. | Key exchange handshakes (X25519/TLS 1.3/WireGuard) perform real ephemeral ECDH + HKDF in-process rather than running a full TLS record-layer state machine over live OS TCP sockets. |
+| **Packet Capture** | Real Libpcap 2.4 (`0xa1b2c3d4`) binary export with valid RFC 1071 IPv4 + IPv6 headers, RFC 793 TCP/UDP pseudo-header checksums, 802.1Q tags, NAT/PAT ports, GRE(47)/ESP(50) encapsulation, typed DNS answers, 24-byte OSPFv2 headers, and wire ciphertext bytes readable by Wireshark. | Captured frames are synthesized from simulated packet metadata and sealed cryptographic wire payloads rather than sniffed from an OS kernel NIC. |
+| **Routing & Switching** | Hop-by-hop LPM (`/0`–`/32`, IPv4 + IPv6), Multi-Area OSPF (100 Gbps ref bandwidth, `Area 0`, `O IA`, `Stub`), RFC 4271 eBGP/iBGP RR (`clusterList`) + Gao-Rexford Valley-Free + RPKI ROA + RTBH `65535:666`, 5-tuple ECMP, BGP-aware Anycast failover, deterministic 802.1D STP + L2 storm detection, Access/Trunk 802.1Q isolation. | Control-plane convergence runs synchronously on topology edits/triggers rather than exchanging real periodic Hello/Keepalive timers over live sockets. |
+| **L4 / L7 & Congestion** | 9-stage per-hop packet pipeline, stateful Conntrack (`SYN_SENT -> ESTABLISHED`), stateful carrier/GFW DPI & custom L7 WAF/IDS rules, cross-request HTTP Cookie sessions, discrete-tick multi-flow bandwidth queue utilization & tail-drop, zero-`eval` bounded AST micro-script & DPI VMs. | Host OS networking stack and CLI (`ifconfig`, `ping`, `nslookup`, etc.) are simulated in-memory; no real host network interfaces or external packets are sent. |
 
 ## 4. Development & Verification Commands
 
@@ -98,7 +120,7 @@ To keep engineering claims accurate:
 npm ci
 npm run lint         # ESLint 9 flat config (0 errors, 0 warnings)
 npm run typecheck    # Strict TypeScript (noUnusedLocals, noUnusedParameters, no explicit any)
-npm test             # 6 domain Vitest suites + 80-node / 300-node benchmarks
+npm test             # Domain unit, security regression & component Vitest suites + 80/300-node benchmarks
 npm run build        # Vite production bundle + Web Worker
 npm run test:e2e     # 15 Playwright for Electron desktop E2E tests
 npm run check        # lint && typecheck && test

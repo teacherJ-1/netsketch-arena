@@ -1,16 +1,17 @@
 import React from 'react';
 import {
   HostNode,
-  LinkLoadTelemetry,
   MediumType,
   MitmSession,
   NetworkLink,
   SubnetZone,
 } from '../../engine/types';
 import { MEDIUM_CATALOG } from '../../engine/catalog';
+import { selectEffectiveLinkLoads, useSimRuntimeStore } from '../../store/simRuntimeStore';
+import { useUiStore } from '../../store/uiStore';
 import { useBi, useLocale } from '../../i18n';
 import { localizeMediumLabel } from '../../i18n/catalogLabels';
-import { CanvasTool } from '../layout/DevicePalette';
+import { CanvasTool } from '../../store/uiTypes';
 
 export type LinkCurveMode = 'straight' | 'curved' | 'orthogonal';
 
@@ -20,13 +21,32 @@ export interface DrillScope {
   externalPortalIds: Set<string>;
 }
 
-function buildLinkPath(
+export function buildLinkPath(
   ax: number,
   ay: number,
   bx: number,
   by: number,
-  mode: LinkCurveMode
+  mode: LinkCurveMode,
+  parallelIndex = 0,
+  parallelTotal = 1
 ): { d: string; midX: number; midY: number } {
+  const dx = bx - ax;
+  const dy = by - ay;
+  if (parallelTotal > 1) {
+    // Canonicalize normal orientation so opposite-direction parallel links (A->B vs B->A) bend apart instead of overlapping
+    const flip = ax > bx || (ax === bx && ay > by) ? -1 : 1;
+    const dist = Math.hypot(dx, dy) || 1;
+    const nx = (-dy / dist) * flip;
+    const ny = (dx / dist) * flip;
+    const offset = (parallelIndex - (parallelTotal - 1) / 2) * 34;
+    const cx = (ax + bx) / 2 + nx * offset;
+    const cy = (ay + by) / 2 + ny * offset;
+    return {
+      d: `M ${ax} ${ay} Q ${cx} ${cy}, ${bx} ${by}`,
+      midX: (ax + 2 * cx + bx) / 4,
+      midY: (ay + 2 * cy + by) / 4,
+    };
+  }
   if (mode === 'straight') {
     return { d: `M ${ax} ${ay} L ${bx} ${by}`, midX: (ax + bx) / 2, midY: (ay + by) / 2 };
   }
@@ -38,8 +58,6 @@ function buildLinkPath(
       midY: (ay + by) / 2,
     };
   }
-  const dx = bx - ax;
-  const dy = by - ay;
   const c1x = ax + dx * 0.4;
   const c1y = ay + dy * 0.08;
   const c2x = bx - dx * 0.4;
@@ -57,7 +75,6 @@ interface CanvasLinkLayerProps {
   nodeMap: Map<string, HostNode>;
   getRenderPos: (node: HostNode) => { x: number; y: number; hidden: boolean };
   selectedLinkId: string | null;
-  linkLoads: Record<string, LinkLoadTelemetry>;
   curveMode: LinkCurveMode;
   showLinkLabels: boolean;
   lodCompact: boolean;
@@ -77,7 +94,6 @@ export const CanvasLinkLayer: React.FC<CanvasLinkLayerProps> = React.memo(
     nodeMap,
     getRenderPos,
     selectedLinkId,
-    linkLoads,
     curveMode,
     showLinkLabels,
     lodCompact,
@@ -89,9 +105,18 @@ export const CanvasLinkLayer: React.FC<CanvasLinkLayerProps> = React.memo(
     onLinkClick,
     onLinkContextMenu,
   }) => {
+    const linkLoads = useSimRuntimeStore(selectEffectiveLinkLoads);
+    const theme = useUiStore((s) => s.theme);
     const locale = useLocale();
     const bi = useBi();
     const connectOrigin = connectFromId ? nodeMap.get(connectFromId) : undefined;
+    const pairGroups = new Map<string, string[]>();
+    for (const l of visibleLinks) {
+      const key = l.sourceId < l.targetId ? `${l.sourceId}|${l.targetId}` : `${l.targetId}|${l.sourceId}`;
+      const arr = pairGroups.get(key) ?? [];
+      arr.push(l.id);
+      pairGroups.set(key, arr);
+    }
 
     return (
       <>
@@ -121,7 +146,9 @@ export const CanvasLinkLayer: React.FC<CanvasLinkLayerProps> = React.memo(
                 : loadTel.utilization >= 0.6
                   ? '#D97706'
                   : '#168A76';
-          const strokeColor = link.jammed ? '#DC3F3F' : isStpBlocked ? '#D97706' : heatColor || meta.color;
+          const baseColor =
+            theme === 'dark' && meta.color.toLowerCase() === '#242936' ? '#94a3b8' : meta.color;
+          const strokeColor = link.jammed ? '#DC3F3F' : isStpBlocked ? '#D97706' : heatColor || baseColor;
           const strokeW = isSel
             ? 4.8
             : hasTraffic && loadTel
@@ -129,7 +156,10 @@ export const CanvasLinkLayer: React.FC<CanvasLinkLayerProps> = React.memo(
               : meta.wireless
                 ? 2.4
                 : 3.2;
-          const { d, midX, midY } = buildLinkPath(pa.x, pa.y, pb.x, pb.y, curveMode);
+          const pairKey = link.sourceId < link.targetId ? `${link.sourceId}|${link.targetId}` : `${link.targetId}|${link.sourceId}`;
+          const siblings = pairGroups.get(pairKey) ?? [link.id];
+          const parallelIdx = siblings.indexOf(link.id);
+          const { d, midX, midY } = buildLinkPath(pa.x, pa.y, pb.x, pb.y, curveMode, parallelIdx, siblings.length);
 
           const badgeText = link.jammed
             ? bi('⚡ JAMMED', '⚡ 断连/干扰')
@@ -195,14 +225,14 @@ export const CanvasLinkLayer: React.FC<CanvasLinkLayerProps> = React.memo(
                     rx={6}
                     fill={
                       link.jammed || (hasTraffic && loadTel && loadTel.utilization >= 0.85)
-                        ? '#FDEAEA'
+                        ? 'var(--red-soft)'
                         : isStpBlocked || (hasTraffic && loadTel && loadTel.utilization >= 0.5)
-                          ? '#FEF4E2'
+                          ? 'var(--amber-soft)'
                           : hasTraffic
-                            ? '#E6F7F1'
-                            : '#FFFDF7'
+                            ? 'var(--teal-soft)'
+                            : 'var(--paper-card)'
                     }
-                    stroke={isSel ? '#2563EB' : heatColor || (isStpBlocked ? '#D97706' : '#242936')}
+                    stroke={isSel ? 'var(--blue)' : heatColor || (isStpBlocked ? 'var(--amber)' : 'var(--border-ink)')}
                     strokeWidth={1.35}
                   />
                   <text
@@ -211,7 +241,7 @@ export const CanvasLinkLayer: React.FC<CanvasLinkLayerProps> = React.memo(
                     textAnchor="middle"
                     fontSize={9.2}
                     fontWeight={800}
-                    fill={link.jammed ? '#B91C1C' : isStpBlocked ? '#B45309' : strokeColor}
+                    fill={link.jammed ? 'var(--red)' : isStpBlocked ? 'var(--amber)' : strokeColor}
                     fontFamily="var(--font-mono)"
                   >
                     {badgeText}
@@ -238,6 +268,14 @@ export const CanvasLinkLayer: React.FC<CanvasLinkLayerProps> = React.memo(
         {mitmSessions
           .filter((m) => m.active)
           .map((m) => {
+            if (
+              drillScope &&
+              !drillScope.internalIds.has(m.attackerId) &&
+              !drillScope.internalIds.has(m.victimId) &&
+              !drillScope.internalIds.has(m.targetId)
+            ) {
+              return null;
+            }
             const att = nodeMap.get(m.attackerId);
             const vic = nodeMap.get(m.victimId);
             const tgt = nodeMap.get(m.targetId);

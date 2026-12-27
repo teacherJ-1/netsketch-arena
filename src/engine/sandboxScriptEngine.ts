@@ -14,6 +14,8 @@ export interface MicroScriptRunResult {
 }
 
 const MAX_STEPS = 128;
+const MAX_TOTAL_ADDED_LATENCY_MS = 2000;
+const RESERVED_STATE_KEYS = new Set(['__proto__', 'constructor', 'prototype', 'toString', 'valueOf', 'hasOwnProperty']);
 const FORBIDDEN_IDENTIFIERS =
   /\b(window|document|globalThis|process|require|import|eval|Function|constructor|__proto__|prototype|fetch|XMLHttpRequest|WebSocket|localStorage|indexedDB)\b/;
 
@@ -96,7 +98,7 @@ function readOperand(
   }
   if (t.startsWith('state.')) {
     const key = t.slice(6);
-    if (!/^[a-zA-Z0-9_]+$/.test(key)) return 0;
+    if (!/^[a-zA-Z0-9_]+$/.test(key) || RESERVED_STATE_KEYS.has(key)) return 0;
     return Object.prototype.hasOwnProperty.call(state, key) ? state[key] ?? 0 : 0;
   }
   return t;
@@ -110,6 +112,10 @@ function splitLogicalOutsideQuotes(expr: string, sep: '||' | '&&'): string[] {
     const ch = expr[i];
     if (quote) {
       buf += ch;
+      if (ch === '\\' && i + 1 < expr.length) {
+        buf += expr[++i];
+        continue;
+      }
       if (ch === quote) quote = null;
       continue;
     }
@@ -130,17 +136,22 @@ function splitLogicalOutsideQuotes(expr: string, sep: '||' | '&&'): string[] {
   return result.filter(Boolean);
 }
 
+const MAX_STATE_KEYS = 64;
+const MAX_STATE_STRING_LEN = 512;
+
 function evalAtomicComparison(
   part: string,
   ctx: PacketContext,
   state: Record<string, string | number | boolean>
 ): boolean {
-  const m = part.match(/^([a-zA-Z0-9_.]+)\s+(==|!=|>=|<=|>|<|contains|not_contains)\s+(.+)$/);
+  const m = part.match(/^([a-zA-Z0-9_.]+)\s+(===|!==|==|!=|>=|<=|>|<|contains|not_contains)\s+(.+)$/);
   if (!m?.[1] || !m[2] || !m[3]) return false;
   const lhs = readOperand(m[1], ctx, state);
   const op = m[2];
   const rhs = readOperand(m[3], ctx, state);
 
+  if (op === '===') return String(lhs) === String(rhs);
+  if (op === '!==') return String(lhs) !== String(rhs);
   if (op === '==') return String(lhs).toLowerCase() === String(rhs).toLowerCase();
   if (op === '!=') return String(lhs).toLowerCase() !== String(rhs).toLowerCase();
   if (op === 'contains') return String(lhs).toLowerCase().includes(String(rhs).toLowerCase());
@@ -188,7 +199,7 @@ function isValidConditionSyntax(expr: string): boolean {
     return (
       andParts.length > 0 &&
       andParts.every((atom) =>
-        /^([a-zA-Z0-9_.]+)\s+(==|!=|>=|<=|>|<|contains|not_contains)\s+(.+)$/.test(atom)
+        /^([a-zA-Z0-9_.]+)\s+(===|!==|==|!=|>=|<=|>|<|contains|not_contains)\s+(.+)$/.test(atom)
       )
     );
   });
@@ -287,23 +298,40 @@ export function runSandboxedMicroScript(
     const incMatch = actionStr.match(/^inc\s+state\.([a-zA-Z0-9_]+)(?:\s+(-?\d+(?:\.\d+)?))?$/i);
     if (incMatch?.[1]) {
       const key = incMatch[1];
-      const delta = incMatch[2] !== undefined ? Number(incMatch[2]) : 1;
-      nodeState[key] = (Number(nodeState[key]) || 0) + delta;
-      base.stateMutated = true;
+      const hasKey = Object.prototype.hasOwnProperty.call(nodeState, key);
+      if (!RESERVED_STATE_KEYS.has(key) && (hasKey || Object.keys(nodeState).length < MAX_STATE_KEYS)) {
+        const delta = incMatch[2] !== undefined ? Number(incMatch[2]) : 1;
+        if (Number.isFinite(delta)) {
+          const prev = hasKey ? Number(nodeState[key]) || 0 : 0;
+          const nextVal = prev + delta;
+          if (Number.isFinite(nextVal)) {
+            nodeState[key] = nextVal;
+            base.stateMutated = true;
+          }
+        }
+      }
       continue;
     }
 
     const setMatch = actionStr.match(/^set\s+state\.([a-zA-Z0-9_]+)\s*=\s*(.+)$/i);
     if (setMatch?.[1] && setMatch[2]) {
       const key = setMatch[1];
-      nodeState[key] = readOperand(setMatch[2], ctx, nodeState);
-      base.stateMutated = true;
+      const hasKey = Object.prototype.hasOwnProperty.call(nodeState, key);
+      if (!RESERVED_STATE_KEYS.has(key) && (hasKey || Object.keys(nodeState).length < MAX_STATE_KEYS)) {
+        const rawVal = readOperand(setMatch[2], ctx, nodeState);
+        const val = typeof rawVal === 'string' ? rawVal.slice(0, MAX_STATE_STRING_LEN) : rawVal;
+        if (typeof val !== 'number' || Number.isFinite(val)) {
+          nodeState[key] = val;
+          base.stateMutated = true;
+        }
+      }
       continue;
     }
 
     const latMatch = actionStr.match(/^add_latency\s+(\d+(?:\.\d+)?)$/i);
     if (latMatch?.[1]) {
-      base.addedLatencyMs += Math.min(500, Math.max(0, Number(latMatch[1]) || 0));
+      const add = Math.min(500, Math.max(0, Number(latMatch[1]) || 0));
+      base.addedLatencyMs = Math.min(MAX_TOTAL_ADDED_LATENCY_MS, base.addedLatencyMs + add);
       continue;
     }
 

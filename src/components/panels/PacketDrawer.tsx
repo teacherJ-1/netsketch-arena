@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -9,18 +9,23 @@ import {
   Activity,
   Workflow,
   Download,
-  Filter,
-  X,
+  Upload,
+  GitCompare,
 } from 'lucide-react';
 import { BattleEvent, HostNode, SimPacket, TcpSession } from '../../engine/types';
 import { MEDIUM_CATALOG } from '../../engine/catalog';
-import { exportPacketsToPcap } from '../../engine/pcapExporter';
+import { buildPacketWireFrame } from '../../engine/pcapExporter';
+import { buildFollowStreamFilter } from '../../engine/displayFilterEngine';
 import { useUiStore } from '../../store/uiStore';
+import { useTopologyStore } from '../../store/topologyStore';
 import { useBi, useT } from '../../i18n';
-import { PacketStatusBadge, WiresharkDecodeTree } from './WiresharkDecodeTree';
+import { localizeMediumLabel } from '../../i18n/catalogLabels';
+import { formatFrameShortId, PacketStatusBadge, WiresharkDecodeTree } from './WiresharkDecodeTree';
 import { PacketHexDump } from './PacketHexDump';
 import { BattleTimelineTab, TcpSessionsTab } from './PacketDrawerTabs';
 import { matchesPacketDisplayFilter } from './packetFilter';
+import { PacketFilterBar } from './PacketFilterBar';
+import { exportSessionPacketsToPcap, importPcapFileToSession } from './packetDrawerIo';
 
 interface PacketDrawerProps {
   packets: SimPacket[];
@@ -40,28 +45,61 @@ export const PacketDrawer: React.FC<PacketDrawerProps> = React.memo(
     const [selectedPacketId, setSelectedPacketId] = useState<string | null>(null);
     const [pcapHint, setPcapHint] = useState('');
     const drawerExpandSignal = useUiStore((s) => s.drawerExpandSignal);
+    const scenarioLoadKey = useTopologyStore((s) => s.scenarioLoadKey);
     const drawerHeight = useUiStore((s) => s.drawerHeight);
+
+    useEffect(() => {
+      setDisplayFilter('');
+      setSelectedPacketId(null);
+    }, [scenarioLoadKey]);
     const setDrawerHeight = useUiStore((s) => s.setDrawerHeight);
     const locale = useUiStore((s) => s.locale);
     const isEn = locale === 'en-US';
     const t = useT();
     const bi = useBi();
     const [resizingDrawer, setResizingDrawer] = useState(false);
+    const [dragHeight, setDragHeight] = useState<number | null>(null);
+    const resizeCleanupRef = useRef<(() => void) | null>(null);
+
+    const pcapHintTimerRef = useRef<number | null>(null);
+    const showPcapHint = (msg: string) => {
+      setPcapHint(msg);
+      if (pcapHintTimerRef.current !== null) window.clearTimeout(pcapHintTimerRef.current);
+      pcapHintTimerRef.current = window.setTimeout(() => setPcapHint(''), 3500);
+    };
+
+    useEffect(
+      () => () => {
+        resizeCleanupRef.current?.();
+        if (pcapHintTimerRef.current !== null) window.clearTimeout(pcapHintTimerRef.current);
+      },
+      []
+    );
 
     const handleStartResizeDrawer = (e: React.MouseEvent) => {
       if (collapsed) return;
       e.preventDefault();
+      resizeCleanupRef.current?.();
       setResizingDrawer(true);
       const startY = e.clientY;
       const startH = drawerHeight;
+      let latestH = startH;
       const onMove = (ev: MouseEvent) => {
-        setDrawerHeight(startH + (startY - ev.clientY));
+        latestH = Math.max(120, Math.min(480, Math.round(startH + (startY - ev.clientY))));
+        setDragHeight(latestH);
       };
-      const onUp = () => {
-        setResizingDrawer(false);
+      const cleanup = () => {
         window.removeEventListener('mousemove', onMove);
         window.removeEventListener('mouseup', onUp);
+        resizeCleanupRef.current = null;
       };
+      const onUp = () => {
+        cleanup();
+        setResizingDrawer(false);
+        setDragHeight(null);
+        setDrawerHeight(latestH);
+      };
+      resizeCleanupRef.current = cleanup;
       window.addEventListener('mousemove', onMove);
       window.addEventListener('mouseup', onUp);
     };
@@ -73,34 +111,30 @@ export const PacketDrawer: React.FC<PacketDrawerProps> = React.memo(
       }
     }, [drawerExpandSignal]);
 
+    const pcapInputRef = useRef<HTMLInputElement | null>(null);
     const nodeMap = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
     const filteredPackets = useMemo(
       () => (displayFilter.trim() ? packets.filter((p) => matchesPacketDisplayFilter(p, displayFilter, nodeMap)) : packets),
       [packets, displayFilter, nodeMap]
     );
     const selectedPacket = filteredPackets.find((p) => p.id === selectedPacketId) || filteredPackets[0] || null;
+    const selectedWireLen = useMemo(
+      () => (selectedPacket ? buildPacketWireFrame(selectedPacket, 0).length : 0),
+      [selectedPacket]
+    );
+
+    const handleImportPcapFile = async (file: File) => {
+      const res = await importPcapFileToSession(file, nodes);
+      if (res.ok) {
+        setTab('wireshark');
+        setCollapsed(false);
+      }
+      showPcapHint(res.hint);
+    };
 
     const handleExportPcap = async () => {
-      if (packets.length === 0) return;
-      const bytes = exportPacketsToPcap(packets);
-      const filename = `netsketch-capture-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.pcap`;
-      if (window.netSketchBridge?.savePcapBinary) {
-        const res = await window.netSketchBridge.savePcapBinary(filename, bytes);
-        if (!res.canceled) {
-          setPcapHint(bi(`Exported ${bytes.length} B .pcap`, `已导出 ${bytes.length} B .pcap`));
-          setTimeout(() => setPcapHint(''), 3500);
-        }
-        return;
-      }
-      const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'application/vnd.tcpdump.pcap' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(url);
-      setPcapHint(bi(`Downloaded ${bytes.length} B .pcap`, `已下载 ${bytes.length} B .pcap`));
-      setTimeout(() => setPcapHint(''), 3500);
+      const hint = await exportSessionPacketsToPcap(packets);
+      if (hint) showPcapHint(hint);
     };
 
     const formatTime = (ts: number) => {
@@ -121,7 +155,7 @@ export const PacketDrawer: React.FC<PacketDrawerProps> = React.memo(
         )}
         <section
           className={`bottom-drawer ${collapsed ? 'collapsed' : ''}`}
-          style={collapsed ? undefined : { height: drawerHeight }}
+          style={collapsed ? undefined : { height: dragHeight ?? drawerHeight }}
         >
           <div className="drawer-header">
             <div className="drawer-tabs">
@@ -162,12 +196,34 @@ export const PacketDrawer: React.FC<PacketDrawerProps> = React.memo(
                   {pcapHint}
                 </span>
               )}
+              <input
+                ref={pcapInputRef}
+                type="file"
+                accept=".pcap,.pcapng,.cap"
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void handleImportPcapFile(file);
+                  e.target.value = '';
+                }}
+              />
+              <button
+                className="sketch-btn sm"
+                onClick={() => pcapInputRef.current?.click()}
+                data-testid="import-pcap-btn"
+                title={bi('Import real Wireshark .pcap file into capture sandbox', '导入真实 Wireshark .pcap 抓包样本到沙盘分析')}
+              >
+                <Upload size={12} /> {bi('Import .pcap', '导入 .pcap')}
+              </button>
               <button
                 className="sketch-btn sm teal"
                 disabled={packets.length === 0}
                 onClick={() => void handleExportPcap()}
                 data-testid="export-pcap-btn"
-                title="Export standard Libpcap 2.4 (.pcap) for Wireshark / tshark"
+                title={bi(
+                  'Export standard Libpcap 2.4 (.pcap) for Wireshark / tshark',
+                  '导出标准 Libpcap 2.4 (.pcap) 抓包文件供 Wireshark / tshark 分析'
+                )}
               >
                 <Download size={12} /> {t.exportPcap}
               </button>
@@ -188,44 +244,12 @@ export const PacketDrawer: React.FC<PacketDrawerProps> = React.memo(
           {!collapsed && tab === 'wireshark' && (
             <div className="drawer-body">
               <div className="packet-table-wrap" style={{ display: 'flex', flexDirection: 'column' }}>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    padding: '4px 8px',
-                    borderBottom: '1.5px solid var(--border-ink)',
-                    background: 'var(--paper-warm)',
-                  }}
-                >
-                  <Filter size={12} color="var(--blue)" />
-                  <input
-                    className="sketch-input mono-xs"
-                    style={{ flex: 1, padding: '2px 6px', fontSize: 11 }}
-                    aria-label={bi('Packet display filter', '抓包显示过滤器')}
-                    value={displayFilter}
-                    onChange={(e) => setDisplayFilter(e.target.value)}
-                    placeholder={bi(
-                      'Filter: proto:https  ip:10.0.20.10  port:443  status:blocked  or free text…',
-                      '过滤：proto:https  ip:10.0.20.10  port:443  status:blocked  或任意关键词…'
-                    )}
-                  />
-                  {displayFilter && (
-                    <>
-                      <span className="tag blue" style={{ fontSize: 10 }}>
-                        {filteredPackets.length}/{packets.length}
-                      </span>
-                      <button
-                        className="sketch-btn sm"
-                        style={{ padding: '1px 4px' }}
-                        onClick={() => setDisplayFilter('')}
-                        aria-label={bi('Clear filter', '清除过滤')}
-                      >
-                        <X size={11} />
-                      </button>
-                    </>
-                  )}
-                </div>
+                <PacketFilterBar
+                  value={displayFilter}
+                  onChange={setDisplayFilter}
+                  matchedCount={filteredPackets.length}
+                  totalCount={packets.length}
+                />
                 <div style={{ flex: 1, overflowY: 'auto' }}>
                 <table className="sketch-table">
                   <thead>
@@ -275,9 +299,7 @@ export const PacketDrawer: React.FC<PacketDrawerProps> = React.memo(
                             </td>
                             <td>
                               <span className="tag gray">
-                                {locale === 'en-US'
-                                  ? p.medium.replace('_', ' ').toUpperCase()
-                                  : MEDIUM_CATALOG[p.medium].label.split(' ')[0]}
+                                {localizeMediumLabel(p.medium, MEDIUM_CATALOG[p.medium].label, locale).split(' ')[0]}
                                 {p.rssiDbm !== undefined ? ` ${p.rssiDbm}dBm` : ''}
                               </span>
                             </td>
@@ -311,8 +333,8 @@ export const PacketDrawer: React.FC<PacketDrawerProps> = React.memo(
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 11.5 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                       <div style={{ fontWeight: 900 }}>
-                        {locale === 'en-US' ? 'Frame' : '帧'} #{selectedPacket.id.slice(-5)} ·{' '}
-                        {selectedPacket.phaseLabel || selectedPacket.protocol} ({selectedPacket.sizeBytes} B)
+                        {locale === 'en-US' ? 'Frame' : '帧'} #{formatFrameShortId(selectedPacket.id)} ·{' '}
+                        {selectedPacket.phaseLabel || selectedPacket.protocol} ({selectedWireLen} B)
                       </div>
                       <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
                         <button
@@ -328,6 +350,15 @@ export const PacketDrawer: React.FC<PacketDrawerProps> = React.memo(
                           onClick={() => setDetailMode('hex')}
                         >
                           Hex + ASCII
+                        </button>
+                        <button
+                          className="sketch-btn sm"
+                          style={{ padding: '2px 6px', fontSize: 10.5 }}
+                          data-testid="follow-stream-btn"
+                          onClick={() => setDisplayFilter(buildFollowStreamFilter(selectedPacket))}
+                          title={bi('Follow Stream: filter all packets in this 4-tuple conversation', '追踪流：过滤该五元组会话的全部往返报文')}
+                        >
+                          <GitCompare size={11} /> {bi('Follow Stream', '追踪流')}
                         </button>
                         <button
                           className="sketch-btn sm amber"

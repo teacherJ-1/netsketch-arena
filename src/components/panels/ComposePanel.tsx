@@ -3,14 +3,15 @@ import { Send, Zap, Workflow, Globe, Server, Wrench } from 'lucide-react';
 import {
   AppProtocol,
   CryptoAlgorithm,
+  CustomProtocolSpec,
   CustomWirePacket,
   HashAlgo,
   HostNode,
   MediumType,
   SignatureMode,
 } from '../../engine/types';
-import { useUiStore } from '../../store/uiStore';
-import { useT } from '../../i18n';
+import { useProtocolStore } from '../../store/protocolStore';
+import { useBi, useT } from '../../i18n';
 import { PacketCrafterForm } from './PacketCrafterForm';
 import { ComposeTransportAndCrypto } from './ComposeCryptoCard';
 
@@ -29,6 +30,7 @@ interface ComposePanelProps {
     preferredMedium?: MediumType;
     burstCount?: number;
     wirePacket?: CustomWirePacket;
+    customProtocol?: CustomProtocolSpec;
   }) => Promise<void>;
   onRunHandshakeSequence: (opts: {
     sourceId: string;
@@ -79,8 +81,8 @@ export const ComposePanel: React.FC<ComposePanelProps> = ({
   const [includeTeardown, setIncludeTeardown] = useState(true);
   const [forceDropOnce, setForceDropOnce] = useState(true);
   const [sending, setSending] = useState(false);
-  const uiMode = useUiStore((s) => s.uiMode);
   const t = useT();
+  const bi = useBi();
   const [crafterOpen, setCrafterOpen] = useState(false);
   const [spoofedSrcIp, setSpoofedSrcIp] = useState('');
   const [customTtl, setCustomTtl] = useState(64);
@@ -107,17 +109,18 @@ export const ComposePanel: React.FC<ComposePanelProps> = ({
           (n) =>
             n.id !== validSrc && (n.type === 'server' || n.type === 'load_balancer' || n.type === 'cdn_edge')
         ) ??
-        nodes[nodes.length - 1] ??
+        nodes.find((n) => n.id !== validSrc) ??
         first;
       setTargetId(preferredTarget.id);
     }
   }, [nodes, sourceId, targetId]);
 
+  // Only sync Source Host when canvas selection actually changes (never snap back on 2s node-telemetry ticks).
   useEffect(() => {
-    if (selectedNodeId && nodes.some((n) => n.id === selectedNodeId)) {
+    if (selectedNodeId) {
       setSourceId(selectedNodeId);
     }
-  }, [selectedNodeId, nodes]);
+  }, [selectedNodeId]);
 
   const handleSend = async (burstCount = 1) => {
     if (!sourceId || !targetId || sourceId === targetId) return;
@@ -162,6 +165,11 @@ export const ComposePanel: React.FC<ComposePanelProps> = ({
           finalPayload = `DNS QUERY ${dnsQname} IN ${dnsQtype}`;
         }
       }
+      const protoState = useProtocolStore.getState();
+      const customProtocol =
+        protocol === 'CUSTOM'
+          ? protoState.customProtocols.find((p) => p.id === protoState.activeCustomProtocolId) ?? protoState.customProtocols[0]
+          : undefined;
       await onSendPacket({
         sourceId,
         targetId,
@@ -174,6 +182,7 @@ export const ComposePanel: React.FC<ComposePanelProps> = ({
         preferredMedium: preferredMedium === 'auto' ? undefined : preferredMedium,
         burstCount,
         wirePacket,
+        customProtocol,
       });
     } finally {
       setSending(false);
@@ -258,7 +267,7 @@ export const ComposePanel: React.FC<ComposePanelProps> = ({
               checked={forceDropOnce}
               onChange={(e) => setForceDropOnce(e.target.checked)}
             />
-            Drop / Retransmit
+            {bi('Drop / Retransmit', '模拟丢包重传')}
           </label>
           <label style={{ display: 'flex', alignItems: 'center', gap: 3, cursor: 'pointer' }}>
             <input
@@ -266,7 +275,7 @@ export const ComposePanel: React.FC<ComposePanelProps> = ({
               checked={includeTeardown}
               onChange={(e) => setIncludeTeardown(e.target.checked)}
             />
-            FIN 4-Way
+            {bi('FIN 4-Way', 'FIN 四次挥手')}
           </label>
         </div>
         <button
@@ -321,11 +330,7 @@ export const ComposePanel: React.FC<ComposePanelProps> = ({
             data-testid="toggle-packet-crafter-btn"
             onClick={() => setCrafterOpen((v) => !v)}
           >
-            {crafterOpen
-              ? t.packetCrafterClose
-              : uiMode === 'architect'
-                ? t.packetCrafterOpen
-                : t.packetCrafter}
+            {crafterOpen ? t.packetCrafterClose : t.packetCrafterOpen}
           </button>
         </div>
         {crafterOpen && (

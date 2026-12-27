@@ -1,6 +1,8 @@
 import { CryptoAlgorithm, HostNode, MitmSession, ScoreState, VpnTunnel } from '../types';
 import { bi } from '../../i18n';
 import { RoutePlan } from '../routerEngine';
+import { isL3Forwarder } from '../routing/linkDiscovery';
+import { sameSubnet } from '../subnet';
 import { updateSwitchMacTable } from '../routingProtocolEngine';
 import { PacketContext } from '../pipeline/types';
 import type { PacketDispatchRuntime, SendPacketRequest } from './packetDispatchCore';
@@ -12,11 +14,12 @@ export function resolveProgrammableMitm(params: {
   target: HostNode;
   req: SendPacketRequest;
   dstPort: number;
-  pktCtx: PacketContext;
+  pktCtx?: PacketContext;
 }): {
   effectiveCryptoReq: CryptoAlgorithm;
   effectiveTamperText?: string;
   tamperedBy?: string;
+  traceNote?: string;
 } {
   const { plan, mitmSessions, source, target, req, dstPort, pktCtx } = params;
   let effectiveCryptoReq: CryptoAlgorithm = req.crypto;
@@ -29,7 +32,10 @@ export function resolveProgrammableMitm(params: {
     (m) =>
       m.active &&
       m.attackerId === plan.mitmHijackedBy &&
-      (m.victimId === source.id || m.targetId === target.id)
+      (m.victimId === source.id ||
+        m.targetId === target.id ||
+        m.victimId === target.id ||
+        m.targetId === source.id)
   );
   if (!activeMitm?.rule) return { effectiveCryptoReq, effectiveTamperText, tamperedBy };
 
@@ -44,20 +50,23 @@ export function resolveProgrammableMitm(params: {
   if (r.action === 'sniff_only') {
     return { effectiveCryptoReq, effectiveTamperText: undefined, tamperedBy: undefined };
   }
+  let traceNote: string | undefined;
   if (r.action === 'strip_tls' && effectiveCryptoReq !== 'none') {
     effectiveCryptoReq = 'none';
     effectiveTamperText = r.value || req.payload;
     tamperedBy = activeMitm.attackerId;
-    pktCtx.trace.push(`MITM_STRIP_TLS:${activeMitm.attackerId}`);
+    traceNote = `MITM_STRIP_TLS:${activeMitm.attackerId}`;
+    pktCtx?.trace.push(traceNote);
   } else if (r.action === 'inject_header') {
     effectiveTamperText = `${req.payload}\n${r.value || 'X-Mitm-Injected: pwned'}`;
     tamperedBy = activeMitm.attackerId;
-    pktCtx.trace.push(`MITM_INJECT_HDR:${activeMitm.attackerId}`);
+    traceNote = `MITM_INJECT_HDR:${activeMitm.attackerId}`;
+    pktCtx?.trace.push(traceNote);
   } else if (r.action === 'replace_body' && r.value) {
     effectiveTamperText = r.value;
     tamperedBy = activeMitm.attackerId;
   }
-  return { effectiveCryptoReq, effectiveTamperText, tamperedBy };
+  return { effectiveCryptoReq, effectiveTamperText, tamperedBy, traceNote };
 }
 
 export function commitPacketNodeMutations(params: {
@@ -101,33 +110,45 @@ export function commitPacketNodeMutations(params: {
     prev.map((n) => {
       let nextNode = n;
       const wn = worldNodeMap.get(n.id);
-      if (wn && plan.pathNodeIds.includes(n.id)) {
-        if (
-          conntrackDirtyNodeIds.has(n.id) ||
-          (wn.conntrack && wn.conntrack.length !== (n.conntrack?.length || 0))
-        ) {
-          nextNode = { ...nextNode, conntrack: wn.conntrack };
-        }
-        if (sessionDirtyNodeIds.has(n.id)) nextNode = { ...nextNode, sessionTable: wn.sessionTable };
-        if (scriptStateDirtyNodeIds.has(n.id)) nextNode = { ...nextNode, scriptState: wn.scriptState };
-        if (natDirtyNodeIds.has(n.id)) nextNode = { ...nextNode, natTable: wn.natTable };
-        if (wn.cdnCachedKeys && wn.cdnCachedKeys.length !== (n.cdnCachedKeys?.length || 0)) {
-          nextNode = { ...nextNode, cdnCachedKeys: wn.cdnCachedKeys };
-        }
+      // Never leak restored sealed Blue Challenge rules/state back into public Zustand topologyStore
+      if (wn && !n.sealedBlue && plan.pathNodeIds.includes(n.id)) {
         if (wn.firewallRules.length !== n.firewallRules.length) {
           nextNode = { ...nextNode, firewallRules: wn.firewallRules };
+        }
+        // Dropped or cryptographically rejected packets must NEVER persist target sessions, CDN caches, or downstream state.
+        if (!params.dropped) {
+          if (
+            conntrackDirtyNodeIds.has(n.id) ||
+            (wn.conntrack && wn.conntrack.length !== (n.conntrack?.length || 0))
+          ) {
+            nextNode = { ...nextNode, conntrack: wn.conntrack };
+          }
+          if (sessionDirtyNodeIds.has(n.id)) nextNode = { ...nextNode, sessionTable: wn.sessionTable };
+          if (scriptStateDirtyNodeIds.has(n.id)) nextNode = { ...nextNode, scriptState: wn.scriptState };
+          if (natDirtyNodeIds.has(n.id)) nextNode = { ...nextNode, natTable: wn.natTable };
+          if (wn.cdnCachedKeys && wn.cdnCachedKeys.length !== (n.cdnCachedKeys?.length || 0)) {
+            nextNode = { ...nextNode, cdnCachedKeys: wn.cdnCachedKeys };
+          }
         }
       }
       if (quarantineSrcIp && n.ip === quarantineSrcIp && n.status !== 'quarantined') {
         nextNode = { ...nextNode, status: 'quarantined' };
       }
-      const firstGatewayId = plan.pathNodeIds.slice(1).find((id) => {
+      // RFC 826: ARP cache must only learn immediate L2-domain neighbors (local gateway or same-subnet peer).
+      const firstLocalGatewayId = plan.pathNodeIds.slice(1).find((id) => {
         const hop = curNodes.find((candidate) => candidate.id === id);
-        return hop?.type === 'router' || hop?.type === 'blue_firewall';
+        if (!hop || !isL3Forwarder(hop)) return false;
+        return (
+          hop.ip === source.gateway ||
+          hop.interfaces?.some((nic) => nic.ip === source.gateway) ||
+          sameSubnet(source.ip, source.cidr, hop.ip)
+        );
       });
       const arpTarget = plan.crossSubnet
-        ? curNodes.find((candidate) => candidate.id === firstGatewayId)
-        : params.dropped ? undefined : target;
+        ? curNodes.find((candidate) => candidate.id === firstLocalGatewayId)
+        : params.dropped
+          ? undefined
+          : target;
       if (n.id === source.id && arpTarget && !n.arpTable.some((a) => a.ip === arpTarget.ip)) {
         nextNode = {
           ...nextNode,
@@ -147,11 +168,13 @@ export function commitPacketNodeMutations(params: {
       if (n.type === 'switch' && hopPos > 0) {
         const inPeer = curNodes.find((x) => x.id === plan.pathNodeIds[hopPos - 1]);
         if (inPeer) {
+          // Across L3 routers, switches learn the router's egress MAC rather than the remote sender's L2 MAC.
+          const learnedMac = isL3Forwarder(inPeer) ? inPeer.mac : effectiveSrcMac;
           nextNode = {
             ...nextNode,
             macTable: updateSwitchMacTable(
               nextNode.macTable,
-              effectiveSrcMac,
+              learnedMac,
               inPeer.id,
               inPeer.name,
               effectiveVlan
@@ -203,7 +226,7 @@ export function applyDispatchScoreUpdate(
       blueDelta += 8;
     }
   }
-  if (tamperedBy && !tamperCaught) redDelta += 30;
+  if (tamperedBy && !tamperCaught && !blockedBy) redDelta += 30;
   return {
     ...sc,
     redScore: sc.redScore + redDelta,

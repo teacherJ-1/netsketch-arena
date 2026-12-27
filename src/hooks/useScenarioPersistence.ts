@@ -14,30 +14,25 @@ import {
   persistAutosave,
   saveScenarioSlot,
 } from '../engine/saveStorage';
-import { validateTopologyPayload, ValidatedTopologyPayload } from '../engine/topologyValidation';
+import { validateTopologyPayload } from '../engine/topologyValidation';
 import { registerExtensionPack } from '../engine/extensionPack';
+import { clearSealedChallengeRuntime } from '../engine/arena/sealedVaultRuntime';
+import { clearDpiRuntimeState } from '../engine/dpi/gfwUsenixEngine';
 import { AUTOSAVE_DEBOUNCE_MS } from '../config/constants';
 import { useTopologyStore } from '../store/topologyStore';
 import { INITIAL_SCORES, useSessionStore } from '../store/sessionStore';
 import { useUiStore } from '../store/uiStore';
+import { useNodeRuntimeStore } from '../store/nodeRuntimeStore';
 import { bi } from '../i18n';
-
-function restoreTopology(data: ValidatedTopologyPayload, nodes: HostNode[]) {
-  const { links, subnets, walls, customMissions, triggers, assertions, flows } = data;
-  useTopologyStore.setState({
-    nodes,
-    manualLinks: links,
-    subnets,
-    walls,
-    customMissions,
-    triggers,
-    assertions,
-    flows,
-  });
-}
+import {
+  applyImportedTopologyJson,
+  exportCurrentTopologyJson,
+  restoreTopologyData,
+} from './scenarioImportExport';
 
 export interface UseScenarioPersistenceOptions {
   defaultPresetId: string;
+  disablePersistence?: boolean;
   convergeAllRouting: (
     rawNodes: HostNode[],
     rawLinks: NetworkLink[],
@@ -53,6 +48,7 @@ export interface UseScenarioPersistenceOptions {
  */
 export function useScenarioPersistence({
   defaultPresetId,
+  disablePersistence = false,
   convergeAllRouting,
 }: UseScenarioPersistenceOptions) {
   const activePresetId = useTopologyStore((s) => s.activePresetId);
@@ -61,13 +57,34 @@ export function useScenarioPersistence({
 
   const [savedScenarios, setSavedScenarios] = useState<SavedScenarioSlot[]>([]);
   const [activeSaveId, setActiveSaveId] = useState<string | null>(null);
-  const [autosaveLabel, setAutosaveLabel] = useState<string>(() => bi('Autosave ready', '自动保存就绪'));
+  const [autosaveMeta, setAutosaveMeta] = useState<{ kind: 'ready' | 'restored' | 'saved'; time?: string }>({
+    kind: 'ready',
+  });
   const [hydrated, setHydrated] = useState(false);
+  const locale = useUiStore((s) => s.locale);
+  const autosaveLabel =
+    autosaveMeta.kind === 'restored'
+      ? locale === 'en-US'
+        ? `Restored autosave (${autosaveMeta.time ?? ''})`
+        : `已自动恢复上次存档 (${autosaveMeta.time ?? ''})`
+      : autosaveMeta.kind === 'saved'
+        ? locale === 'en-US'
+          ? `Autosaved ${autosaveMeta.time ?? ''} · Ctrl+S to save`
+          : `已自动暂存 ${autosaveMeta.time ?? ''} · Ctrl+S 存档`
+        : locale === 'en-US'
+          ? 'Autosave ready'
+          : '自动保存就绪';
 
   const bootRef = useRef({ defaultPresetId, convergeAllRouting });
-  bootRef.current = { defaultPresetId, convergeAllRouting };
+  useEffect(() => {
+    bootRef.current = { defaultPresetId, convergeAllRouting };
+  }, [defaultPresetId, convergeAllRouting]);
 
   useEffect(() => {
+    if (disablePersistence) {
+      setHydrated(true);
+      return;
+    }
     let cancelled = false;
     (async () => {
       const { defaultPresetId: defId, convergeAllRouting: converge } = bootRef.current;
@@ -110,14 +127,14 @@ export function useScenarioPersistence({
           const res = converge(n, l, w, s, null);
           topo.setActivePresetId(autosave.activePresetId || defId);
           setActiveSaveId(autosave.activeSaveId || null);
-          restoreTopology(validated.data, res.nodes);
+          restoreTopologyData(validated.data, res.nodes);
           session.setMitmSessions(autosave.mitmSessions || []);
           if (autosave.scores) session.setScores({ ...INITIAL_SCORES, ...autosave.scores });
           ui.setActiveSubnetId(s[0]?.id || '');
           ui.setSelectedNodeId(n[0]?.id || null);
           topo.bumpScenarioLoadKey();
           const when = new Date(autosave.savedAt).toLocaleTimeString(ui.locale === 'en-US' ? 'en-US' : 'zh-CN');
-          setAutosaveLabel(bi(`Restored autosave (${when})`, `已自动恢复上次存档 (${when})`));
+          setAutosaveMeta({ kind: 'restored', time: when });
         } else {
           const res = converge(topo.nodes, topo.manualLinks, topo.walls, topo.subnets, null);
           topo.setNodes(res.nodes);
@@ -131,36 +148,27 @@ export function useScenarioPersistence({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [disablePersistence]);
 
   // Debounced autosave driven solely by topologyRevision edits.
   useEffect(() => {
-    if (!hydrated || topologyRevision === 0) return;
+    if (disablePersistence || !hydrated || topologyRevision === 0) return;
     const timer = setTimeout(() => {
       const topo = useTopologyStore.getState();
       const session = useSessionStore.getState();
       void persistAutosave({
-        version: 5,
-        savedAt: Date.now(),
-        activePresetId: topo.activePresetId,
-        activeSaveId,
-        subnets: topo.subnets,
-        nodes: topo.nodes,
-        links: topo.manualLinks,
-        walls: topo.walls,
-        mitmSessions: session.mitmSessions,
-        scores: session.scores,
-        customMissions: topo.customMissions,
-        triggers: topo.triggers,
-        assertions: topo.assertions,
-        flows: topo.flows,
+        version: 5, savedAt: Date.now(), activePresetId: topo.activePresetId, activeSaveId,
+        subnets: topo.subnets, nodes: topo.nodes, links: topo.manualLinks, walls: topo.walls,
+        mitmSessions: session.mitmSessions, scores: session.scores, customMissions: topo.customMissions,
+        triggers: topo.triggers, assertions: topo.assertions, flows: topo.flows,
+        nodePrograms: useNodeRuntimeStore.getState().programs,
       }).then(() => {
         const t = new Date().toLocaleTimeString('en-GB', { hour12: false });
-        setAutosaveLabel(bi(`Autosaved ${t} · Ctrl+S to save`, `已自动暂存 ${t} · Ctrl+S 存档`));
+        setAutosaveMeta({ kind: 'saved', time: t });
       });
     }, AUTOSAVE_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [hydrated, topologyRevision, activePresetId, activeSaveId, customMissions]);
+  }, [disablePersistence, hydrated, topologyRevision, activePresetId, activeSaveId, customMissions]);
 
   const handleLoadSavedSlot = useCallback(
     (slot: SavedScenarioSlot) => {
@@ -183,8 +191,10 @@ export function useScenarioPersistence({
       const res = convergeAllRouting(n, l, w, s, null);
       const topo = useTopologyStore.getState();
       const ui = useUiStore.getState();
+      clearSealedChallengeRuntime();
+      clearDpiRuntimeState();
       setActiveSaveId(slot.id);
-      restoreTopology(validated.data, res.nodes);
+      restoreTopologyData(validated.data, res.nodes);
       topo.clearHistory();
       session.resetSession();
       session.setMitmSessions(slot.mitmSessions || []);
@@ -195,6 +205,8 @@ export function useScenarioPersistence({
       ui.setSelectedLinkId(null);
       ui.setSelectedWallId(null);
       ui.setAutoBattle(false);
+      ui.setCanvasViewMode('flat');
+      ui.setDrillDownSubnetId(null);
       topo.bumpScenarioLoadKey();
       topo.markDirty();
       session.pushEvent(
@@ -211,173 +223,95 @@ export function useScenarioPersistence({
   const handleSaveAsNew = useCallback(async (name: string, description: string) => {
     const topo = useTopologyStore.getState();
     const session = useSessionStore.getState();
-    const saved = await saveScenarioSlot({
-      id: `save-${Date.now()}`,
-      name,
-      description,
-      updatedAt: Date.now(),
-      subnets: topo.subnets,
-      nodes: topo.nodes,
-      links: topo.manualLinks,
-      walls: topo.walls,
-      mitmSessions: session.mitmSessions,
-      scores: session.scores,
-      customMissions: topo.customMissions,
-      triggers: topo.triggers,
-      assertions: topo.assertions,
-      flows: topo.flows,
-    });
-    setSavedScenarios(await listSavedScenarios());
-    setActiveSaveId(saved.id);
-    topo.markDirty();
-    session.pushEvent(
-      'system',
-      'success',
-      bi(`Saved new slot: ${saved.name}`, `已保存新存档：${saved.name}`),
-      bi(
-        `${topo.triggers.length} triggers · ${topo.assertions.length} assertions`,
-        `含 ${topo.triggers.length} 条触发器 · ${topo.assertions.length} 条断言`
-      )
-    );
-    session.showToast(bi(`Saved: ${saved.name}`, `已保存存档：${saved.name}`), 'success');
+    try {
+      const saved = await saveScenarioSlot({
+        id: `save-${Date.now()}`,
+        name,
+        description,
+        updatedAt: Date.now(),
+        subnets: topo.subnets,
+        nodes: topo.nodes,
+        links: topo.manualLinks,
+        walls: topo.walls,
+        mitmSessions: session.mitmSessions,
+        scores: session.scores,
+        customMissions: topo.customMissions,
+        triggers: topo.triggers,
+        assertions: topo.assertions,
+        flows: topo.flows,
+        nodePrograms: useNodeRuntimeStore.getState().programs,
+      });
+      setSavedScenarios(await listSavedScenarios());
+      setActiveSaveId(saved.id);
+      topo.markDirty();
+      session.pushEvent(
+        'system',
+        'success',
+        bi(`Saved new slot: ${saved.name}`, `已保存新存档：${saved.name}`),
+        bi(
+          `${topo.triggers.length} triggers · ${topo.assertions.length} assertions`,
+          `含 ${topo.triggers.length} 条触发器 · ${topo.assertions.length} 条断言`
+        )
+      );
+      session.showToast(bi(`Saved: ${saved.name}`, `已保存存档：${saved.name}`), 'success');
+    } catch (err) {
+      session.showToast(bi(`Save failed: ${err instanceof Error ? err.message : String(err)}`, `保存失败：${err instanceof Error ? err.message : String(err)}`), 'error');
+    }
   }, []);
 
   const handleOverwriteSave = useCallback(async (slot: SavedScenarioSlot) => {
     const topo = useTopologyStore.getState();
     const session = useSessionStore.getState();
-    await saveScenarioSlot({
-      ...slot,
-      updatedAt: Date.now(),
-      subnets: topo.subnets,
-      nodes: topo.nodes,
-      links: topo.manualLinks,
-      walls: topo.walls,
-      mitmSessions: session.mitmSessions,
-      scores: session.scores,
-      customMissions: topo.customMissions,
-      triggers: topo.triggers,
-      assertions: topo.assertions,
-      flows: topo.flows,
-    });
-    setSavedScenarios(await listSavedScenarios());
-    setActiveSaveId(slot.id);
-    topo.markDirty();
-    session.pushEvent(
-      'system',
-      'success',
-      bi(`Overwrote save: ${slot.name}`, `已覆盖更新存档：${slot.name}`),
-      bi(`${topo.nodes.length} hosts`, `${topo.nodes.length} 台主机`)
-    );
-    session.showToast(bi(`Updated save: ${slot.name}`, `已更新存档：${slot.name}`), 'success');
-  }, []);
-
-  const handleDeleteSave = useCallback(
-    async (id: string) => {
-      await deleteScenarioSlot(id);
-      setSavedScenarios(await listSavedScenarios());
-      if (activeSaveId === id) setActiveSaveId(null);
-      useSessionStore.getState().pushEvent('system', 'info', bi('Deleted local save', '已删除本地存档'), id);
-    },
-    [activeSaveId]
-  );
-
-  const handleExportJson = useCallback(async () => {
-    const topo = useTopologyStore.getState();
-    const session = useSessionStore.getState();
-    const payload = JSON.stringify(
-      {
-        version: 5,
-        activePresetId: topo.activePresetId,
+    try {
+      await saveScenarioSlot({
+        ...slot,
+        updatedAt: Date.now(),
         subnets: topo.subnets,
         nodes: topo.nodes,
         links: topo.manualLinks,
         walls: topo.walls,
+        mitmSessions: session.mitmSessions,
+        scores: session.scores,
         customMissions: topo.customMissions,
         triggers: topo.triggers,
         assertions: topo.assertions,
         flows: topo.flows,
-      },
-      null,
-      2
-    );
-    if (window.netSketchBridge?.isElectron) {
-      const res = await window.netSketchBridge.saveTopologyJson(
-        `netsketch-${topo.activePresetId}.json`,
-        payload
+        nodePrograms: useNodeRuntimeStore.getState().programs,
+      });
+      setSavedScenarios(await listSavedScenarios());
+      setActiveSaveId(slot.id);
+      topo.markDirty();
+      session.pushEvent(
+        'system',
+        'success',
+        bi(`Overwrote save: ${slot.name}`, `已覆盖更新存档：${slot.name}`),
+        bi(`${topo.nodes.length} hosts`, `${topo.nodes.length} 台主机`)
       );
-      if (!res.canceled) {
-        session.pushEvent(
-          'system',
-          'success',
-          bi('Topology exported (JSON)', '拓扑已导出 (JSON)'),
-          res.filePath || ''
-        );
-        session.showToast(bi('Topology JSON exported', '拓扑 JSON 已导出'), 'success');
-      }
-      return;
+      session.showToast(bi(`Updated save: ${slot.name}`, `已更新存档：${slot.name}`), 'success');
+    } catch (err) {
+      session.showToast(bi(`Overwrite failed: ${err instanceof Error ? err.message : String(err)}`, `覆盖存档失败：${err instanceof Error ? err.message : String(err)}`), 'error');
     }
-    const blob = new Blob([payload], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `netsketch-${topo.activePresetId}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    session.showToast(bi('Topology JSON downloaded', '拓扑 JSON 已下载'), 'success');
   }, []);
 
-  const handleImportJson = useCallback(async () => {
-    const applyJson = (text: string) => {
-      const session = useSessionStore.getState();
+  const handleDeleteSave = useCallback(
+    async (id: string) => {
       try {
-        const parsed = JSON.parse(text);
-        const validated = validateTopologyPayload(parsed);
-        if (!validated.ok) {
-          session.pushEvent(
-            'system',
-            'warning',
-            bi('Import failed (Schema validation error)', '导入失败（Schema 校验未通过）'),
-            validated.error
-          );
-          session.showToast(
-            bi(`Import failed: ${validated.error}`, `导入失败: ${validated.error}`),
-            'error'
-          );
-          return;
-        }
-        const { subnets: s, nodes: n, links: l, walls: w } = validated.data;
-        const res = convergeAllRouting(n, l, w, s, null);
-        const topo = useTopologyStore.getState();
-        const ui = useUiStore.getState();
-        topo.pushHistory();
-        setActiveSaveId(null);
-        restoreTopology(validated.data, res.nodes);
-        session.resetSession();
-        ui.setActiveSubnetId(s[0]?.id || '');
-        ui.setSelectedNodeId(n[0]?.id || null);
-        ui.setSelectedNodeIds([]);
-        ui.setSelectedLinkId(null);
-        ui.setSelectedWallId(null);
-        ui.setAutoBattle(false);
-        topo.bumpScenarioLoadKey();
-        topo.markDirty();
-        session.pushEvent(
-          'system',
-          'success',
-          bi('Topology imported', '拓扑导入成功'),
-          bi(`Loaded ${n.length} devices · ${s.length} subnets`, `加载 ${n.length} 台设备 · ${s.length} 个子网`)
-        );
-        session.showToast(bi(`Imported ${n.length} devices`, `已导入 ${n.length} 台设备`), 'success');
-      } catch {
-        session.pushEvent(
-          'system',
-          'warning',
-          bi('Import failed', '导入失败'),
-          bi('Invalid JSON syntax', 'JSON 语法解析失败')
-        );
-        session.showToast(bi('Invalid JSON syntax', 'JSON 语法解析失败'), 'error');
+        await deleteScenarioSlot(id);
+        setSavedScenarios(await listSavedScenarios());
+        if (activeSaveId === id) setActiveSaveId(null);
+        useSessionStore.getState().pushEvent('system', 'info', bi('Deleted local save', '已删除本地存档'), id);
+      } catch (err) {
+        useSessionStore.getState().showToast(bi(`Delete failed: ${err instanceof Error ? err.message : String(err)}`, `删除存档失败：${err instanceof Error ? err.message : String(err)}`), 'error');
       }
-    };
+    },
+    [activeSaveId]
+  );
+
+  const handleExportJson = useCallback(() => exportCurrentTopologyJson(), []);
+
+  const handleImportJson = useCallback(async () => {
+    const applyJson = (text: string) =>
+      applyImportedTopologyJson(text, convergeAllRouting, () => setActiveSaveId(null));
     if (window.netSketchBridge?.isElectron) {
       const res = await window.netSketchBridge.openTopologyJson();
       if (!res.canceled && res.content) applyJson(res.content);

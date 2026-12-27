@@ -1,6 +1,8 @@
+import { useCallback } from 'react';
 import { I18nMessages, Locale } from './types';
 import { zhCN } from './zh-CN';
 import { enUS } from './en-US';
+import { getActiveLocale } from './localeState';
 import { useUiStore } from '../store/uiStore';
 
 export type { I18nMessages, Locale };
@@ -18,13 +20,14 @@ export function useLocale(): Locale {
   return useUiStore((s) => s.locale);
 }
 
+/** Zero-store-dependency bilingual helper safe for pure engine/worker layers. */
 export function bi(en: string, zh: string): string {
-  return useUiStore.getState().locale === 'en-US' ? en : zh;
+  return getActiveLocale() === 'en-US' ? en : zh;
 }
 
 export function useBi(): (en: string, zh: string) => string {
   const locale = useUiStore((s) => s.locale);
-  return locale === 'en-US' ? (en) => en : (_en, zh) => zh;
+  return useCallback((en: string, zh: string) => (locale === 'en-US' ? en : zh), [locale]);
 }
 
 export function useT(): I18nMessages {

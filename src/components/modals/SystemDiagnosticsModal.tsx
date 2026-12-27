@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Activity, Download, RefreshCw, ShieldCheck, X, Server } from 'lucide-react';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useBi } from '../../i18n';
 
 interface LogEntry {
@@ -33,6 +34,8 @@ export const SystemDiagnosticsModal: React.FC<SystemDiagnosticsModalProps> = ({
   onExportDiagnostics,
 }) => {
   const bi = useBi();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, open);
   const desktop = window.netSketchBridge?.isElectron === true;
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [updater, setUpdater] = useState<UpdaterState | null>(null);
@@ -155,7 +158,11 @@ export const SystemDiagnosticsModal: React.FC<SystemDiagnosticsModalProps> = ({
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div
+        ref={dialogRef}
         className="modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-label={bi('System Diagnostics', '系统健康诊断')}
         style={{
           width: 680,
           maxWidth: '94vw',
@@ -206,7 +213,9 @@ export const SystemDiagnosticsModal: React.FC<SystemDiagnosticsModalProps> = ({
           </div>
           <div>
             <b>{bi('Crypto:', '加密底座：')}</b>{' '}
-            {desktop ? bi('OpenSSL / BoringSSL + GM', 'OpenSSL / BoringSSL + 国密') : bi('WebCrypto', 'Web 模式')}
+            {desktop
+              ? bi('OpenSSL / BoringSSL + GM', 'OpenSSL / BoringSSL + 国密')
+              : bi('WebCrypto + @noble/curves + GM', 'WebCrypto + @noble/curves + 国密')}
           </div>
         </div>
 

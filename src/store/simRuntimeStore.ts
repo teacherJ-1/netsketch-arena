@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import {
   AssertionEvalResult,
   DvrEvent,
+  DvrKeyframe,
   LinkLoadTelemetry,
   TrafficFlowSpec,
   WorkerTelemetryDigest,
@@ -18,6 +19,7 @@ export interface SimRuntimeStoreState {
   firedTriggerIds: string[];
   dvrEvents: DvrEvent[];
   dvrTotalEvents: number;
+  dvrKeyframes: DvrKeyframe[];
   slaDeliveryRate: number;
   // DVR Replay mode state
   isReplaying: boolean;
@@ -42,6 +44,7 @@ export const useSimRuntimeStore = create<SimRuntimeStoreState>((set) => ({
   firedTriggerIds: [],
   dvrEvents: [],
   dvrTotalEvents: 0,
+  dvrKeyframes: [],
   slaDeliveryRate: 1,
   isReplaying: false,
   dvrCursorTick: 0,
@@ -56,6 +59,7 @@ export const useSimRuntimeStore = create<SimRuntimeStoreState>((set) => ({
       firedTriggerIds: digest.firedTriggerIds,
       dvrEvents: digest.recentDvrEvents,
       dvrTotalEvents: digest.dvrTotalEvents,
+      dvrKeyframes: digest.dvrKeyframes ?? s.dvrKeyframes,
       slaDeliveryRate: digest.slaDeliveryRate,
       dvrCursorTick: s.isReplaying ? s.dvrCursorTick : digest.tick,
     })),
@@ -77,8 +81,29 @@ export const useSimRuntimeStore = create<SimRuntimeStoreState>((set) => ({
       firedTriggerIds: [],
       dvrEvents: [],
       dvrTotalEvents: 0,
+      dvrKeyframes: [],
       slaDeliveryRate: 1,
       isReplaying: false,
       dvrCursorTick: 0,
     }),
 }));
+
+/** Returns the closest historical DVR keyframe at or before dvrCursorTick while replaying. */
+export function selectActiveDvrKeyframe(s: SimRuntimeStoreState): DvrKeyframe | null {
+  if (!s.isReplaying || s.dvrKeyframes.length === 0) return null;
+  let best: DvrKeyframe | null = null;
+  for (const kf of s.dvrKeyframes) {
+    if (kf.tick <= s.dvrCursorTick) best = kf;
+    else break;
+  }
+  return best;
+}
+
+/**
+ * Returns historical keyframe linkLoads when scrubbing DVR replay,
+ * or live Worker telemetry during normal execution.
+ */
+export function selectEffectiveLinkLoads(s: SimRuntimeStoreState): Record<string, LinkLoadTelemetry> {
+  const kf = selectActiveDvrKeyframe(s);
+  return kf ? kf.linkLoads : s.linkLoads;
+}

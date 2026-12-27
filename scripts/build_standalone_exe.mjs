@@ -66,7 +66,16 @@ async function main() {
   fs.writeFileSync(path.join(appDir, 'package.json'), JSON.stringify(prodPkg, null, 2), 'utf8');
 
   const electronDir = path.join(ROOT, 'electron');
-  const electronFiles = fs.readdirSync(electronDir).filter((f) => f.endsWith('.cjs') && f !== 'cryptoBackend.cjs');
+  // cryptoBackend.cjs is bundled via esbuild with its internal crypto helper modules inlined.
+  const BUNDLED_CRYPTO_MODULES = new Set([
+    'cryptoBackend.cjs',
+    'cryptoKeys.cjs',
+    'cryptoCcm.cjs',
+    'cryptoSignatures.cjs',
+  ]);
+  const electronFiles = fs
+    .readdirSync(electronDir)
+    .filter((f) => f.endsWith('.cjs') && !BUNDLED_CRYPTO_MODULES.has(f));
   for (const f of electronFiles) {
     fs.copyFileSync(path.join(electronDir, f), path.join(appDir, 'electron', f));
   }

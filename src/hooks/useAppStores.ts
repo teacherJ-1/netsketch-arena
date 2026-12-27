@@ -1,10 +1,33 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import { HostNode } from '../engine/types';
 import { useTopologyStore } from '../store/topologyStore';
 import { useSessionStore } from '../store/sessionStore';
 import { useUiStore } from '../store/uiStore';
 import { useSimRuntimeStore } from '../store/simRuntimeStore';
 import type { useTopologyEditing } from './useTopologyEditing';
+
+export function useStructuralNodes(nodes: HostNode[]): HostNode[] {
+  const key = useMemo(
+    () =>
+      nodes
+        .map(
+          (n) =>
+            `${n.id}:${Math.round(n.x)},${Math.round(n.y)}:${n.status}:${n.name}:${n.type}:${n.vlanId}:${n.wirelessRadius}:${n.wirelessMedium ?? ''}:${n.wifiChannel ?? ''}:${n.jammingActive ? 1 : 0}:${n.defaultCrypto}:${n.bridgePriority ?? ''}:${n.stpDisabled ? 1 : 0}:${n.vpnPeerNodeId ?? ''}:${n.vpnCipher ?? ''}:${(n.interfaces ?? []).map((i) => `${i.id}:${i.status}:${i.vlanId}:${i.portMode}`).join(',')}`
+        )
+        .join('|'),
+    [nodes]
+  );
+  const cacheRef = useRef<{ key: string; nodes: HostNode[] }>({ key, nodes });
+  useEffect(() => {
+    if (cacheRef.current.key !== key) cacheRef.current = { key, nodes };
+  }, [key, nodes]);
+  return useMemo(
+    () => (cacheRef.current.key === key ? cacheRef.current.nodes : nodes),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [key]
+  );
+}
 
 export function useAppStores() {
   const running = useSimRuntimeStore((s) => s.running);

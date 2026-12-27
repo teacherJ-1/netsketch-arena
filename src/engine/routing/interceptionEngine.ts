@@ -68,11 +68,22 @@ export function evaluatePathSecurityAndInterceptions(params: {
   for (const m of mitmSessions) {
     if (!m.active) continue;
     const attacker = nodeMap.get(m.attackerId);
-    if (!attacker || attacker.status === 'offline' || attacker.status === 'quarantined') continue;
+    const victim = nodeMap.get(m.victimId);
+    if (!attacker || !victim || attacker.status === 'offline' || attacker.status === 'quarantined') continue;
     const involvesPair =
       (m.victimId === source.id && (m.targetId === target.id || crossSubnet)) ||
       (m.victimId === target.id && (m.targetId === source.id || crossSubnet));
     if (!involvesPair) continue;
+
+    // ARP spoofing requires the attacker to share the victim's L2 broadcast domain (same subnet & VLAN)
+    // and not have all its configured links severed/jammed.
+    const attackerLinks = links.filter((l) => l.sourceId === attacker.id || l.targetId === attacker.id);
+    const attackerLinkOk = attackerLinks.length === 0 || attackerLinks.some((l) => l.active && !l.jammed);
+    const sameL2Domain =
+      attackerLinkOk &&
+      sameSubnet(attacker.ip, attacker.cidr, victim.ip) &&
+      attacker.vlanId === victim.vlanId;
+    if (!sameL2Domain) continue;
 
     const protectedByDai = pathNodeIds.some((id) => nodeMap.get(id)?.daiEnabled);
     if (protectedByDai) continue;
@@ -152,11 +163,14 @@ export function evaluatePathSecurityAndInterceptions(params: {
       const isWireless = MEDIUM_CATALOG[lnk.medium]?.wireless;
 
       if (isWireless) {
-        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-        const d = Math.min(distanceBetween(red, a), distanceBetween(red, b), distanceBetween(red, mid));
-        if (d <= Math.max(red.wirelessRadius, 195)) {
-          const rfToMid = evaluateRfPropagation(mid, red, lnk.medium, walls);
-          if (rfToMid.reachable) {
+        const maxR = Math.max(red.wirelessRadius, 195);
+        const dA = distanceBetween(red, a);
+        const dB = distanceBetween(red, b);
+        if (dA <= maxR || dB <= maxR) {
+          // Evaluate RF propagation directly from transmitting endpoints rather than geometric midpoint.
+          const rfFromA = dA <= maxR ? evaluateRfPropagation(a, red, lnk.medium, walls) : null;
+          const rfFromB = dB <= maxR ? evaluateRfPropagation(b, red, lnk.medium, walls) : null;
+          if (rfFromA?.reachable || rfFromB?.reachable) {
             interceptions.push({
               attackerId: red.id,
               hopIndex: i,
@@ -169,7 +183,12 @@ export function evaluatePathSecurityAndInterceptions(params: {
             wallBlockedSniffers.add(red.id);
           }
         }
-      } else if (sameSubnet(red.ip, red.cidr, a.ip) && !a.daiEnabled) {
+      } else if (
+        sameSubnet(red.ip, red.cidr, a.ip) &&
+        !a.daiEnabled &&
+        !b.daiEnabled &&
+        red.vlanId === (a.type === 'switch' ? b.vlanId : a.vlanId)
+      ) {
         const swId = a.type === 'switch' ? a.id : b.type === 'switch' ? b.id : null;
         if (swId) {
           const linkedToThisSwitch = links.some(

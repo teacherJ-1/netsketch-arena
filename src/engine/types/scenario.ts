@@ -1,6 +1,7 @@
 import type { DeviceType, HostNode, NetworkInterface, NetworkLink, RfWall, SubnetZone } from './topology';
 import type { AppProtocol, AttackKind, LinkLoadTelemetry, ScoreState } from './packet';
 import type { CryptoAlgorithm, MitmSession } from './security';
+import type { NodeProgramSpec } from '../nodeRuntime/types';
 
 export interface NodeCallout {
   id: string;
@@ -50,6 +51,7 @@ export interface ScenarioPreset {
   triggers?: ScenarioTrigger[];
   assertions?: TopologyAssertion[];
   flows?: TrafficFlowSpec[];
+  nodePrograms?: Record<string, NodeProgramSpec>;
 }
 
 export interface TrafficFlowSpec {
@@ -166,6 +168,7 @@ export interface ArchitecturePrefab {
   links: NetworkLink[];
   walls: RfWall[];
   boundaryNodeIds: string[];
+  nodePrograms?: Record<string, NodeProgramSpec>;
 }
 
 export interface CustomDeviceDefinition {
@@ -192,6 +195,17 @@ export interface ExtensionPack {
   prefabs?: ArchitecturePrefab[];
 }
 
+export interface DvrKeyframe {
+  tick: number;
+  timestamp: number;
+  slaDeliveryRate: number;
+  linkLoads: Record<string, LinkLoadTelemetry>;
+  nodeCpuOverrides: Record<string, number>;
+  passedAssertions: number;
+  totalAssertions: number;
+  activeFlowCount: number;
+}
+
 export interface WorkerTelemetryDigest {
   tick: number;
   running: boolean;
@@ -202,6 +216,7 @@ export interface WorkerTelemetryDigest {
   firedTriggerIds: string[];
   recentDvrEvents: DvrEvent[];
   dvrTotalEvents: number;
+  dvrKeyframes?: DvrKeyframe[];
   slaDeliveryRate: number;
 }
 
@@ -220,6 +235,7 @@ export interface SavedScenarioSlot {
   triggers?: ScenarioTrigger[];
   assertions?: TopologyAssertion[];
   flows?: TrafficFlowSpec[];
+  nodePrograms?: Record<string, NodeProgramSpec>;
 }
 
 export interface AutosaveSnapshot {
@@ -238,4 +254,5 @@ export interface AutosaveSnapshot {
   triggers?: ScenarioTrigger[];
   assertions?: TopologyAssertion[];
   flows?: TrafficFlowSpec[];
+  nodePrograms?: Record<string, NodeProgramSpec>;
 }

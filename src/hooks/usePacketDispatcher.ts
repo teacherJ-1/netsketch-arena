@@ -16,6 +16,7 @@ import {
 import { useTopologyStore } from '../store/topologyStore';
 import { recordCapturedEnvelope, useSessionStore } from '../store/sessionStore';
 import { useSimRuntimeStore } from '../store/simRuntimeStore';
+import { useNodeRuntimeStore } from '../store/nodeRuntimeStore';
 
 export type { PacketDispatchOutcome, SendPacketRequest };
 
@@ -30,7 +31,9 @@ interface UsePacketDispatcherOptions {
 export function usePacketDispatcher(opts: UsePacketDispatcherOptions = {}) {
   const scenarioLoadKey = useTopologyStore((s) => s.scenarioLoadKey);
   const onPacketObservedRef = useRef(opts.onPacketObserved);
-  onPacketObservedRef.current = opts.onPacketObserved;
+  useEffect(() => {
+    onPacketObservedRef.current = opts.onPacketObserved;
+  }, [opts.onPacketObserved]);
 
   const pendingTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
   useEffect(() => {
@@ -68,13 +71,37 @@ export function usePacketDispatcher(opts: UsePacketDispatcherOptions = {}) {
       pushEvent: (side, severity, title, detail, nodeId) =>
         useSessionStore.getState().pushEvent(side, severity, title, detail, nodeId),
     };
-    return dispatchPacketCore(req, runtime);
+    const outcome = await dispatchPacketCore(req, runtime);
+    if (outcome.ok && !outcome.blocked && !outcome.dropped) {
+      const nodes = useTopologyStore.getState().nodes;
+      const srcNode = nodes.find((n) => n.id === req.sourceId);
+      const latestPkt = useSessionStore.getState().packets[0];
+      const intercepted = Boolean(
+        latestPkt &&
+          latestPkt.sourceId === req.sourceId &&
+          latestPkt.targetId === req.targetId &&
+          latestPkt.interceptedBy.length > 0
+      );
+      useNodeRuntimeStore.getState().enqueueInboundPacket({
+        fromId: req.sourceId,
+        fromName: srcNode?.name ?? req.sourceId,
+        fromIp: srcNode?.ip ?? '0.0.0.0',
+        toId: req.targetId,
+        protocol: req.protocol,
+        dstPort: req.dstPort ?? (req.protocol === 'HTTPS' ? 443 : req.protocol === 'HTTP' ? 80 : 0),
+        payload: req.payload,
+        crypto: req.crypto,
+        signatureMode: req.signatureMode ?? 'none',
+        interceptedByMitm: intercepted,
+      });
+    }
+    return outcome;
   }, []);
 
   const buildRunnerRuntime = useCallback((): ProtocolRunnerRuntime => {
-    const presetId = useTopologyStore.getState().activePresetId;
+    const startLoadKey = useTopologyStore.getState().scenarioLoadKey;
     return {
-      isCancelled: () => useTopologyStore.getState().activePresetId !== presetId,
+      isCancelled: () => useTopologyStore.getState().scenarioLoadKey !== startLoadKey,
       getNodes: () => useTopologyStore.getState().nodes,
       getLinks: () => useSessionStore.getState().effectiveLinks,
       getWalls: () => useTopologyStore.getState().walls,

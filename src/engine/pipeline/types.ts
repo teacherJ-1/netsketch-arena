@@ -81,6 +81,7 @@ export interface PacketContext {
   vpnExitId?: string;
   insideVpn?: boolean;
   cdnHit?: boolean;
+  pendingCdnCache?: { nodeId: string; key: string; updatedCache: string[] };
   redirectedTargetId?: string;
   quarantineSrcIp?: string;
   generatedResponse?: GeneratedServiceResponse;

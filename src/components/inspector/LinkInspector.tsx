@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Radio, Trash2 } from 'lucide-react';
 import { CryptoAlgorithm, HostNode, MediumType, NetworkLink } from '../../engine/types';
 import { CRYPTO_CATALOG, MEDIUM_CATALOG } from '../../engine/catalog';
@@ -16,6 +16,18 @@ export const LinkInspector: React.FC<LinkInspectorProps> = React.memo(
   ({ link, allNodes, onUpdateLink, onDeleteLink }) => {
     const locale = useLocale();
     const bi = useBi();
+    const allowedVlansKey = (link.allowedVlans ?? []).join(',');
+    const [vlanDraft, setVlanDraft] = useState(allowedVlansKey);
+    useEffect(() => {
+      setVlanDraft((prev) => {
+        const prevParsed = prev
+          .split(',')
+          .map((s) => Number(s.trim()))
+          .filter((n) => Number.isInteger(n) && n >= 1 && n <= 4094)
+          .join(',');
+        return prevParsed === allowedVlansKey ? prev : allowedVlansKey;
+      });
+    }, [link.id, allowedVlansKey]);
     const src = allNodes.find((n) => n.id === link.sourceId);
     const dst = allNodes.find((n) => n.id === link.targetId);
     const srcNics =
@@ -167,6 +179,27 @@ export const LinkInspector: React.FC<LinkInspectorProps> = React.memo(
               </select>
             </div>
           </div>
+
+          {link.portMode === 'trunk' && (
+            <div className="field-row">
+              <label>{bi('Trunk Allowed VLANs (comma-separated)', 'Trunk 允许通过 VLAN 列表 (逗号分隔)')}</label>
+              <input
+                className="sketch-input mono-xs"
+                data-testid="trunk-allowed-vlans-input"
+                value={vlanDraft}
+                placeholder="10,20,30"
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setVlanDraft(raw);
+                  const parsed = raw
+                    .split(',')
+                    .map((s) => Number(s.trim()))
+                    .filter((n) => Number.isInteger(n) && n >= 1 && n <= 4094);
+                  onUpdateLink(link.id, { allowedVlans: parsed.length > 0 ? parsed : undefined });
+                }}
+              />
+            </div>
+          )}
 
           <div className="field-row">
             <label>{bi('Packet Loss Rate (0~1)', '丢包率 (0~1)')}</label>

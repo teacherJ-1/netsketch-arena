@@ -94,8 +94,8 @@ export function usePrefabAndPackOps(convergeAllRouting: ConvergeFn) {
       topo.setNodes(res.nodes);
       topo.setManualLinks(nextLinks);
       topo.setWalls(nextWalls);
-      ui.setSelectedNodeIds(inst.nodes.map((n) => n.id));
       ui.setSelectedNodeId(inst.nodes[0]?.id || null);
+      ui.setSelectedNodeIds(inst.nodes.map((n) => n.id));
       topo.markDirty();
       useSessionStore
         .getState()

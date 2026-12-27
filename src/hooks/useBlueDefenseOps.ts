@@ -2,6 +2,7 @@ import { useCallback, useEffect } from 'react';
 import { ARP_COOLDOWN_TICK_MS, CALLOUT_SWEEP_MS } from '../config/constants';
 import { useTopologyStore } from '../store/topologyStore';
 import { useSessionStore } from '../store/sessionStore';
+import { useSimRuntimeStore } from '../store/simRuntimeStore';
 import { bi } from '../i18n';
 
 export function useBlueDefenseOps(reconverge: (hijack: null) => void) {
@@ -16,9 +17,10 @@ export function useBlueDefenseOps(reconverge: (hijack: null) => void) {
     return () => clearInterval(timer);
   }, []);
 
-  // CPU cooldown and RFC 826 dynamic ARP entry TTL eviction without bumping topologyRevision.
+  // CPU cooldown and RFC 826 dynamic ARP entry TTL eviction (paused when simulation clock is paused).
   useEffect(() => {
     const timer = setInterval(() => {
+      if (!useSimRuntimeStore.getState().running) return;
       const now = Date.now();
       useTopologyStore.getState().setNodes((prev) => {
         let anyChanged = false;
@@ -50,44 +52,74 @@ export function useBlueDefenseOps(reconverge: (hijack: null) => void) {
   const handleBlueHardenAll = useCallback(() => {
     const topo = useTopologyStore.getState();
     const session = useSessionStore.getState();
+    let changedCount = 0;
     topo.pushHistory();
     topo.setNodes((prev) =>
-      prev.map((n) => ({
-        ...n,
-        jammingActive: false,
-        rpkiEnabled: n.team !== 'red' ? true : n.rpkiEnabled,
-        dnssecEnabled: n.type === 'dns_root' ? true : n.dnssecEnabled,
-        synCookieEnabled: n.type === 'blue_firewall' || n.type === 'router' ? true : n.synCookieEnabled,
-        defaultCrypto:
+      prev.map((n) => {
+        // Blue defense must never mutate Red Team attacker nodes or disable Red RF jammers
+        if (n.team === 'red') return n;
+        const targetCrypto =
           n.type === 'wifi_ap'
             ? 'wpa3-sae'
             : n.type === 'cellular_5g'
               ? '5g-nea2'
               : n.type === 'iot_hub'
                 ? 'zigbee-ccm'
-                : 'tls13-aes-256-gcm',
-      }))
+                : 'tls13-aes-256-gcm';
+        const nextRpki = true;
+        const nextDnssec = n.type === 'dns_root' ? true : n.dnssecEnabled;
+        const nextSynCookie = n.type === 'blue_firewall' || n.type === 'router' ? true : n.synCookieEnabled;
+        if (
+          n.defaultCrypto !== targetCrypto ||
+          n.rpkiEnabled !== nextRpki ||
+          n.dnssecEnabled !== nextDnssec ||
+          n.synCookieEnabled !== nextSynCookie
+        ) {
+          changedCount += 1;
+        }
+        return {
+          ...n,
+          rpkiEnabled: nextRpki,
+          dnssecEnabled: nextDnssec,
+          synCookieEnabled: nextSynCookie,
+          defaultCrypto: targetCrypto,
+        };
+      })
     );
-    topo.setManualLinks((prev) => prev.map((l) => ({ ...l, jammed: false })));
-    session.setScores((s) => ({ ...s, blueScore: s.blueScore + 25 }));
+    if (changedCount > 0) {
+      session.setScores((s) => ({ ...s, blueScore: s.blueScore + 25 }));
+    }
     topo.markDirty();
     session.pushEvent(
       'blue',
       'success',
       bi('Network Crypto / RPKI / DNSSEC / SYN Cookie Hardened', '全网密码学 / RPKI / DNSSEC / SYN Cookie 已加固'),
-      bi('Strong encryption and defenses enabled globally.', '已启用默认强加密与防护。')
+      bi('Strong encryption and defenses enabled on Blue infrastructure.', '已为蓝方基础设施启用默认强加密与防护。')
     );
   }, []);
 
   const handleBlueEnableDaiAll = useCallback(() => {
     const topo = useTopologyStore.getState();
     const session = useSessionStore.getState();
+    let changedCount = 0;
+    const hadActiveMitm = session.mitmSessions.some((m) => m.active);
     topo.pushHistory();
     topo.setNodes((prev) =>
-      prev.map((n) => ({ ...n, daiEnabled: true, arpTable: n.arpTable.filter((a) => a.type !== 'poisoned') }))
+      prev.map((n) => {
+        if (n.team === 'red') return n;
+        const hadPoisoned = n.arpTable.some((a) => a.type === 'poisoned');
+        if (!n.daiEnabled || hadPoisoned) changedCount += 1;
+        return { ...n, daiEnabled: true, arpTable: n.arpTable.filter((a) => a.type !== 'poisoned') };
+      })
     );
     session.setMitmSessions([]);
-    session.setScores((s) => ({ ...s, blueScore: s.blueScore + 20, attacksBlocked: s.attacksBlocked + 1 }));
+    if (changedCount > 0 || hadActiveMitm) {
+      session.setScores((s) => ({
+        ...s,
+        blueScore: s.blueScore + 20,
+        attacksBlocked: s.attacksBlocked + (hadActiveMitm ? 1 : 0),
+      }));
+    }
     topo.markDirty();
     session.pushEvent(
       'blue',

@@ -1,6 +1,8 @@
-function buildSignaturePayload({ wireBuf, algorithm, senderId, receiverId, ivHex, nonceHex, authTagHex }) {
-  const fields = [algorithm, senderId, receiverId, ivHex, nonceHex, authTagHex].map((value) => Buffer.from(String(value || ''), 'utf8'));
-  const chunks = [Buffer.from('NetSketch-WireSignature-v1', 'utf8')];
+function buildSignaturePayload({ wireBuf, algorithm, senderId, receiverId, ivHex, nonceHex, authTagHex, wrappedKeyHex }) {
+  const fields = [algorithm, senderId, receiverId, ivHex, nonceHex, authTagHex, wrappedKeyHex].map((value) =>
+    Buffer.from(String(value || ''), 'utf8')
+  );
+  const chunks = [Buffer.from('NetSketch-WireSignature-v2', 'utf8')];
   for (const field of fields) {
     const length = Buffer.alloc(4);
     length.writeUInt32BE(field.length);

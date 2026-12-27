@@ -45,20 +45,38 @@ export function useCanvasViewport({
   const [spaceHeld, setSpaceHeld] = useState(false);
 
   const nodesRef = useRef(nodes);
-  nodesRef.current = nodes;
   const viewportSizeRef = useRef(viewportSize);
-  viewportSizeRef.current = viewportSize;
   const onEscapeRef = useRef(onEscape);
-  onEscapeRef.current = onEscape;
 
   useEffect(() => {
+    nodesRef.current = nodes;
+    viewportSizeRef.current = viewportSize;
+    onEscapeRef.current = onEscape;
+  }, [nodes, viewportSize, onEscape]);
+
+  useEffect(() => {
+    const svg = svgRef.current;
     const updateSize = () => {
       const rect = svgRef.current?.getBoundingClientRect();
-      if (rect) setViewportSize({ w: rect.width, h: rect.height });
+      if (rect && rect.width > 0 && rect.height > 0) {
+        setViewportSize((prev) =>
+          Math.abs(prev.w - rect.width) < 1 && Math.abs(prev.h - rect.height) < 1
+            ? prev
+            : { w: rect.width, h: rect.height }
+        );
+      }
     };
     updateSize();
     window.addEventListener('resize', updateSize);
-    return () => window.removeEventListener('resize', updateSize);
+    let ro: ResizeObserver | null = null;
+    if (svg && typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(updateSize);
+      ro.observe(svg);
+    }
+    return () => {
+      window.removeEventListener('resize', updateSize);
+      ro?.disconnect();
+    };
   }, [svgRef]);
 
   const clientToWorld = useCallback(
@@ -98,7 +116,9 @@ export function useCanvasViewport({
   }, [svgRef]);
 
   const fitViewRef = useRef(fitView);
-  fitViewRef.current = fitView;
+  useEffect(() => {
+    fitViewRef.current = fitView;
+  }, [fitView]);
 
   // Auto-fit when a preset, saved slot, or imported topology is loaded.
   useEffect(() => {
@@ -111,31 +131,47 @@ export function useCanvasViewport({
     if (fitViewSignal > 0) fitViewRef.current();
   }, [fitViewSignal]);
 
-  // Command palette fly-to camera center.
+  // Command palette fly-to camera center (deferred one frame so SVG bounding box is up-to-date).
   useEffect(() => {
     if (!focusNodeRequest) return;
-    const target = nodesRef.current.find((n) => n.id === focusNodeRequest.nodeId);
-    if (!target) return;
-    const rect = svgRef.current?.getBoundingClientRect();
-    const vw = rect?.width || viewportSizeRef.current.w;
-    const vh = rect?.height || viewportSizeRef.current.h;
-    setView((v) => {
-      const nextScale = Math.max(0.9, Math.min(1.35, v.scale < 0.85 ? 1.0 : v.scale));
-      return {
-        scale: nextScale,
-        x: vw / 2 - target.x * nextScale,
-        y: vh / 2 - target.y * nextScale,
-      };
+    const rafId = requestAnimationFrame(() => {
+      const target = nodesRef.current.find((n) => n.id === focusNodeRequest.nodeId);
+      if (!target) return;
+      const rect = svgRef.current?.getBoundingClientRect();
+      const vw = rect && rect.width > 50 ? rect.width : viewportSizeRef.current.w;
+      const vh = rect && rect.height > 50 ? rect.height : viewportSizeRef.current.h;
+      setView((v) => {
+        const nextScale = Math.max(0.85, Math.min(1.2, v.scale < 0.85 ? 0.95 : v.scale));
+        return {
+          scale: nextScale,
+          x: Math.round(vw / 2 - target.x * nextScale),
+          y: Math.round(vh / 2 - target.y * nextScale),
+        };
+      });
     });
+    return () => cancelAnimationFrame(rafId);
   }, [focusNodeRequest, svgRef]);
 
-  // Spacebar temporary pan mode and Escape dismissal.
+  // Spacebar temporary pan mode and Escape dismissal (never hijack buttons/links/inputs/modals).
   useEffect(() => {
-    const isEditable = (el: EventTarget | null) =>
-      el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement;
+    const isInteractiveTarget = (el: EventTarget | null) => {
+      if (!(el instanceof HTMLElement)) return false;
+      const tag = el.tagName;
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        tag === 'BUTTON' ||
+        tag === 'A' ||
+        el.isContentEditable
+      ) {
+        return true;
+      }
+      return Boolean(el.closest('button, a, [role="button"], .modal-backdrop'));
+    };
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code === 'Space' && !isEditable(e.target)) {
+      if (e.code === 'Space' && !isInteractiveTarget(e.target) && !document.querySelector('.modal-backdrop')) {
         e.preventDefault();
         setSpaceHeld(true);
       } else if (e.key === 'Escape') {
@@ -156,11 +192,12 @@ export function useCanvasViewport({
     };
   }, []);
 
-  const handleWheel = useCallback(
-    (e: React.WheelEvent<SVGSVGElement>) => {
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      const rect = svgRef.current?.getBoundingClientRect();
-      if (!rect) return;
+      const rect = svg.getBoundingClientRect();
       const mouseX = e.clientX - rect.left;
       const mouseY = e.clientY - rect.top;
       const factor = e.deltaY < 0 ? 1.12 : 0.89;
@@ -173,9 +210,10 @@ export function useCanvasViewport({
           y: mouseY - (mouseY - v.y) * ratio,
         };
       });
-    },
-    [svgRef]
-  );
+    };
+    svg.addEventListener('wheel', onWheel, { passive: false });
+    return () => svg.removeEventListener('wheel', onWheel);
+  }, [svgRef]);
 
   const zoomByCenter = useCallback((factor: number) => {
     setView((v) => {
@@ -192,7 +230,16 @@ export function useCanvasViewport({
   }, []);
 
   const resetZoomTo100 = useCallback(() => {
-    setView((v) => ({ ...v, scale: 1 }));
+    setView((v) => {
+      const cx = viewportSizeRef.current.w / 2;
+      const cy = viewportSizeRef.current.h / 2;
+      const ratio = 1 / (v.scale || 1);
+      return {
+        scale: 1,
+        x: cx - (cx - v.x) * ratio,
+        y: cy - (cy - v.y) * ratio,
+      };
+    });
   }, []);
 
   const minimapData = useMemo<MinimapBounds>(() => {
@@ -236,7 +283,6 @@ export function useCanvasViewport({
     fitView,
     zoomByCenter,
     resetZoomTo100,
-    handleWheel,
     minimapData,
     handleMinimapTeleport,
   };

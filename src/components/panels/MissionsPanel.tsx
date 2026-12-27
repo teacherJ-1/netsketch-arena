@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Award,
   CheckCircle2,
@@ -64,15 +64,30 @@ export const MissionsPanel: React.FC<MissionsPanelProps> = ({
   const locale = useLocale();
   const bi = useBi();
   const [editorOpen, setEditorOpen] = useState(false);
-  const [mTitle, setMTitle] = useState(
-    locale === 'en-US' ? 'Custom Lab: Zero-Leak Compliance Audit' : '自定义关卡：企业零泄露合规验收'
-  );
-  const [mDiff, setMDiff] = useState<'入门' | '进阶' | '专家'>('进阶');
-  const [mBrief, setMBrief] = useState(
+  const defaultTitle =
+    locale === 'en-US' ? 'Custom Lab: Zero-Leak Compliance Audit' : '自定义关卡：企业零泄露合规验收';
+  const defaultBrief =
     locale === 'en-US'
       ? 'Achieve target encryption coverage, zero plaintext leaks, and active RF or RPKI defense-in-depth.'
-      : '确保全网加密率达标、零明文泄露，并部署物理或 RPKI 纵深防护。'
-  );
+      : '确保全网加密率达标、零明文泄露，并部署物理或 RPKI 纵深防护。';
+  const [mTitle, setMTitle] = useState(defaultTitle);
+  const [mDiff, setMDiff] = useState<'入门' | '进阶' | '专家'>('进阶');
+  const [mBrief, setMBrief] = useState(defaultBrief);
+
+  useEffect(() => {
+    setMTitle((prev) =>
+      prev === 'Custom Lab: Zero-Leak Compliance Audit' || prev === '自定义关卡：企业零泄露合规验收'
+        ? defaultTitle
+        : prev
+    );
+    setMBrief((prev) =>
+      prev ===
+        'Achieve target encryption coverage, zero plaintext leaks, and active RF or RPKI defense-in-depth.' ||
+      prev === '确保全网加密率达标、零明文泄露，并部署物理或 RPKI 纵深防护。'
+        ? defaultBrief
+        : prev
+    );
+  }, [defaultTitle, defaultBrief]);
   const [selectedRuleTypes, setSelectedRuleTypes] = useState<CustomMissionRule['type'][]>([
     'enc_rate_min',
     'zero_plaintext_leak',
@@ -250,7 +265,7 @@ export const MissionsPanel: React.FC<MissionsPanelProps> = ({
                 <div
                   key={cm.id}
                   className={`sketch-card ${allDone ? 'teal-tint' : ''}`}
-                  style={{ background: allDone ? undefined : '#fff' }}
+                  style={{ background: allDone ? undefined : 'var(--paper-card)' }}
                 >
                   <div
                     style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}

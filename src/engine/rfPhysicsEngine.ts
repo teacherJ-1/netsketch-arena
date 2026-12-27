@@ -67,7 +67,8 @@ export function evaluateRfPropagation(
 
   const txPowerDbm = medium === 'cellular_5g' ? 28 : medium === 'lorawan' ? 20 : medium === 'wifi_6' ? 18 : 8;
   const freqMhz = Math.max(868, meta.freqGhz * 1000);
-  const fsplDb = Math.max(24, 20 * Math.log10(meters) + 20 * Math.log10(freqMhz) - 32);
+  // ITU-R P.525 Free-Space Path Loss: 20*log10(d_m) + 20*log10(f_MHz) - 27.55
+  const fsplDb = Math.max(24, 20 * Math.log10(meters) + 20 * Math.log10(freqMhz) - 27.55);
   const freqWallFactor = medium === 'lorawan' ? 0.6 : medium === 'wifi_6' ? 1.05 : 0.9;
 
   let wallLossDb = 0;
@@ -114,12 +115,15 @@ export function hasChannelConflict(node: HostNode, allNodes: HostNode[]): boolea
     if (!otherMeta.wireless) continue;
     const dist = Math.hypot(node.x - other.x, node.y - other.y);
     if (dist < (node.wirelessRadius + other.wirelessRadius) * 0.72) {
-      const sameChan =
-        node.wifiChannel !== undefined &&
-        other.wifiChannel !== undefined &&
-        node.wifiChannel === other.wifiChannel;
-      const both24g = Math.abs(myMeta.freqGhz - 2.4) < 0.1 && Math.abs(otherMeta.freqGhz - 2.4) < 0.1;
-      if (sameChan || both24g) return true;
+      const sameBand = Math.abs(myMeta.freqGhz - otherMeta.freqGhz) < 0.2;
+      const both24g = Math.abs(myMeta.freqGhz - 2.4) < 0.15 && Math.abs(otherMeta.freqGhz - 2.4) < 0.15;
+      if (node.wifiChannel !== undefined && other.wifiChannel !== undefined) {
+        if (node.wifiChannel === other.wifiChannel) return true;
+        // 2.4 GHz channels overlap if separated by fewer than 5 channels (non-overlapping: 1, 6, 11).
+        if (both24g && Math.abs(node.wifiChannel - other.wifiChannel) < 5) return true;
+      } else if (sameBand) {
+        return true;
+      }
     }
   }
   return false;
