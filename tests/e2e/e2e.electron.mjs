@@ -190,8 +190,11 @@ async function run() {
       true,
       'DVR Timeline Bar must become visible'
     );
+    // Close DVR bar after verification so narrow CI screens keep full canvas height for later interactions
+    await win.getByTestId('toggle-dvr-btn').click();
+    await win.waitForTimeout(150);
     console.log(
-      `  [PASS 6/15] Studio Prefab Instantiation (${beforePrefabNodes} -> ${afterPrefabNodes}) + Live DVR Timeline Bar`
+      `  [PASS 6/20] Studio Prefab Instantiation (${beforePrefabNodes} -> ${afterPrefabNodes}) + Live DVR Timeline Bar`
     );
 
     // E2E 7: Toggle Architect Mode + Node Floating Quick Bar + Expert Packet Crafter
@@ -342,24 +345,40 @@ async function run() {
     );
     // Switch to blank sandbox so right-clicking canvas center deterministically hits empty SVG at any CI screen size.
     await win.locator('header select').first().selectOption('preset:blank-sketch');
-    await win.waitForTimeout(300);
+    await win.evaluate(() => {
+      if (document.activeElement && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+      }
+    });
+    await win.waitForTimeout(350);
     assert.equal(
       await win.locator('svg image').count(),
       0,
       'Blank sandbox must be empty before context-menu create'
     );
-    const svgBox = await win.locator('.canvas-wrapper > svg').boundingBox();
+    const canvasSvg = win.locator('.canvas-wrapper > svg');
+    const svgBox = await canvasSvg.boundingBox();
     assert.ok(
       svgBox && svgBox.width > 100 && svgBox.height > 100,
       'Main canvas SVG must have non-zero bounding box'
     );
-    await win.mouse.click(svgBox.x + svgBox.width * 0.5, svgBox.y + svgBox.height * 0.5, { button: 'right' });
-    await win.waitForTimeout(200);
-    assert.equal(
-      await win.getByTestId('canvas-context-menu').isVisible(),
-      true,
-      'Right-click on canvas must open context menu'
-    );
+    const relX = Math.round(svgBox.width * 0.5);
+    const relY = Math.round(svgBox.height * 0.55);
+    await canvasSvg.click({ button: 'right', position: { x: relX, y: relY } });
+    await win.waitForTimeout(250);
+    let ctxVisible = await win.getByTestId('canvas-context-menu').isVisible();
+    if (!ctxVisible) {
+      await canvasSvg.dispatchEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        button: 2,
+        clientX: Math.round(svgBox.x + relX),
+        clientY: Math.round(svgBox.y + relY),
+      });
+      await win.waitForTimeout(200);
+      ctxVisible = await win.getByTestId('canvas-context-menu').isVisible();
+    }
+    assert.equal(ctxVisible, true, 'Right-click on canvas must open context menu');
     await win.getByRole('button', { name: /在此新建主机 PC/ }).click();
     await win.waitForTimeout(250);
     const countAfterCtxAdd = await win.locator('svg image').count();

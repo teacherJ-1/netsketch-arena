@@ -81,7 +81,9 @@ export function useCanvasInteractions(opts: UseCanvasInteractionsOptions) {
   }, [tool]);
 
   useEffect(() => {
-    const onGlobalMouseDown = () => setContextMenu(null);
+    const onGlobalMouseDown = (e: MouseEvent) => {
+      if (e.button !== 2) setContextMenu(null);
+    };
     window.addEventListener('mousedown', onGlobalMouseDown);
     return () => window.removeEventListener('mousedown', onGlobalMouseDown);
   }, []);
