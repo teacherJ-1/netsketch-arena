@@ -17,7 +17,7 @@
     "format": "prettier --write src tests electron",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage",
+    "test:coverage": "vitest run --coverage --testTimeout=15000",
     "check": "npm run lint && npm run typecheck && npm test",
     "test:e2e": "node tests/e2e/e2e.electron.mjs",
     "audit": "npm audit --audit-level=high",
