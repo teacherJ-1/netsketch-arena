@@ -5,6 +5,12 @@ coverage/
 saves/
 logs/
 Microsoft/
+Microsoft/Windows/PowerShell/ModuleAnalysisCache
+.vite/
+playwright-report/
+test-results/
+*.tmp
+*.bak
 *.log
 *.lnk
 .DS_Store

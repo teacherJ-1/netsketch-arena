@@ -19,8 +19,9 @@ const MIME_TYPES = {
   '.wasm': 'application/wasm',
 };
 
+// Main application document CSP: forbids 'unsafe-eval' in the renderer DOM (MS-013).
 const APP_CSP =
-  "default-src 'self' app: blob: data:; script-src 'self' app: blob: 'unsafe-eval'; style-src 'self' app: 'unsafe-inline'; img-src 'self' app: data: blob:; worker-src 'self' app: blob:; connect-src 'self' app: http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*";
+  "default-src 'self' app: blob: data:; script-src 'self' app: blob:; style-src 'self' app: 'unsafe-inline'; img-src 'self' app: data: blob:; worker-src 'self' app: blob:; connect-src 'self' app: http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*";
 
 function registerAppProtocolScheme(protocol) {
   protocol.registerSchemesAsPrivileged([
@@ -82,6 +83,7 @@ function isDirActuallyWritable(dirPath) {
 
 module.exports = {
   APP_ORIGIN,
+  APP_CSP,
   registerAppProtocolScheme,
   installAppProtocolHandler,
   isDirActuallyWritable,
