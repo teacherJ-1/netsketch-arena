@@ -1,12 +1,13 @@
 # NetSketch Arena 长期工程实施总纲（v3.0.0 → v7.0.0 · 200 个可验收微阶段 DAG 规范）
 # NetSketch Arena Master Engineering Roadmap (v3.0.0 → v7.0.0 · 200-Microstage Verifiable DAG)
 
-- **文档版本（Revision）**: `v2.2 (GATE-01-APPROVAL Conditional Unlock · R-01/R-02 Governance Errata Closure · 2026-12-28)`
+- **文档版本（Revision）**: `v2.3 (MS-004 ADR-007 Errata · MS-019 LAN CSP Risk & MS-031/033 Scope Sync · 2026-12-28)`
 - **配套权威文档**: [AGENTS.md](../AGENTS.md)（执行治理红线）· [BLUEPRINT_V3_V7.md](./BLUEPRINT_V3_V7.md)（系统架构与选型）· [architecture/ADR/README.md](./architecture/ADR/README.md)（10 字段正式 ADR）· [GATE_01_ROADMAP_ENGINEERING.md](./gate-01/GATE_01_ROADMAP_ENGINEERING.md)（DAG 拓扑分析）· [GATE_01_FINAL_REPORT.md](./gate-01/GATE_01_FINAL_REPORT.md)（总审查裁决）
 - **规模与编号原则**: 严格保留原 **5 大版本代际（v3.0.0 ～ v7.0.0）× 精确 200 个微阶段（`MS-001` ～ `MS-200`）** 编号不变；所有因 `GATE-01-A`～`E` 审查发现的安全前置、架构边界、成本事实与检测标准偏差，均已在下方《变更记录》逐条登记并在对应微阶段内修正。
-- **真实执行状态（Honest Execution Status · 严禁虚报）**:
-  - `MS-001` ～ `MS-003`：在 `GATE-01` 暂停前已完成初版文档/ADR 编写，当前状态为 **`IMPLEMENTED (DOC-ONLY · UNDER GATE-01 RECONCILIATION)`**，待 `GATE-01-H` 统一校准。
-  - `MS-004` ～ `MS-200`：全部处于 **`PLANNED / NOT STARTED`**（v3～v7 新功能代码量 = 0 行；全部 `SEC-V01`～`V26`、`CLOUD-V01`～`V18`、`TRAIN-V01`～`V14` 均为 `NOT EXECUTED`）。
+- **三维度独立状态声明（Three-Dimension Honest Status · 严禁混淆）**：
+  - **1. 总门禁状态（`GATE-01-APPROVAL`）**：已于 2026-12-28 获项目负责人正式批准（基于 Codex 对 `e113b59` 的 `CONDITIONAL PASS`），有条件解锁 **v3.0.0 本地工程（云端开销严格 `HK$0`，全 200 阶段维持单步 Hard Stop）**。
+  - **2. 微阶段交付状态**：`MS-001` ～ `MS-003` 经 `GATE-01` 修订后的文档成果已被项目负责人接纳（`ACCEPTED · DOC-ONLY`）；**`MS-004`（`ADR-007`）文档与勘误已提交，当前状态为 `SUBMITTED (PENDING FINAL ACCEPTANCE)`**；**`MS-005` ～ `MS-200`（含 `MS-013`）全部处于 `PLANNED / NOT STARTED`**。
+  - **3. 技术能力成熟度**：v3～v7 全部新增业务代码量 = **0 行**，相关技术架构与全部 66 项验证（`SEC-V01`～`V26`、`CLOUD-V01`～`V18`、`TRAIN-V01`～`V14`、`COST-V01`～`V08`）及 12 项产品指标仍严格处于 **`DESIGNED / UNVERIFIED (NOT EXECUTED)`**。
 
 ---
 
@@ -58,6 +59,7 @@
 | **`RM-CHG-14`** | `MS-163`, `MS-165` | `GATE-01-H-R2` (问题 E/G) | `MS-163` 严重低估 PostgreSQL/MinIO 私有化适配器与迁移工程量；`OPEN-05` 与 `MS-165` 对 `TRAIN-V14` 归属冲突 | `MS-163` 显式纳入 PG/MinIO 适配器、CAS/ACID 与 Object-Lock 语义对齐、迁移与离线恢复验证范围（按滚动规划必要时拆独立企业支线）；明确 `MS-165` 验收 `TRAIN-V01`～`V13`（13/13），`TRAIN-V14` 明确归属 v7 `MS-187` |
 | **`RM-CHG-15`** | `MS-188`–`MS-196` | `GATE-01-H-R2` (问题 D + Req 7) | 原先将 `MS-189` 官网公开上线排在 `MS-192` 锁死 `prod_auth_required`、`MS-193` SBOM 与 `MS-194` 渗透之前，存在公网暴露窗 | 重排 DAG 依赖：**强制 `MS-192` + `MS-193` + `MS-194` 在受控预发环境通过后，方可进入 `MS-188` 上线审批与 `MS-189` 公开放量**（新增不变量 `INV-11` 机检锁死） |
 | **`RM-CHG-16`** | `0.1`/`0.2`, `MS-013`/`019`/`020`, `MS-022`/`031`/`033`/`036`/`038`/`039` | Codex 独立复核 `R-01`/`R-02`（`e113b59`） | `QA-DESKTOP-SEC` 在 `MS-013` 引入对 `MS-038`/`039` 的隐性验收循环且漏拆分 `lanNodeBridge.cjs:43` `'unsafe-eval'`；DoD 400 行红线与 `package-lock.json` 范围冲突；`QA-DETECTION` 未标按阶段适用；`npm audit` 14 项误称独立 CVE | **闭合 `R-01`**：明确 `QA-DESKTOP-SEC` 分阶段适用（`MS-013` 验 `appProtocol.cjs:23`、`MS-019` 验 `lanNodeBridge.cjs:43`、`MS-020` 联合回归两处、`MS-038` 验 `safeStorage`、`MS-039`/`040` 验安装器，未达子项标 `NOT EXECUTED`）；**闭合 `R-02`**：对齐 `AGENTS.md` 400 行仅约束手写业务源码、在 `MS-022`/`031`/`033`/`036`/`039` 补列 `package-lock.json` 并校准 `QA-DETECTION` 与 `npm audit` 14 项受影响包告警条目术语 |
+| **`RM-CHG-17`** | `MS-004`, `MS-019`, `MS-031`, `MS-033` | Codex 独立复核（`0b5a797`） | `ADR-007` 依赖树/API/标准/JWT 声明待勘误；`MS-019` 仅移除 `lanNodeBridge.cjs:43` `'unsafe-eval'` 会致 `lanNodePage.cjs:40` 普通节点初始化 `0/3` 回归；`MS-031`/`033` 范围未同步 `ADR-007` 新增领域接口/IPC/ESLint 锁；跨文档三维度状态不一致 | ① 勘误 `ADR-007` 精确 19 包树、`X509Certificate.verify()` 默认日期校验、RFC 9525、JWT `requiredClaims`/`maxTokenAge`；② 将 `electron/lanNodePage.cjs` 纳入 `MS-019` 范围并新增真实浏览器节点初始化与运行回归验收；③ 补齐 `MS-031`（`IJwtLabEngine`/`JwtLabService`/`eslint.config.*`/`src/i18n/*`）与 `MS-033`（`IX509Authority`/Electron IPC 接线/`src/i18n/*`）修改范围；④ 全仓统一总门禁、微阶段交付与技术成熟度三维度状态 |
 
 ---
 
@@ -74,7 +76,7 @@
 - **测试方法（Test）**：Markdown 相对链接检查 + 脱敏扫描 + 目录存在性验证。
 - **失败条件（Fail）**：文档缺失、存在敏感信息泄漏或包含不可逆越权修改。
 - **回滚方案（Rollback）**：删除或回退新增文档文件，不影响任何 v2.0.0 源码。
-- **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`IMPLEMENTED (DOC-ONLY · UNDER GATE-01 RECONCILIATION)`
+- **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`ACCEPTED (DOC-ONLY · GATE-01-APPROVAL)`
 
 #### `MS-002` · `[v3.0.0]` · 调研 Monorepo 包治理与 Electron 兼容方案（ADR-001） `[Medium]`
 - **目标（Goal）**：调研 npm workspaces / pnpm / Turborepo / Nx 与 Electron Windows ASAR 兼容实践，沉淀 ADR-001。
@@ -85,7 +87,7 @@
 - **测试方法（Test）**：核对官方 npm/Electron 文档引用 + 脱敏与链接扫描。
 - **失败条件（Fail）**：编造不实兼容结论或引入与 Windows NSIS/ASAR 冲突的包管理方案。
 - **回滚方案（Rollback）**：修订或回退 `ADR-001-monorepo-oop.md`。
-- **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`IMPLEMENTED (DOC-ONLY · UNDER GATE-01 RECONCILIATION)`
+- **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`ACCEPTED (DOC-ONLY · GATE-01-APPROVAL)`
 
 #### `MS-003` · `[v3.0.0]` · 调研跨端身份认证与三态同步护栏方案（ADR-002） `[High]`
 - **目标（Goal）**：调研 Google Identity Platform / Firebase Auth、Web BFF、RFC 8252 Electron Loopback PKCE 与 Keycloak 集成路径，沉淀 ADR-002。
@@ -96,7 +98,7 @@
 - **测试方法（Test）**：对照 IETF RFC 8252 / Google Identity 官方文档核校 + 脱敏扫描。
 - **失败条件（Fail）**：混淆桌面端与 Web 端凭据模型或遗漏 CSRF/PKCE 约束。
 - **回滚方案（Rollback）**：修订或回退 `ADR-002-identity-auth.md`。
-- **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`IMPLEMENTED (DOC-ONLY · UNDER GATE-01 RECONCILIATION)`
+- **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`ACCEPTED (DOC-ONLY · GATE-01-APPROVAL)`
 
 #### `MS-004` · `[v3.0.0]` · 调研标准 X.509 与 JWT 成熟开源库（`ADR-007`） `[Medium]`
 - **目标（Goal）**：对比 `@peculiar/x509` + `jose` 与 `node-forge`，验证浏览器 WebCrypto 与 Electron Node 双端兼容、包体积与许可证，沉淀 `ADR-007`。
@@ -107,7 +109,7 @@
 - **测试方法（Test）**：核查官方包文档、许可证与 Node 24/WebCrypto 兼容性证据。
 - **失败条件（Fail）**：选用已停维护或与 AGPL/MIT 许可证冲突的库，或未核实浏览器兼容。
 - **回滚方案（Rollback）**：修改 ADR 文档，不触及源码。
-- **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`PLANNED / NOT STARTED`
+- **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`SUBMITTED (PENDING FINAL ACCEPTANCE · ADR-007 ERRATA)`
 
 #### `MS-005` · `[v3.0.0]` · 调研真终端、手绘原语与高密度图表组件（`ADR-008`） `[Low]`
 - **目标（Goal）**：调研 `@xterm/xterm`、`roughjs`、`@tanstack/react-table`、`echarts` 的性能边界、Tree-Shaking 与 60 FPS 约束，沉淀 `ADR-008`。
@@ -267,14 +269,14 @@
 - **回滚方案（Rollback）**：严格按 `18a → 18b → 18c` 分步独立提交与验证，故障时按子提交精准 `git revert`。
 - **i18n 核查**：`N/A (将引擎硬编码展示文本改为纯错误码，UI 层维持既有 EN/ZH 映射，复核双语单测 0 回归)` ｜ **人工审批**：`YES (Hard Stop + Architecture Sign-Off)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
-#### `MS-019` · `[v3.0.0]` · 升级局域网联机为真实 X.509 HTTPS 优先、收紧 LAN Bridge CSP 与安全 Cookie 认证 `[High]`
-- **目标（Goal）**：新增 `electron/lanTlsCert.cjs` 生成合规自签名 ECDSA P-256 X.509 证书与指纹展示，将 `lanArenaServer.cjs` 与 `lanNodeBridge.cjs` 升级为 HTTPS 优先 + `#t=` Fragment + `POST /api/arena/auth` 交换 `HttpOnly; Secure; SameSite=Strict` Cookie，并同步收紧 **`electron/lanNodeBridge.cjs:43` 的 `BRIDGE_SEC_HEADERS` CSP（移除 `'unsafe-eval'`）**。
-- **前置依赖（Deps）**：`MS-004`, `MS-013` ｜ **输入条件（Input）**：ADR-007 证书选型、`R-01` 双处 CSP 责任拆分与 Electron 主进程安全基线。
-- **交付物（Deliverables）**：`electron/lanTlsCert.cjs`、升级并收紧 CSP 后的 `lanArenaServer.cjs`/`lanNodeBridge.cjs`、证书指纹校验弹窗文案与单测。
-- **修改范围（Scope）**：`electron/lanTlsCert.cjs`, `electron/lanArenaServer.cjs`, `electron/lanNodeBridge.cjs`, `src/components/modals/*`, `src/i18n/*`, `tests/unit/*`。
-- **验收标准（Acceptance）**：`QA-DESKTOP-SEC` 本阶段适用项全绿；Token 绝不出没在 URL Query 或服务端日志中；Cookie 含 `HttpOnly; Secure; SameSite=Strict`；`electron/lanNodeBridge.cjs` CSP 不含 `'unsafe-eval'`；证书指纹可在双端目视核对（`safeStorage` 与安装器验证标 `NOT EXECUTED`）。
-- **测试方法（Test）**：`npm run check` + 本地 HTTPS 握手/Cookie 属性/`lanNodeBridge.cjs` CSP 响应头/防 URL Query 泄漏集成单测。
-- **失败条件（Fail）**：Token 仍经 `?token=` 传输、Cookie 缺 `HttpOnly`/`SameSite=Strict`、`lanNodeBridge.cjs` 仍残留 `'unsafe-eval'` 或自签证书格式不合法。
+#### `MS-019` · `[v3.0.0]` · 升级局域网联机为真实 X.509 HTTPS 优先、收紧 LAN Bridge CSP（含节点无 eval 兼容）与安全 Cookie 认证 `[High]`
+- **目标（Goal）**：新增 `electron/lanTlsCert.cjs` 生成合规自签名 ECDSA P-256 X.509 证书与指纹展示，将 `lanArenaServer.cjs` 与 `lanNodeBridge.cjs` 升级为 HTTPS 优先 + `#t=` Fragment + `POST /api/arena/auth` 交换 `HttpOnly; Secure; SameSite=Strict` Cookie；同步收紧 **`electron/lanNodeBridge.cjs:43` 的 `BRIDGE_SEC_HEADERS` CSP（移除 `'unsafe-eval'`）**，并**同步改造 `electron/lanNodePage.cjs:40` 移除 Worker 对 `new Function()` 动态编译的依赖**（经独立 Chromium 156 离线实测，仅移除 `'unsafe-eval'` 而不改 `lanNodePage.cjs` 会导致普通 LAN 节点初始化成功率由 `3/3` 跌至 `0/3`）。
+- **前置依赖（Deps）**：`MS-004`, `MS-013` ｜ **输入条件（Input）**：ADR-007 证书选型、`R-01` 双处 CSP 责任拆分、Codex `0b5a797` 实测 LAN 节点初始化回归风险登记与 Electron 主进程安全基线。
+- **交付物（Deliverables）**：`electron/lanTlsCert.cjs`、升级并收紧 CSP 后的 `lanArenaServer.cjs`/`lanNodeBridge.cjs`、无 `unsafe-eval` 合规改造后的 `electron/lanNodePage.cjs`、证书指纹校验弹窗文案、单测与真实浏览器 LAN 节点回归测试。
+- **修改范围（Scope）**：`electron/lanTlsCert.cjs`, `electron/lanArenaServer.cjs`, `electron/lanNodeBridge.cjs`, `electron/lanNodePage.cjs`, `src/components/modals/*`, `src/i18n/*`, `tests/unit/*`, `tests/e2e/*`。
+- **验收标准（Acceptance）**：`QA-DESKTOP-SEC` 本阶段适用项全绿；Token 绝不出没在 URL Query 或服务端日志中；Cookie 含 `HttpOnly; Secure; SameSite=Strict`；`electron/lanNodeBridge.cjs` CSP 不含 `'unsafe-eval'`；**真实浏览器（Chromium）下普通 LAN 节点初始化与标准节点脚本执行 100% 通过无 CSP 违规**；证书指纹可在双端目视核对（`safeStorage` 与安装器验证标 `NOT EXECUTED`）。
+- **测试方法（Test）**：`npm run check` + 本地 HTTPS 握手/Cookie 属性/`lanNodeBridge.cjs` CSP 响应头/防 URL Query 泄漏集成单测 + **真实 Chromium 浏览器下 LAN 节点初始化与运行回归测试**。
+- **失败条件（Fail）**：Token 仍经 `?token=` 传输、Cookie 缺 `HttpOnly`/`SameSite=Strict`、`lanNodeBridge.cjs` 仍残留 `'unsafe-eval'`、真实浏览器下普通 LAN 节点初始化或运行失败，或自签证书格式不合法。
 - **回滚方案（Rollback）**：`git revert <commit>`（保留清晰安全告警提示）。
 - **i18n 核查**：`YES (HTTPS 证书指纹核验与安全提示 EN/ZH 双语)` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
@@ -407,12 +409,12 @@
 - **回滚方案（Rollback）**：`git revert <commit>`。
 - **i18n 核查**：`YES (渗透失败/修补阻断精确原因提示 EN/ZH 双语)` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
-#### `MS-031` · `[v3.0.0]` · 升级 SSH 鉴权、接入 `jose` 真 JWT 与 CSPRNG 会话模拟 `[High]`
-- **目标（Goal）**：改造 `terminalNetCommands.ts` 与 `httpServiceHandler.ts`：实现 SSH 22 端口+口令/私钥鉴权；引入成熟 `jose` 库重构 JWT 签发与 `alg:none`/弱密钥演练；采用 CSPRNG 128-bit Session Token 与结构化 SQL 注入模拟表。
+#### `MS-031` · `[v3.0.0]` · 升级 SSH 鉴权、接入 `jose` 真 JWT（双通道隔离）与 CSPRNG 会话模拟 `[High]`
+- **目标（Goal）**：依据 `ADR-007` 构建 `IJwtLabEngine` 与 `JwtLabService` 并改造 `terminalNetCommands.ts` 与 `httpServiceHandler.ts`：实现 SSH 22 端口+口令/私钥鉴权；引入成熟 `jose` 库重构 JWT 签发与验签（默认安全通道强制 `algorithms`、`issuer`、`audience`、`requiredClaims`、`maxTokenAge`、`clockTolerance`；显式靶机缺陷通道隔离 `alg:none`/密钥混淆/弱密钥演练并用 ESLint 锁死禁被认证模块导入）；采用 CSPRNG 128-bit Session Token 与结构化 SQL 注入模拟表。
 - **前置依赖（Deps）**：`MS-004`, `MS-029` ｜ **输入条件（Input）**：ADR-007 选定 `jose` + `HostSecurityModel`。
-- **交付物（Deliverables）**：改造后的终端与 HTTP 服务模块、`jose` 集成、边界单测。
-- **修改范围（Scope）**：`package.json`, `package-lock.json`, `src/engine/terminalNetCommands.ts`, `src/engine/pipeline/httpServiceHandler.ts`, `tests/unit/*`。
-- **验收标准（Acceptance）**：`QA-CORE-OOP` 通过；真实 JWT 签名可由外部标准库验签；弱密钥/无签名漏洞仅在显式配置靶机缺陷时触发；Session Token 由 `crypto.getRandomValues` 生成。
+- **交付物（Deliverables）**：`src/core/crypto/IJwtLabEngine.ts`、`src/core/crypto/JwtLabService.ts`、ESLint 隔离锁规则、改造后的终端与 HTTP 服务模块、`jose` 集成、EN/ZH 诊断键与边界单测。
+- **修改范围（Scope）**：`package.json`, `package-lock.json`, `src/core/crypto/IJwtLabEngine.ts`, `src/core/crypto/JwtLabService.ts`, `src/engine/terminalNetCommands.ts`, `src/engine/pipeline/httpServiceHandler.ts`, `eslint.config.*`, `src/i18n/*`, `tests/unit/*`。
+- **验收标准（Acceptance）**：`QA-CORE-OOP` 通过；真实 JWT 签名可由外部标准库验签；标准通道强制验证 `requiredClaims`/`maxTokenAge`/`clockTolerance` 并拒收 `alg:none`；弱密钥/无签名漏洞仅在显式配置靶机缺陷时触发且经 ESLint 与单测隔离；Session Token 由 `crypto.getRandomValues` 生成。
 - **测试方法（Test）**：`npm run check` + `jose` 标准向量验签与 SSH 锁死负向单测。
 - **失败条件（Fail）**：继续使用伪造 Base64 字符串充当 JWT 或 `Math.random` 生成 Token。
 - **回滚方案（Rollback）**：`git revert <commit>`。
@@ -429,12 +431,12 @@
 - **回滚方案（Rollback）**：`git revert <commit>`。
 - **i18n 核查**：`YES (行为告警原因与 TLS 盲区提示 EN/ZH 双语)` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
-#### `MS-033` · `[v3.0.0]` · 接入 `@peculiar/x509` 实现真实 ASN.1/PEM X.509 v3 证书链签发与验签 `[High]`
-- **目标（Goal）**：基于 ADR-007 构建 `PkiX509Authority.ts` 与 `electron/pkiX509.cjs`，签发可被 OpenSSL/浏览器识别的真实 Root → Intermediate → Leaf X.509 v3 证书链（含 SAN/CN/EKU/BasicConstraints）并执行真实密码学验签。
-- **前置依赖（Deps）**：`MS-004`, `MS-018` ｜ **输入条件（Input）**：ADR-007 选定的 `@peculiar/x509` 兼容验证。
-- **交付物（Deliverables）**：`src/core/crypto/PkiX509Authority.ts`、`electron/pkiX509.cjs`、与 `pkiEngine.ts` 共存适配器、OpenSSL/标准向量单测。
-- **修改范围（Scope）**：`package.json`, `package-lock.json`, `src/core/crypto/PkiX509Authority.ts`, `electron/pkiX509.cjs`, `src/engine/pkiEngine.ts`, `tests/unit/*`。
-- **验收标准（Acceptance）**：`QA-CORE-OOP` 通过；导出的 PEM 证书链可通过 Node `crypto.X509Certificate` 与标准链式验签，篡改任一字节验签必败。
+#### `MS-033` · `[v3.0.0]` · 接入 `@peculiar/x509` 实现真实 ASN.1/PEM X.509 v3 证书链签发、RFC 9525 校验与 Electron IPC 桥接 `[High]`
+- **目标（Goal）**：基于 `ADR-007` 构建 `IX509Authority`、`PkiX509Authority.ts` 与桌面主进程桥接 `electron/pkiX509.cjs`（经 `preload.cjs`/`main.cjs` 窄通道暴露），签发可被 OpenSSL/浏览器识别的真实 Root → Intermediate → Leaf X.509 v3 证书链（含 `BasicConstraints`/`KeyUsage`/`EKU`/`SAN`/`X509Crl`），实施 **RFC 9525** 严格 SAN 服务身份验证、虚拟时钟校验与 `Ed25519` 能力探针（严禁静默降级）。
+- **前置依赖（Deps）**：`MS-004`, `MS-018` ｜ **输入条件（Input）**：ADR-007 选定的 `@peculiar/x509@3.1.0` + `@peculiar/asn1-schema` + `reflect-metadata` 与 `IX509Authority` 契约。
+- **交付物（Deliverables）**：`src/core/crypto/IX509Authority.ts`、`src/core/crypto/PkiX509Authority.ts`、`electron/pkiX509.cjs`、Electron IPC 接线、与 `pkiEngine.ts` 共存适配器、EN/ZH 诊断文案（含 `WEBCRYPTO_ED25519_UNSUPPORTED`）与 OpenSSL/标准向量单测。
+- **修改范围（Scope）**：`package.json`, `package-lock.json`, `src/core/crypto/IX509Authority.ts`, `src/core/crypto/PkiX509Authority.ts`, `electron/pkiX509.cjs`, `electron/preload.cjs`, `electron/main.cjs`, `src/types/electronApi.d.ts`, `src/engine/pkiEngine.ts`, `src/i18n/*`, `tests/unit/*`。
+- **验收标准（Acceptance）**：`QA-CORE-OOP` 通过；导出的 PEM 证书链可通过 Node `crypto.X509Certificate` 与标准链式验签，篡改任一字节验签必败；严格模式遵从 RFC 9525 要求 SAN 匹配（拒绝纯 CN 回退）；实测 Vite 6 生产 gzip 体积增量与 `reflect-metadata` 初始化正常。
 - **测试方法（Test）**：`npm run check` + Node `X509Certificate` 真解析与篡改拒签单测。
 - **失败条件（Fail）**：导出伪造 JSON 证书或忽略日期/SAN/签名校验。
 - **回滚方案（Rollback）**：`git revert <commit>`（保留兼容适配接口）。

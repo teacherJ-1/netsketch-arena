@@ -54,8 +54,10 @@
    在严格执行 `asia-east1` Tier 1、五道硬控制、隔离未核实 `HK$2,000+` 赠金与切分 v7 商业月费 OPEX 的前提下，`HK$1,000` 调试模型在理论精算上可行，但**在 `COST-V01`～`V08` 与真实账单导出前一律保持 `DESIGNED / UNVERIFIED` 成本模型属性**。
 9. **Live Cyber Range 的安全边界是否足够明确？**  
    架构与权限模型已彻底闭合（含 `H-R2` 修复后的 `cp-audit-signer` / `cp-audit-writer` / `cp-checkpoint-writer` 严格三权分离与预发门禁先于公开放量），但全部 26 项安全测试尚未实跑，受 `MS-118` 绝对阻断。
-10. **是否具备启动 v3.0.0 实施阶段的条件？**  
-    **在独立审查方复核通过本 `H-R2` 修订且项目负责人明确批准解锁 `GATE-01-APPROVAL` 后，具备以有条件方式启动 v3.0.0 本地阶段（`MS-004`～`MS-040`，`HK$0` 云费）的完整工程准入条件**；本轮 `H-R2` 仍保持未解锁态。
+10. **是否具备启动 v3.0.0 实施阶段的条件？（三维度统一状态）**  
+    - **总门禁状态**：项目负责人已于 2026-12-28 正式批准 **`GATE-01-APPROVAL`**（接受 Codex 对 `e113b59` 的 `CONDITIONAL PASS`），正式关闭 `GATE-01` 架构规划审查，有条件解锁 **v3.0.0 本地工程实施（云端开销严格保持 `HK$0`，全 200 阶段维持单步 Hard Stop）**；
+    - **微阶段交付状态**：`MS-001`～`003` 文档成果已接纳；`MS-004`（`ADR-007`）已完成小范围勘误待最终签收（`SUBMITTED`）；`MS-005`～`MS-200`（含 `MS-013`）均为 `PLANNED / NOT STARTED`，须逐一获单独批准后启动；
+    - **技术能力成熟度**：v3–v7 全部技术架构与工程/产品验证仍严格处于 **`DESIGNED / UNVERIFIED (NOT EXECUTED)`**（新增业务代码 0 行）。
 
 ---
 
@@ -63,7 +65,7 @@
 
 | 优先级 | 编号 | 未解决问题 | 责任阶段 / 阻塞范围 | 关闭判据 |
 | :---: | :--- | :--- | :--- | :--- |
-| **`P0`** | `OPEN-01` | 仓库现存 `electron@34.5.8` / `vitest@2.1.9` 等 14 项 `npm audit` 受影响包告警条目（4 Crit / 4 High / 6 Mod）、两处 `'unsafe-eval'` CSP（`appProtocol.cjs:23` + `lanNodeBridge.cjs:43`）、4 项 P0 缺陷、1 组运行时值循环 + 6 组类型环、11 单例与跨层状态耦合 | `MS-013` ～ `MS-020`（阻塞 `MS-058`） | `MS-020` 实跑全绿、0 High/Crit 受影响包告警、`electron/` 0 `'unsafe-eval'`、0 运行时/静态环、0 状态串污染 |
+| **`P0`** | `OPEN-01` | 仓库现存 `electron@34.5.8` / `vitest@2.1.9` 等 14 项 `npm audit` 受影响包告警条目（4 Crit / 4 High / 6 Mod）、两处 `'unsafe-eval'` CSP（`appProtocol.cjs:23` 归 `MS-013` + `lanNodeBridge.cjs:43` 归 `MS-019`；**已登记功能回归风险**：独立 Chromium 156 离线实测显示仅移除 `lanNodeBridge.cjs` `'unsafe-eval'` 会导致 `electron/lanNodePage.cjs:40` 普通节点初始化由 `3/3` 跌至 `0/3`，须在 `MS-019` 同步改造 `lanNodePage.cjs` 并做真实浏览器回归，不阻塞 `MS-013`**）、4 项 P0 缺陷、1 组运行时值循环 + 6 组类型环、11 单例与跨层状态耦合 | `MS-013` ～ `MS-020`（阻塞 `MS-058`） | `MS-020` 实跑全绿、0 High/Crit 受影响包告警、`electron/` 0 `'unsafe-eval'`、真实浏览器 LAN 节点初始化回归全绿、0 运行时/静态环、0 状态串污染 |
 | **`P0`** | `OPEN-02` | `SEC-V01` ～ `SEC-V26` 全部 26 项 Live Cyber Range 安全边界与 `PoC-01/02` 尚未在真实 GCP 实测 | `MS-117` ～ `MS-118`（**绝对阻塞 `MS-119`–`125`**） | 26/26 实机渗透、抓包、nft 计数与 `cp-checkpoint-writer`/`cp-reaper-sa` 负向拒绝全绿 |
 | **`P0`** | `OPEN-03` | `CLOUD-V01` ～ `CLOUD-V18` 认证/CSRF/Socket 恢复重验/双命名库真实计费/Allowlist 脱敏尚未实测 | `MS-059` ～ `MS-080`（阻塞 v4 封板） | 18/18 集成与云端实测通过并归档账单 |
 | **`P0`** | `OPEN-04` | `HK$2,000+` 赠金余额/有效期/适用 SKU 未核实；`COST-V01`～`V08` 五道真实止损机制未在沙箱实测 | `MS-078` 前 & `MS-116`（阻塞一切云部署） | 只读 Billing 核实快照 + `COST-V01`～`V08` 实测通过 |
@@ -74,8 +76,6 @@
 | **`P1`** | `OPEN-09` | 企业离线私有化 PostgreSQL + MinIO 适配器、CAS/ACID 与 Object-Lock 语义对齐及迁移恢复工程量（问题 G） | `MS-060` 预留接口 → `MS-163`（按滚动规划评估是否拆独立支线） | 通过全套 `IRepository`/CAS/WORM 契约回归与离线恢复演练 |
 | **`P1`** | `OPEN-10` | v3.0 专业安全用户价值验证（8h 自动化 Soak Test + 首轮精英安全团队试用与复训率校准） | `MS-040`（v3 双重封板门禁） | 8h Soak Test 0 崩溃 + 首轮企业安全团队真实试用复盘报告 |
 | **`P2`** | `OPEN-11` | Kata Containers / Firecracker（需 GCE N2/C3 嵌套虚拟化）与 Confidential VM 硬件证明维持远期候选 | v6/v7 之后按需评估 | 客户提出明确强隔离/硬件证明需求并获批专项预算 |
-
----
 
 ---
 

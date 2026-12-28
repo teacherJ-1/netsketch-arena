@@ -4,7 +4,7 @@
 - **Decision ID**: `DEC-CRYPTO-01`（`MS-004` · `v3.0.0` · 面向 `MS-031` 与 `MS-033` 的密码学标准库冻结）
 - **遵循宪章（Governing Charter）**: [AGENTS.md](../../../AGENTS.md) · [BLUEPRINT_V3_V7.md](../../BLUEPRINT_V3_V7.md) · [ROADMAP_V3_V7_200_MICROSTAGES.md](../../ROADMAP_V3_V7_200_MICROSTAGES.md) · [ADR-001](./ADR-001-monorepo-oop-boundaries.md)
 - **目标受众与定位护栏**: 严格服务 `P0` 精英红蓝紫队攻防人员与企业安全教官——证书链与令牌必须可被 OpenSSL、Wireshark、浏览器与外部标准 JWT 工具实测互操作，严禁使用字符串拼接或弱哈希冒充标准密码学能力。
-- **调研日期（Survey Date）**: 2026-12-28（只读核查实况：Node `v24.18.0` · npm `11.16.0` · 仓库 `v2.0.0` · 0 业务代码改动 · 0 云端开销）
+- **调研日期（Survey Date）**: 2026-12-28（含基于 Codex 独立复核 `0b5a797` 的精确 19 包依赖树、API 行为、RFC 9525 与 JWT 必需声明勘误；只读核查实况：Node `v24.18.0` · npm `11.16.0` · 仓库 `v2.0.0` · 0 业务代码改动 · 0 云端开销）
 
 ---
 
@@ -61,8 +61,8 @@
 | **算法覆盖（ECDSA / Ed25519 / RSA）** | ECDSA（P-256/P-384/P-521）、Ed25519/Ed448、RSA-PSS、RSASSA-PKCS1-v1_5、PQ ASN.1 schema（依赖宿主 WebCrypto 能力） | ECDSA、RSA-PSS、RSASSA-PKCS1-v1_5、Ed25519（底层手写算法 OID 较繁琐） | 以 RSA/SHA 为主，纯 JS 慢速实现；Ed25519/现代 WebCrypto 集成差 |
 | **X.509 v3 扩展与 CRL** | 一等支持 `X509CertificateGenerator`、`X509ChainBuilder`、`X509Crl`、`BasicConstraints`、`KeyUsages`、`EKU`、`SAN`（DNS/IP/URI/Email） | 全覆盖，但构造与校验代码量约为主方案 `3×–5×` | 覆盖基础 X.509 v3，但 ASN.1/PEM 解析器漏洞频发 |
 | **安全与 CVE 记录** | 密码学计算全部下沉至平台原生 WebCrypto（BoringSSL/OpenSSL），无自研大数运算侧信道风险 | 同左（底层原生 WebCrypto） | 严重历史与近期漏洞记录：RSA 伪签、原型污染、`CVE-2025-12816`（ASN.1 校验器失同步）、PEM ReDoS；**不适合解析不可信证书输入** |
-| **包体积（npm 解包）与 Tree-Shaking** | 本包 **`183.2 kB`**；含全部 15 个传递依赖（含 `asn1js`、`tsyringe`、`reflect-metadata`、`@peculiar/asn1-*` 等）解包总计约 **`1.47 MB`**（含 `.d.ts`/源码映射）；ESM 支持按需打包，**生产 Vite 6 gzip 实际增量标记 `UNVERIFIED`（待 `MS-033` 实测）** | 本包 `925.7 kB` + `asn1js` `228.4 kB` + 传递依赖约 `1.3 MB` 解包；ESM | **`1.79 MB`** 单体 CJS，几乎无法有效 Tree-Shaking |
-| **工程接入注意点** | 必须显式安装 `@peculiar/asn1-schema@^3.0.0` 与 `reflect-metadata@^0.2.2`，并在模块入口顶部执行 `import 'reflect-metadata'`；`X509Certificate.verify()` 仅验签名，完整 RFC 5280/6125 路径与 Pinning 校验由 `PkiX509Authority` 编排 | 零 `reflect-metadata` / `tsyringe` 全局元数据依赖 | 需额外 CJS 兼容与高频 CVE 补丁维护负担 |
+| **包体积（npm 解包）与 Tree-Shaking** | 本包 **`183,162 B`**；含直接/对等及传递依赖（排除 `jose` 共 18 包）解包精确为 **`1,404,752 Bytes`**（含 `jose` 全 19 包共 **`1,630,844 Bytes`**，含 `.d.ts`/源码映射）；独立仓外 Vite `6.4.6` 最小验证样例产出 `224.75 kB` JS / `62.96 kB` gzip 且 `npm audit` 为 `0` 项；**正式仓库生产打包体积增量仍标记 `UNVERIFIED`（待 `MS-033` 实测）** | 本包 `925.7 kB` + `asn1js` `228.4 kB` + 传递依赖约 `1.3 MB` 解包；ESM | **`1.79 MB`** 单体 CJS，几乎无法有效 Tree-Shaking |
+| **工程接入注意点** | 必须显式安装 `@peculiar/asn1-schema@^3.3.0`（其 `peerDependencies` 拉入 `asn1js@^4.0.0`）与 `reflect-metadata@^0.2.2`，并在入口顶部执行 `import 'reflect-metadata'`；**`X509Certificate.verify()` 默认同时校验密码学签名与当前系统时间有效期**（传入 `{ signatureOnly: true }` 可跳过系统时间检查以支持演练虚拟时钟）；完整多跳 RFC 5280 路径约束、**RFC 9525** 严格 SAN 服务身份校验与 SPKI Pinning 由 `PkiX509Authority` 编排 | 零 `reflect-metadata` / `tsyringe` 全局元数据依赖 | 需额外 CJS 兼容与高频 CVE 补丁维护负担 |
 
 ### 4.2 JWT / JOSE 候选库客观对比
 
@@ -74,19 +74,32 @@
 | **算法与安全防线** | 完整 RFC 7515–7519（`ES256`/`EdDSA`/`RS256`/`PS256`/`HS256`、`JWE`、`JWKS`）；`jwtVerify` **无条件拒绝 `alg: "none"`**，支持强制 `algorithms` 白名单与密钥类型绑定（天然免疫 `RS256→HS256` 混淆） | 依赖调用方手动配置防误用，历史上多次因未锁 `algorithms` 引发 `alg:none` 与密钥混淆漏洞；无原生 `JWE`/Browser 支持 |
 | **攻防演练适配能力** | 内置独立 `UnsecuredJWT` 类用于受控靶场显式构造/解码 `alg:none` 样本，可与严格 `jwtVerify` 形成清晰的“生产级安全验证 vs 显式漏洞靶机”物理代码隔离 | 缺乏独立 `UnsecuredJWT` 安全隔离原语 |
 
-### 4.3 传递依赖许可证全量合规核验（2026-12-28 实时 `npm view`）
+### 4.3 全量解析依赖树与许可证合规核验（2026-12-28 精确锁解析 · 共 19 包 = 4 直接 + 15 传递）
 
-| 依赖包（选定组合） | 核查版本 | 许可证 | 解包体积 | 与 `AGPL-3.0-only` & 未来商业双许可兼容性 |
-| :--- | :---: | :---: | :---: | :---: |
-| `@peculiar/x509` | `3.1.0` | `MIT` | `183.2 kB` | 兼容 |
-| `@peculiar/asn1-schema`（peer） | `3.3.0` | `MIT` | `56.3 kB` | 兼容 |
-| `@peculiar/asn1-x509` / `-cms` / `-csr` / `-ecc` / `-rsa` / `-pkcs9` / `-post-quantum` | `3.3.0` | `MIT` | `299.5 kB`（7 包合计） | 兼容 |
-| `@peculiar/utils` / `pvtsutils` / `pvutils` | `4.2.0` / `1.3.6` / `2.0.0` | `MIT` | `186.1 kB`（3 包合计） | 兼容 |
-| `asn1js` | `4.1.0` | `BSD-3-Clause` | `228.4 kB` | 兼容 |
-| `tsyringe` | `4.10.0` | `MIT` | `148.6 kB` | 兼容 |
-| `reflect-metadata` | `0.2.2` | `Apache-2.0` | `241.2 kB` | 兼容（FSF 确认 Apache-2.0 单向兼容 GPLv3/AGPLv3 且商业友好） |
-| `tslib` | `2.9.1` | `0BSD` | `92.1 kB` | 兼容 |
-| `jose` | `6.3.1` | `MIT` | `226.1 kB` | 兼容（0 传递依赖） |
+经实时递归解析 npm 注册表元数据并与独立锁文件核对（已剔除实际不在依赖树中的 `pvtsutils`/`pvutils`，补齐 4 个传递 ASN.1 包，校准 `tslib@1.14.1` 精确版本）：
+
+| 依赖包（选定组合） | 层级 | 解析版本 | 许可证 | 精确解包体积（Bytes） | 引入路径与合规说明 |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| `@peculiar/x509` | 直接 | `3.1.0` | `MIT` | `183,162` | Root；兼容 `AGPL-3.0-only` 与商业双许可 |
+| `@peculiar/asn1-schema` | 直接（peer） | `3.3.0` | `MIT` | `56,343` | Root（`@peculiar/x509` 必填 `peerDependencies`） |
+| `reflect-metadata` | 直接 | `0.2.2` | `Apache-2.0` | `241,158` | Root（FSF 确认 Apache-2.0 单向兼容 GPLv3/AGPLv3 且商业友好） |
+| `jose` | 直接 | `6.3.1` | `MIT` | `226,092` | Root（**`0` 传递依赖**） |
+| `asn1js` | 传递（peer） | `4.1.0` | `BSD-3-Clause` | `228,405` | `@peculiar/asn1-schema@3.3.0` `peerDependencies`（npm 7+ 自动安装） |
+| `@peculiar/asn1-asym-key` | 传递 | `3.3.0` | `MIT` | `11,875` | `@peculiar/asn1-x509-post-quantum@3.3.0` |
+| `@peculiar/asn1-cms` | 传递 | `3.3.0` | `MIT` | `69,439` | `@peculiar/x509` / `-pkcs9` / `-pfx` |
+| `@peculiar/asn1-csr` | 传递 | `3.3.0` | `MIT` | `10,607` | `@peculiar/x509@3.1.0` |
+| `@peculiar/asn1-ecc` | 传递 | `3.3.0` | `MIT` | `22,822` | `@peculiar/x509@3.1.0` |
+| `@peculiar/asn1-pfx` | 传递 | `3.3.0` | `MIT` | `25,094` | `@peculiar/asn1-pkcs9@3.3.0` |
+| `@peculiar/asn1-pkcs8` | 传递 | `3.3.0` | `MIT` | `9,329` | `@peculiar/asn1-pfx` / `-pkcs9` / `-asym-key` |
+| `@peculiar/asn1-pkcs9` | 传递 | `3.3.0` | `MIT` | `35,261` | `@peculiar/x509@3.1.0` |
+| `@peculiar/asn1-rsa` | 传递 | `3.3.0` | `MIT` | `31,269` | `@peculiar/x509` / `-pfx` |
+| `@peculiar/asn1-x509` | 传递 | `3.3.0` | `MIT` | `112,838` | `@peculiar/x509` 等多包共享 |
+| `@peculiar/asn1-x509-attr` | 传递 | `3.3.0` | `MIT` | `40,136` | `@peculiar/asn1-cms` / `-pkcs9` |
+| `@peculiar/asn1-x509-post-quantum` | 传递 | `3.3.0` | `MIT` | `17,809` | `@peculiar/x509@3.1.0` |
+| `@peculiar/utils` | 传递 | `4.2.0` | `MIT` | `126,667` | `@peculiar/x509` / `-asn1-x509` / `-asn1-schema` |
+| `tsyringe` | 传递 | `4.10.0` | `MIT` | `148,573` | `@peculiar/x509@3.1.0` |
+| `tslib` | 传递 | `1.14.1` | `0BSD` | `33,965` | `tsyringe@4.10.0`（范围 `^1.14.1` 精确解析） |
+| **合计（19 包：4 直接 + 15 传递）** | — | — | **`MIT: 16` / `BSD-3-Clause: 1` / `Apache-2.0: 1` / `0BSD: 1`** | **`1,630,844 B`**（排除 `jose`：**`1,404,752 B`**） | **19/19 全部为宽松许可，与 `AGPL-3.0-only` 及未来商业双许可无冲突** |
 
 ---
 
@@ -99,12 +112,12 @@
    - 领域层不直接裸调第三方 SDK，在 `src/core/crypto/` 定义清晰接口与适配器（均属 `DESIGNED`，待 `MS-031`/`MS-033` 实施）：
      - **`IX509Authority`（实现：`PkiX509Authority` + 桌面桥接 `electron/pkiX509.cjs`）**：
        - 覆盖算法：**`ECDSA P-256`（默认首选，全浏览器与 Electron 34+ 100% 原生兼容）**、**`Ed25519`**、**`RSA-PSS` / `RSASSA-PKCS1-v1_5`**；
-       - 完整 RFC 5280 / RFC 6125 验证链路：密码学签名验证 + 有效期（允许演练注入可控虚拟时钟 `atDate`，不取代标准日期解析）+ `BasicConstraints`（CA 标记与 `pathLenConstraint`）+ `KeyUsage`（`keyCertSign`/`digitalSignature`）+ `ExtendedKeyUsage`（`serverAuth`/`clientAuth`）+ `SAN` 优先于已废弃 `CN` 的主机名/IP 精确及单级通配符匹配 + `X509Crl` 吊销校验 + SPKI SHA-256 Certificate Pinning；
+       - 完整 **RFC 5280 + RFC 9525**（正式取代 RFC 6125）验证链路：利用 `X509Certificate.verify()`（默认同时验证签名与当前系统有效期；演练注入可控虚拟时钟 `atDate` 时传 `{ signatureOnly: true }` 并显式执行确定性 `notBefore <= atDate <= notAfter` 判定）+ `BasicConstraints`（CA 标记与 `pathLenConstraint`）+ `KeyUsage`（`keyCertSign`/`digitalSignature`）+ `ExtendedKeyUsage`（`serverAuth`/`clientAuth`）+ **RFC 9525 现代严格服务身份模式（强制校验 `SAN` 中的 `dNSName`/`iPAddress`/`SRV-ID`/`URI-ID`，禁止回退到已废除的 `Subject CN`；旧版 `CN` 回退仅限显式兼容旧存档 `LEGACY_METADATA_CERT` 或显式开启的兼容演练模式）** + `X509Crl` 吊销校验 + SPKI SHA-256 Certificate Pinning；
        - **互操作黄金测试标准（`MS-033` 强制验收）**：签发的 PEM 证书链必须通过 Node 原生 `crypto.X509Certificate`（`verify()` / `checkHost()` / `checkIssued()`）独立复验，且篡改证书任意 1 字节验签必败；
        - 与旧版 `src/engine/pkiEngine.ts` 保持平滑 Adapter 共存（不破坏既有拓扑存档反序列化，旧档标记 `LEGACY_METADATA_CERT`，新档生成标准 PEM 链）。
      - **`IJwtLabEngine`（实现：`JwtLabService`，`MS-031`）**：
        - **严格双通道隔离**：
-         1. **标准安全验签通道（Hardened Default）**：永远强制调用 `jose.jwtVerify(token, key, { algorithms: pinnedAlgorithms, issuer, audience })`，强制拒绝 `alg: "none"` 与跨算法密钥混淆；
+         1. **标准安全验签通道（Hardened Default）**：强制调用 `jose.jwtVerify(token, key, { algorithms: pinnedAlgorithms, issuer, audience, requiredClaims, maxTokenAge, clockTolerance })`，其中：① 明确按令牌类别强制必需声明 **`requiredClaims`**（如访问令牌必填 `['exp', 'iat', 'sub', 'jti']`，配合 `issuer`/`audience` 覆盖全部核心声明）；② 强制令牌有效期与新鲜度策略 **`maxTokenAge`**（如 Access Token `<= 15m`，对齐 `ADR-002`）及有界时钟偏斜 **`clockTolerance`**（如 `<= 30s`）；③ 强制校验 `exp`/`nbf` 边界与高权令牌 `jti` 防重放检查；④ 无条件拒绝 `alg: "none"` 与跨算法密钥混淆；
          2. **显式靶机缺陷演练通道（Opt-In Vulnerable Target ONLY）**：仅当靶机 `HostNode` 显式开启具名漏洞开关（`allowAlgNone`、`allowRs256Hs256Confusion`、`weakHmacSecret`、`skipExpCheck`、`vulnerableKidLookup`）时激活，使用 `jose.UnsecuredJWT`（构造/解析标准 `alg: "none"` 载荷）与受限演练验证器重现真实红蓝对抗攻击面，并在 Trace 中准确记录命中的漏洞成因（如 `JWT_ALG_NONE_BYPASS`、`JWT_KEY_CONFUSION_RS256_HS256`、`JWT_WEAK_HMAC_CRACKED`）；**此演练通道严禁被 `@netsketch/auth-kit` 或任何控制面代码导入（通过 ESLint `no-restricted-imports` 锁死）**；
        - 普通 HTTP 会话令牌（非 JWT 场景）同步于 `MS-031` 从 32-bit FNV-1a 升级为 `crypto.getRandomValues` 生成的 128-bit CSPRNG 令牌。
 3. **Ed25519 跨运行时兼容与防静默降级策略**：
@@ -121,11 +134,11 @@
 
 ## 6. 决策依据（Authoritative Evidence & References）
 
-1. **实时 npm 注册表元数据取证（2026-12-28 只读 `npm view`）**：验证 `@peculiar/x509@3.1.0`、`jose@6.3.1`、`node-forge@1.5.0`、`pkijs@4.0.1`、`jsonwebtoken@9.0.3` 及全部 15 个传递依赖的精确版本、许可证、`engines`、`dependencies`/`peerDependencies` 与解包大小。
-2. **本机 Node `v24.18.0` WebCrypto 只读实测（`TESTED`）**：直接运行 `globalThis.crypto.subtle.generateKey` 验证 `ECDSA P-256`、`RSASSA-PKCS1-v1_5`、`RSA-PSS`、`Ed25519`、`HMAC SHA-256` 全部原生 `SUPPORTED`。
+1. **精确 19 包 npm 注册表递归解析与独立复核（2026-12-28）**：核验 `@peculiar/x509@3.1.0`、`@peculiar/asn1-schema@3.3.0`、`reflect-metadata@0.2.2`、`jose@6.3.1` 与全部 15 个传递依赖（含 `asn1js@4.1.0` 对等依赖与 `tslib@1.14.1`）的精确版本、许可证与字节级解包体积（`1,630,844 B` / 排除 `jose` `1,404,752 B`）；对照淘汰候选 `node-forge@1.5.0`、`jsonwebtoken@9.0.3` 及一级回退 `pkijs@4.0.1`。
+2. **多运行时 WebCrypto 能力实测**：本机 Node `v24.18.0` 只读探针（5 算法全 `SUPPORTED`），叠加独立技术审查方（Codex）在仓外隔离环境对 Node `24.22.3`、Electron `34.5.8` 主进程（`Ed25519` 支持伴实验提示）vs 渲染进程 Chromium `132`（`Ed25519` 原生不支持）、Chromium `156`（`Ed25519` 支持）及 Vite `6.4.6` 样例构建（`224.75 kB` JS / `62.96 kB` gzip、`npm audit` 0 项）的实测交叉印证。
 3. **官方规范与上游文档**：
-   - IETF RFC 5280（X.509 PKI Certificate and CRL Profile）、RFC 6125（TLS Hostname Verification）、RFC 7515–7519（JWS/JWE/JWK/JWA/JWT）；
-   - PeculiarVentures `@peculiar/x509` 官方文档、`panva/jose` v6 官方文档、Chrome Platform Status（Chromium 137 原生 WebCrypto Ed25519 发布基线）及公开 CVE 记录（`node-forge` `CVE-2025-12816` 等）。
+   - IETF RFC 5280（X.509 PKI Certificate and CRL Profile）、**RFC 9525（Service Identity in TLS，正式取代 RFC 6125）**、RFC 7515–7519（JWS/JWE/JWK/JWA/JWT）；
+   - PeculiarVentures `@peculiar/x509` 官方文档（含 `X509Certificate.verify()` 默认签名+有效期校验及 `signatureOnly` 参数）、`panva/jose` v6 官方文档（含 `jwtVerify` `requiredClaims`/`maxTokenAge`/`clockTolerance` 与 `UnsecuredJWT`）、Chrome Platform Status（Chromium 137 原生 WebCrypto Ed25519 发布基线）及公开 CVE 记录（`node-forge` `CVE-2025-12816` 等）。
 4. **现网代码白盒核查**：[src/engine/pkiEngine.ts](../../../src/engine/pkiEngine.ts)、[src/engine/pipeline/httpServiceHandler.ts](../../../src/engine/pipeline/httpServiceHandler.ts)、[src/core/crypto/CryptoRuntime.ts](../../../src/core/crypto/CryptoRuntime.ts)、[electron/cryptoSignatures.cjs](../../../electron/cryptoSignatures.cjs) 与 [tsconfig.json](../../../tsconfig.json)。
 
 ---
@@ -136,22 +149,21 @@
 | :---: | :--- | :--- | :---: |
 | **`RISK-ADR007-01`** | `@peculiar/x509` 依赖 `reflect-metadata` + `tsyringe`，在 Vite 6 生产拆包、Web Worker 或 Vitest jsdom 环境下可能因加载顺序或 Tree-Shaking 引发元数据缺失异常 | 在入口模块顶部强制单点引入 `reflect-metadata` 并在 `MS-033` 实跑 Vite 生产构建 + Vitest + Electron E2E 验证；若阻塞则按第 5.4 节无缝回退至 `pkijs@4.0.1` | `MS-033` |
 | **`RISK-ADR007-02`** | 现行 `electron@34.5.8`（Chromium 132）Renderer 缺乏原生 WebCrypto `Ed25519` | `MS-013` 升级 Electron 安全版本至 Chromium 137+；同时 `MS-033` 落盘 `electron/pkiX509.cjs` 主进程桥接与启动能力探针（严禁静默降级） | `MS-013`, `MS-033` |
-| **`RISK-ADR007-03`** | `@peculiar/x509` 传递树解包约 `1.47 MB`，若未做好动态导入可能增大主首屏 Bundle 体积 | 将 X.509 签发/解析与 PKI 沙盒工作区纳入按需懒加载 chunk，并在 `MS-033` 实测生产 gzip 增量（设定警戒线 `≤ 120 kB gzip`） | `MS-033` |
+| **`RISK-ADR007-03`** | `@peculiar/x509` 完整传递树解包精确为 `1,404,752 Bytes`（含 `jose` 共 `1,630,844 Bytes`），若未做好动态导入可能增大主首屏 Bundle 体积 | 将 X.509 签发/解析与 PKI 沙盒工作区纳入按需懒加载 chunk，并在 `MS-033` 实测正式仓库生产 gzip 增量（设定警戒线 `≤ 120 kB gzip`；参考独立仓外最小样例实测 `62.96 kB gzip`） | `MS-033` |
 | **`RISK-ADR007-04`** | JWT 漏洞靶机（`alg:none`、密钥混淆）逻辑若被误用于生产身份验证将造成严重认证绕过 | 将靶机漏洞验证隔离于独立 `JwtLabService`，用 ESLint `no-restricted-imports` 锁死 `@netsketch/auth-kit` 与控制面严禁导入该模块，并在 `MS-031` 编写负向阻断单测 | `MS-031`, `MS-042` |
 
 ---
 
 ## 8. 验证状态（Strict Five-Tier Maturity Declaration）
 
-- **整体架构决策状态**：**`DESIGNED / UNVERIFIED`**（本次 `MS-004` 严格限定为调研与文档沉淀，**尚未安装任何新依赖、尚未修改 `package.json` 或业务源码**）。
-- **已实际执行的只读核验（`TESTED · READ-ONLY`）**：
-  - 实时 `npm view` 注册表版本/依赖/许可证/解包体积核查（2026-12-28）；
-  - 本机 Node `v24.18.0` `globalThis.crypto.subtle` 五类算法原生能力探针（全通过）；
-  - 现行源码白盒核查（`pkiEngine.ts`、`httpServiceHandler.ts`、`CryptoRuntime.ts`、`tsconfig.json`）。
-- **尚未执行的工程验证（`NOT EXECUTED`）**：
-  - `npm install` 后 Vite 6 生产打包体积（gzip）与 `reflect-metadata` Tree-Shaking 实测（待 `MS-033`）；
-  - 真实 PEM 证书链与 Node `crypto.X509Certificate` / OpenSSL 互操作及篡改拒签单测（待 `MS-033`）；
-  - `jose` 标准向量验签、弱密钥/无签名显式靶机缺陷开关与负向隔离测试（待 `MS-031`）；
+- **整体架构决策与工程集成成熟度**：**`DESIGNED / UNVERIFIED`**（本次 `MS-004` 严格限定为调研与文档沉淀，**尚未在主仓库安装任何新依赖、尚未修改 `package.json` 或业务源码**）。
+- **已实际执行的验证（严格区分范围）**：
+  - **`TESTED · READ-ONLY`（主仓外/只读取证）**：19 包精确递归依赖解析与字节/许可证核查（2026-12-28）；本机 Node `v24.18.0` `globalThis.crypto.subtle` 五类算法能力探针；现行仓库白盒代码核查；
+  - **`EXTERNAL SMOKE VERIFIED (OUT-OF-REPO · Codex)`**：仓外独立样例实测 `Node 24.22.3` / `Electron 34.5.8` 主进程 vs Chromium `132` 渲染进程 / Chromium `156` 的 `ECDSA P-256` & `Ed25519` 兼容矩阵、Vite `6.4.6` 构建（`224.75 kB` JS / `62.96 kB` gzip）与候选 19 包 `npm audit` `0` 项。
+- **尚未执行的正式仓库工程验证（`NOT EXECUTED`）**：
+  - 正式仓库 `npm install` 后生产打包体积增量与 `reflect-metadata` Tree-Shaking 实测（待 `MS-033`）；
+  - 完整多跳 Root → Intermediate → Leaf PEM 证书链、RFC 9525 严格 SAN 校验、Electron IPC 主进程桥接与 Node `crypto.X509Certificate` / OpenSSL 互操作单测（待 `MS-033`）；
+  - `JwtLabService` 标准通道（`requiredClaims`/`maxTokenAge`/`clockTolerance`）、显式靶机缺陷开关与 ESLint 隔离负向单测（待 `MS-031`）；
   - 升级后 Electron Renderer 原生 WebCrypto `Ed25519` 实机验证（待 `MS-013` + `MS-033`）。
 
 ---
