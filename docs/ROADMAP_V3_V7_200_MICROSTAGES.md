@@ -6,7 +6,7 @@
 - **规模与编号原则**: 严格保留原 **5 大版本代际（v3.0.0 ～ v7.0.0）× 精确 200 个微阶段（`MS-001` ～ `MS-200`）** 编号不变；所有因 `GATE-01-A`～`E` 审查发现的安全前置、架构边界、成本事实与检测标准偏差，均已在下方《变更记录》逐条登记并在对应微阶段内修正。
 - **三维度独立状态声明（Three-Dimension Honest Status · 严禁混淆）**：
   - **1. 总门禁状态（`GATE-01-APPROVAL`）**：已于 2026-12-28 获项目负责人正式批准（基于 Codex 对 `e113b59` 的 `CONDITIONAL PASS`），有条件解锁 **v3.0.0 本地工程（云端开销严格 `HK$0`，全 200 阶段维持单步 Hard Stop）**。
-  - **2. 微阶段交付状态**：`MS-001` ～ `MS-003` 经 `GATE-01` 修订后的文档成果已被项目负责人接纳（`ACCEPTED · DOC-ONLY`）；**`MS-004`（`ADR-007`）文档与勘误已提交，当前状态为 `SUBMITTED (PENDING FINAL ACCEPTANCE)`**；**`MS-005` ～ `MS-200`（含 `MS-013`）全部处于 `PLANNED / NOT STARTED`**。
+  - **2. 微阶段交付状态**：`MS-001` ～ `MS-003` 已接纳（`ACCEPTED · DOC-ONLY`）；**`MS-004`（`ADR-007`）已于 2026-12-28 经 Codex `PASS` 复核并获项目负责人正式签收（`ACCEPTED · DOC-ONLY`）**；`MS-013` 已获单步授权执行中（待交付验收），其余微阶段处于 `PLANNED / NOT STARTED`。
   - **3. 技术能力成熟度**：v3～v7 全部新增业务代码量 = **0 行**，相关技术架构与全部 66 项验证（`SEC-V01`～`V26`、`CLOUD-V01`～`V18`、`TRAIN-V01`～`V14`、`COST-V01`～`V08`）及 12 项产品指标仍严格处于 **`DESIGNED / UNVERIFIED (NOT EXECUTED)`**。
 
 ---
@@ -109,7 +109,7 @@
 - **测试方法（Test）**：核查官方包文档、许可证与 Node 24/WebCrypto 兼容性证据。
 - **失败条件（Fail）**：选用已停维护或与 AGPL/MIT 许可证冲突的库，或未核实浏览器兼容。
 - **回滚方案（Rollback）**：修改 ADR 文档，不触及源码。
-- **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`SUBMITTED (PENDING FINAL ACCEPTANCE · ADR-007 ERRATA)`
+- **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`ACCEPTED (DOC-ONLY · 2026-12-28)`
 
 #### `MS-005` · `[v3.0.0]` · 调研真终端、手绘原语与高密度图表组件（`ADR-008`） `[Low]`
 - **目标（Goal）**：调研 `@xterm/xterm`、`roughjs`、`@tanstack/react-table`、`echarts` 的性能边界、Tree-Shaking 与 60 FPS 约束，沉淀 `ADR-008`。
