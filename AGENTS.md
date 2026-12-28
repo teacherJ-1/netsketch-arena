@@ -1,43 +1,46 @@
-# AGENTS.md — NetSketch Arena 工程治理宪章（仅保留执行规则 · Governance Rules Only）
+# AGENTS.md — NetSketch Arena 工程治理宪章（Governance Rules Only · v2.1 GATE-01-H-R2）
 
-> **权威文档层级关系（Zero Duplication · 严禁相互矛盾）**：
-> 1. **本文档（[AGENTS.md](./AGENTS.md)）**：唯一负责**工程治理红线、开发纪律、成熟度标准、验收门禁与人工审批约束**（不重复架构细节）。
-> 2. **[docs/BLUEPRINT_V3_V7.md](./docs/BLUEPRINT_V3_V7.md)**：唯一权威的**产品定位、系统架构、模块边界、技术选型、安全模型、数据模型、云端架构与勘误表**。
+> **权威文档层级关系（Zero Duplication · 严禁跨文档重复实现细节）**：
+> 1. **本文档（[AGENTS.md](./AGENTS.md)）**：唯一负责**产品定位护栏、工程治理原则、安全与成本高阶红线、五级成熟度标准、风险分级审查深度与 Hard Stop 纪律**（具体云架构、IAM 身份名、IP/地址与协议细节一律维护在蓝图与 ADR 中，不在本文重复）。
+> 2. **[docs/BLUEPRINT_V3_V7.md](./docs/BLUEPRINT_V3_V7.md)**：唯一权威的**产品定位与受众矩阵、系统架构、运行时状态归属、七大包边界、安全模型、云端与同步架构、检测工程模型、双重验收标准与勘误表**。
 > 3. **[docs/ROADMAP_V3_V7_200_MICROSTAGES.md](./docs/ROADMAP_V3_V7_200_MICROSTAGES.md)**：唯一权威的**5 代 × 200 微阶段（`MS-001`～`MS-200`）DAG 依赖、15 字段验收规范与实施状态**。
-> 4. **[docs/architecture/ADR/README.md](./docs/architecture/ADR/README.md)**：重大技术决策 10 字段正式记录（ADR）。
-> 5. **[docs/gate-01/GATE_01_FINAL_REPORT.md](./docs/gate-01/GATE_01_FINAL_REPORT.md)**：`GATE-01` 架构复核总裁决与未决风险基线。
+> 4. **[docs/architecture/ADR/README.md](./docs/architecture/ADR/README.md)**：全仓统一编号的 10 字段正式架构决策记录（`ADR-001`～`ADR-020`）。
+> 5. **[docs/gate-01/GATE_01_FINAL_REPORT.md](./docs/gate-01/GATE_01_FINAL_REPORT.md)**：`GATE-01` 架构复核总裁决、未决风险与放行边界。
 
 ---
 
-## 一、务实 OOP 与代码卫生原则（拒绝机械化 OOP）
-- **分层范式分工**：
-  - 领域模型、聚合根、实体、领域服务：采用高质量面向对象设计（聚合根 + 接口 + DI + `IDisposableRuntime`）；
-  - 基础设施（存储/云 API/终端/容器）：通过接口、依赖注入与 Adapter 实现解耦；
-  - UI 层：采用 React 组件组合、Hooks 与声明式状态管理；
-  - 数据转换、协议解析、无状态统计计算：优先使用纯函数；
-  - 跨进程（IPC）与网络通信：严禁共享运行时对象，必须使用带版本的 Zod/DTO 契约；
-  - 配置与静态数据：避免无意义的类封装。
-- **静态质量护栏**：全仓开启 `strict: true` 与 `noUncheckedIndexedAccess: true`（含 `tests/`）；禁止 `any`；ESLint 锁死核心引擎/共享包零反向依赖 UI/React/Store/Electron；单文件接近 300–400 行必须按职责拆分子模块；禁止模块级可变单例破坏多实例/多租户隔离。
+## 一、产品定位与受众不可漂移原则（Product Positioning Guardrail）
+- NetSketch Arena 的**第一优先级目标用户（`P0`）**为专业网络安全公司的高水平红蓝紫队实战人员（Elite Red/Blue/Purple Operators）与企业安全教官，其次为 SOC/安全运营团队与企业安全负责人（`P1`）；高校与入门学习者仅属衍生场景（`P3`），不得主导核心产品设计。
+- 一切架构决策、功能优先级、交互设计、视觉风格（保留手绘美学但强化专业工程工具气质）、专业术语、性能目标及产品验收标准，必须优先服务于专业安全团队的实际需求；**严禁以高校入门教学、低龄化网络科普或简单动画演示作为核心产品验收基准**。
+- 所有专业能力必须具有可追溯的技术依据、明确的实现边界与可复现的验收证据，严格区分仿真能力、真实实现、实验验证与生产能力；具体定位与产品验收指标以 [docs/BLUEPRINT_V3_V7.md](./docs/BLUEPRINT_V3_V7.md) 为准。
 
-## 二、开源现货优先与最小改动共存
-- **Mature OSS First**：优先采用经过生产验证的开源或官方成熟方案（协议、密码学、认证、容器、检测引擎、CI 标准）；自研底层协议或手写轮子为最差选择。
-- **排错与最小改动（Minimal-Delta Coexistence）**：遇到问题先检索官方/社区成熟方案，不轻易魔改成熟技术栈底层参数；两套成熟体系冲突时通过 OOP Adapter/Facade 做最小幅度精修共存。
+## 二、务实 OOP、运行时状态归属与代码卫生
+- **六范式务实分工**：领域模型/聚合根/有状态编排采用 OOP；基础设施通过接口+依赖注入+Adapter 解耦；React UI 采用函数式组件组合与 Hooks；协议解析/数据变换/统计计算优先纯函数；跨进程（IPC）与跨网络通信严禁共享运行时对象，一律使用带 `schemaVersion` 的 Zod/DTO 契约；静态配置与常量使用声明式冻结对象。
+- **状态唯一归属**：网络拓扑与仿真运行时归属独立领域实例，展示/选区/弹窗状态归属 Zustand/React，文件与宿主操作归属 Platform Adapter，翻译文案归属 UI 层；严禁模块级可变单例破坏多实例与多租户隔离。
+- **静态质量护栏**：全仓开启 `strict: true` 与 `noUncheckedIndexedAccess: true`（含 `tests/`）；禁止 `any`；ESLint 锁死核心引擎与共享包零反向依赖 UI/React/Store/Electron；**手写业务源码模块接近 300–400 行须按职责拆分**（自动生成文件、纯声明式静态目录表与总纲规范文档除外）。
 
-## 三、不可逾越的安全与成本红线
-1. **桌面与供应链安全**：Electron 强制 `contextIsolation: true`、`nodeIntegration: false`、`sandbox: true`，CSP 禁止 `'unsafe-eval'`；禁止 `shell: true`（强制参数化 `execFile` + 白名单）；本机凭据走 `safeStorage`（绝不静默降级明文落盘）；新引入依赖零 High/Critical CVE。
-2. **认证、权限与同步边界**：客户端提交的 `teamScope`/`resourceQuota`/`leaseTtlSeconds`/角色声明一律视作**不可信输入**，由服务端依据已验签身份独立计算；普通用户绝不可调用 `emergencyKill`；Web BFF 必须同时配备 CSRF Token + `Origin`/`Referer` + 严格 CORS + Session 轮换；Socket.IO 恢复连接强制 `skipMiddlewares: false` 重验权限；云同步脱敏强制使用 **Schema Allowlist**（禁止黑名单）。
-3. **Live Cyber Range 安全边界**：靶场 VM 必须无公网 IP、无 Cloud NAT、无 PGA、**`--no-service-account --no-scopes`**（Packer 预烘焙镜像），控制面经 Direct VPC Egress 主动发起 mTLS；宿主机双栈 nftables 同时封堵 IPv4 `169.254.169.254` 与 IPv6 `fd20:ce::254`；Range Agent 禁止向用户暴露任意 Docker API；`Control-Plane Attested Audit Record` 仅证明 **Receipt Integrity（绝不等同 Event Authenticity）**，一旦 `AGENT_COMPROMISED` 自动废除该场次成绩；GCS `412` 必须执行 12 步读回主体与 `generation` 校验并通过 `netsketch-audit-db` 6 条不变量事务 CAS；资源删除必须绑定 `cp-reaper-sa` 拆分双角色与归属核验（绝不单凭名称前缀删除）。
-4. **GCP 操作与预算红线**：任何云端写入操作前必跑 `gcloud` 四步协议（叶级 `gcloud help` → 参数核实 → `plan`/`--dry-run` 预演 → 书面授权）；**严禁把未核实的 GCP 赠金当作确定资金**，所有调试上限锁死在已确认 `HK$1,000` 基线内；Budget 告警不是硬上限，必须配套项目级 Service Quotas 与自动清理；严禁在调试期执行不可逆的生产 GCS Bucket Lock。
-5. **生图合规**：遵守 `image-gen-policy`（默认官方 Gemini `gemini-nano-banana-3`、`1K`，全局禁用 `gemini-3-pro-image`）。
+## 三、开源现货优先与最小改动共存
+- **Mature OSS First**：所有协议、密码学、身份认证、容器编排、检测引擎与 CI 报告标准一律优先复用成熟开源/官方现货；自研底层协议或手写轮子为最差选择。
+- **Minimal-Delta Coexistence**：排错优先检索官方/社区成熟方案；成熟体系存在边界摩擦时通过 OOP Adapter/Facade 做最小幅度精修共存，不魔改底层标准实现。
 
-## 四、五级成熟度诚实原则与禁止自我认证
-- 所有报告、代码注释、文档与交付汇报必须严格使用五级标签，**严禁越级或混用**：
-  - `DESIGNED`（仅设计）｜ `IMPLEMENTED`（已写代码）｜ `TESTED`（已过本地单测/模拟集成）｜ `POC-VERIFIED`（已在目标真实环境/容器/云端实测取证）｜ `PRODUCTION-VERIFIED`（已通过生产验收）；未执行项一律标 `UNVERIFIED` / `NOT EXECUTED`。
-- **绝不允许**仅因代码已写、界面渲染、配置存在或单次 ping 失败就宣称功能完成或隔离安全；不允许编造官方文档链接、CLI 参数、价格、版本号或测试结果。
+## 四、高阶安全与成本红线（具体实现规格见蓝图与 `ADR-002`～`ADR-005`）
+1. **桌面与供应链红线**：Electron 强制 `contextIsolation` + `sandbox` + 禁 `nodeIntegration`，CSP 禁止 `'unsafe-eval'`；禁 `shell: true`（强制参数化 `execFile` + 白名单）；本机凭据走 OS 加密存储不降级明文；新引入依赖零 High/Critical CVE。
+2. **零信任入参与最小权限分离红线**：所有客户端提交的身份范围、配额、TTL、难度与权限参数一律视作不可信输入，由服务端独立计算；高危急停能力仅限授权特权通道；认证与会话遵循 Web BFF 防 CSRF/轮换、独立应用令牌家族与恢复连接重验权限；云同步脱敏强制 Schema Allowlist；云端控制面、签名、WORM 写入、审计 Checkpoint 写入、孤儿回收与靶场宿主机严格遵循蓝图与 `ADR-003`/`ADR-004` 定义的最小权限身份分离。
+3. **Live Cyber Range 安全隔离与诚实证据红线**：数据面靶场与控制面绝对分离（零云凭据、零公网外泄、双栈元数据纵深防护、控制面发起 mTLS、禁向用户暴露任意容器运行时 API）；严格区分 **Receipt Integrity** 与 **Event Authenticity**；安全隔离未实测通过前绝不启动真实靶场演练；预发布安全门禁与生产认证锁死必须先于生产公开放量。
+4. **GCP 操作、成本与生图红线**：任何云端写入前必执行 `gcloud` 四步协议（叶级 `gcloud help` → 参数核实 → `plan`/`--dry-run` 预演 → 书面授权）；**严禁将未核实赠金当作确定可用资金**，严格遵守蓝图与 `ADR-005` 确定的调试预算封顶与真实硬配额/自动清理防线（Budget 告警不是硬上限）；调试期严禁执行不可逆生产 WORM Bucket Lock；生图遵守 `image-gen-policy`（默认官方 `gemini-nano-banana-3`/`1K`，全局禁用 `gemini-3-pro-image`）。
 
-## 五、微阶段执行纪律、自动化验收、双语化与 Hard Stop
-1. **严格按 DAG 执行**：遵循 [ROADMAP_V3_V7_200_MICROSTAGES.md](./docs/ROADMAP_V3_V7_200_MICROSTAGES.md) 的前置依赖与硬门禁（如 `GATE-01-APPROVAL`、`MS-078`、`MS-116`、`MS-118` 未全绿绝不抢跑下游）。
-2. **自动化验收与 7 条 DoD**：每个微阶段必须实跑所绑 `QA-*` 门禁（`Build` / `Unit` / `Integration` / `E2E` / `TypeCheck` / `Lint` / `DepAudit` / `i18n` / `Security`；不适用项必须写明 `N/A` 理由），发现错误当场根治重测，保留原始命令退出码与 `git diff --stat`。
-3. **实时彻底双语化（i18n）**：任何涉及展示型 UI、弹窗、提示、报表或面向用户文案的微阶段，必须当场同步完成 **`en-US`（100% 纯英文，0 中文残留扫描通过）** 与 **`zh-CN`（极客友好中文，保留必要专业英文缩写）**，并在阶段报告显式汇报核查结果。
-4. **文档透明勘误**：允许修正蓝图/路线图中的错误，但必须在 [BLUEPRINT_V3_V7.md](./docs/BLUEPRINT_V3_V7.md) 的《架构变更与勘误登记表》与阶段报告中详述**原设计、发现的问题、修改原因、影响与验证状态**。
-5. **Hard Stop 与人工审批（最终决策权归项目负责人）**：每完成 1 个微阶段或独立审查门禁后**必须立即停止**，按标准模板汇报结果与实测证据，**未经项目负责人明确书面批准，严禁自动启动下一微阶段或下一门禁**。
+## 五、五级成熟度诚实原则与双重验收标准
+- 全仓严格使用五级成熟度标签，**严禁越级或自我认证**：`DESIGNED` ｜ `IMPLEMENTED` ｜ `TESTED` ｜ `POC-VERIFIED` ｜ `PRODUCTION-VERIFIED`（未执行项一律标 `UNVERIFIED` / `NOT EXECUTED`）。
+- 里程碑交付实行**双重验收标准**：① **九维工程质量验收**（`Build`/`Unit`/`Integration`/`E2E`/`TypeCheck`/`Lint`/`DepAudit`/`i18n`/`Security`，不适用项必须显式说明 `N/A` 理由 + 7 条硬 DoD）；② **专业安全用户价值验收**（定义于蓝图与里程碑门禁，未实测前保持 `DESIGNED / UNVERIFIED`）。
+- 严禁编造官方文档链接、CLI 参数、锁文件版本、价格或测试结果。
+
+## 六、微阶段执行纪律、实时双语化、风险分级审查深度与 Hard Stop
+1. **严格按 DAG 与滚动规划推进**：按 [ROADMAP_V3_V7_200_MICROSTAGES.md](./docs/ROADMAP_V3_V7_200_MICROSTAGES.md) 前置依赖与硬门禁执行；发现架构错误允许修订，但必须同步登记至蓝图《勘误表》并详述原因、影响与验证状态。
+2. **实时彻底双语化（Per-Stage Bilingual i18n）**：任何涉及展示型 UI、弹窗、报错、提示与战报的微阶段必须当场同步完成 **`en-US`（100% 纯英文，0 中文残留扫描通过）** 与 **`zh-CN`（极客友好中文，保留必要专业术语）**，并在阶段报告显式汇报。
+3. **全阶段单步 Hard Stop + 风险分级审查深度（不自动放宽审批权限）**：
+   - **所有微阶段（`MS-001`～`MS-200`）一律维持完成即停止（Hard Stop），未经项目负责人明确批准，严禁自动进入下一微阶段**；
+   - 按风险等级采用差异化审查深度（仅分级审查深度，绝不自动跳过人工审批）：
+     - **`P0-Critical`**：独立复核 + 全部原始自动化/安全取证日志 + 单步人工逐项批准；
+     - **`High`**：完整自动化质量门禁取证 + 单步人工批准；
+     - **`Medium`**：自动化验收取证 + 聚焦核心差异的单步人工批准；
+     - **`Low`**：自动化检查通过 + 单步人工批准（未来如需对低风险文档/资产同波次批审，须每次先获项目负责人显式书面授权，默认严守单步）。

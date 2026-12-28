@@ -10,14 +10,14 @@
   5. WORM 保留期内孤儿对象无法删除，简单删除既不可行也可能误删仍被有效引用的审计对象。
 - **候选替代方案**：
   - 方案 A：仅靠本地哈希链 + 遇 412 直接 ACK；
-  - 方案 B：确立 Tier 1 为 **`Control-Plane Attested Audit Record`**（明示不等于独立事件真实性证明，联动 `AGENT_COMPROMISED` 废除场次成绩）+ Cloud KMS（`ECDSA_NIST_P256_SHA_256` + `cp-kms-signer-sa` + 历史 `cpKeyId` 轮换）+ **12 步 GCS `412` 读回主体与 `generation`/`payloadHash`/`seq`/`prevCheckpointHash`/`cpSignature` 全量核验** + 独立 `netsketch-audit-db` 专用 `cp-audit-writer-sa` 6 条不变量事务 CAS + `audit_orphan_ledger` 孤儿登记治理（保留期内只记账不强删，满期经核查归档清理）。
+  - 方案 B：确立 Tier 1 为 **`Control-Plane Attested Audit Record`**（明示不等于独立事件真实性证明，联动 `AGENT_COMPROMISED` 废除场次成绩）+ Cloud KMS（`ECDSA_NIST_P256_SHA_256`，专用 **`cp-audit-signer`** + 历史 `cpKeyId` 轮换）+ 专用 **`cp-audit-writer`** 执行 **12 步 GCS `412` 读回主体与 `generation`/`payloadHash`/`seq`/`prevCheckpointHash`/`cpSignature` 全量核验（对 `netsketch-audit-db` 零写权）** + 唯一授权 **`cp-checkpoint-writer`** 执行独立 `netsketch-audit-db` 6 条不变量事务 CAS 与 `audit_orphan_ledger` 登记（`SEC-V22`）+ **`cp-audit-reconciler`** 只读对账 + **`cp-audit-retention-gc`** 满期清理。
 - **技术对比**：
 
 | 维度 | 方案 A（旧方案） | 方案 B（12 步读回 + 专用审计库 CAS + 孤儿账本，选定） |
 | :--- | :--- | :--- |
 | 信任声明诚实度 | 过度承诺抗宿主 root | 严格区分 Receipt Integrity vs Event Authenticity |
 | 并发 `412` 安全性 | 可能对不一致/被覆盖对象误发 ACK | 读回校验全部一致且 CAS 成功后方返 ACK，冲突立即阻断 |
-| 权限隔离 | 业务/KMS/审计权限混同 | `cp-audit-writer-sa` 与 `cp-kms-signer-sa` 物理隔离，Agent 零写权 |
+| 权限隔离 | 业务/KMS/审计权限混同 | **`cp-audit-signer` / `cp-audit-writer` / `cp-checkpoint-writer` 三权彻底分离**，Agent 与业务 API 零写权 |
 | 交付语义 | 虚称 `exactly-once` | 诚实声明至少一次交付（At-Least-Once）+ 幂等去重 |
 
 - **最终决定**：采纳**方案 B**，并在调试环境仅使用 1 天测试保留期隔离桶验证（严禁在调试期锁死长周期生产 Bucket Lock）。

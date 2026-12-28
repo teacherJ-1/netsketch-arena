@@ -7,6 +7,8 @@
 - **审计环境（Observed Toolchain）**: Node `v24.18.0` · npm `11.16.0` · Windows · 本机可用 CLI：`gcloud`, `gh`；本机缺失：`docker`, `containerlab`, `tshark`
 - **证据纪律（Evidence Discipline）**: 本报告所有结论均来自对源码文件、依赖清单、静态导入图分析与实测命令的直接取证；任何未实跑或缺乏实证的项目均严格标记为 `UNVERIFIED`，严禁将规划文档中的目标描述为已实现能力。
 
+> **基线校准提示（`GATE-01-H-R2` · 2026-12-28）**：本报告第一至八节保留 `GATE-01-A` 原始审计记录；关于 `package-lock.json` 实际解析版本（`electron@34.5.8`、`vite@6.4.6`、`vitest@2.1.9`、`typescript@5.9.3`）、实时 `npm audit` 14 项漏洞、`src/engine/` 精确静态/运行时循环依赖拆解（1 组真实运行时值环 + 6 组纯类型环）以及 `Microsoft/Windows/PowerShell/ModuleAnalysisCache` 实为未跟踪本地工作区残留（非 Git 误提交）的最新校准结论，请以文末 **第九节（`GATE-01-H-R2` 校准附注）** 为准。
+
 ---
 
 ## 一、执行摘要与全局状态判定（Executive Summary）
@@ -158,5 +160,14 @@ NetSketch Arena 当前（`v2.0.0`）是一款**工程卫生度较高、密码学
 
 ## 八、面向后续 GATE-01 子审查的关键输入结论（Handoff to GATE-01-B ~ H）
 
-1. **禁止在当前地基上直接“叠新功能”**：在拆出 `@netsketch/net-core`（`GATE-01-B`）与进入 v3.0.0 实施前，必须先通过路线图明确排序解决 **AUD-01 ～ AUD-04**、解开 **`src/engine/` 的 5 组运行时循环依赖**、接通 3 个孤岛 OOP 聚合根，并明确 `AGPL-3.0-only` 授权策略与 `electron` 安全版本基线。
+1. **禁止在当前地基上直接“叠新功能”**：在拆出 `@netsketch/net-core`（`GATE-01-B`）与进入 v3.0.0 实施前，必须先通过路线图明确排序解决 **AUD-01 ～ AUD-04**、解开 **`src/engine/` 的循环依赖与跨层状态耦合**、接通 3 个孤岛 OOP 聚合根，并明确 `AGPL-3.0-only` 授权策略与 `electron` 安全版本基线。
 2. **所有云端、认证、同步、真机容器与官网能力均处于 0% 起点（`PLANNED`）**：这反而是一次宝贵窗口——我们可以趁 `GATE-01-B`～`GATE-01-H` 在零历史云端债务的前提下，彻底纠正架构蓝图中的安全边界盲点（如 GCE Metadata 隔离、Cloud Run 多实例状态一致性、容器 vs VM 隔离边界与预算硬控制）。
+
+---
+
+## 九、`GATE-01-H-R2` 实态基线校准补充（2026-12-28 · 闭合独立审查问题 F）
+
+在 `GATE-01-H-R2` 中依据独立审查（基线 `63e0be4`）重新实测校准了以下 3 项统计口径（保留上文原始审计记录，以下为精确校准基线）：
+1. **锁文件实际解析版本（`package-lock.json`，优于此前误引的 `package.json` 范围下界）**：`electron@34.5.8`（`<=42.11.15` High CVE）、`vite@6.4.6`、`vitest@2.1.9`（Critical）、`@vitest/coverage-v8@2.1.9`（Critical）、`typescript@5.9.3`、`react@18.3.1`、`zustand@5.1.0`、`eslint@10.17.0`；实时 `npm audit --json` 汇总：`total: 14`（`critical: 4`、`high: 4`、`moderate: 6`；含 `electron`、`extract-zip`、`jsdom`、`parse5`、`tinypool`、`vite` 传递依赖、`vitest`、`@vitest/coverage-v8`）。`MS-013` 动工前将再次实跑刷新补丁目标。
+2. **静态循环依赖 vs TypeScript 类型擦除后的真实运行时循环**：`src/engine/` 静态导入图共 `7` 组 Tarjan SCC，剔除纯 `import type` 后**仅 `1` 组构成真实 ESM 运行时值循环**（`src/engine/auditReport.ts <-> src/engine/missions.ts`），其余 `6` 组为类型引用环。`MS-018` 按先断运行时值循环与 UI 反向泄漏、再整理类型环的优先级拆分执行。
+3. **`Microsoft/Windows/PowerShell/ModuleAnalysisCache` 跟踪状态校准**：`git ls-files Microsoft` 输出为空（**未被 Git 跟踪提交至远端**），仅作为本机工作目录未跟踪残留文件存在；`MS-013` 将其从本机清理并加固 `.gitignore`。

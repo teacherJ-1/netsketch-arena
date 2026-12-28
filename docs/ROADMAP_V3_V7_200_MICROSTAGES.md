@@ -1,7 +1,7 @@
 # NetSketch Arena 长期工程实施总纲（v3.0.0 → v7.0.0 · 200 个可验收微阶段 DAG 规范）
 # NetSketch Arena Master Engineering Roadmap (v3.0.0 → v7.0.0 · 200-Microstage Verifiable DAG)
 
-- **文档版本（Revision）**: `v2.0 (GATE-01-F Engineering Upgrade · 2026-12-28)`
+- **文档版本（Revision）**: `v2.1 (GATE-01-H-R2 Charter Closure · 2026-12-28)`
 - **配套权威文档**: [AGENTS.md](../AGENTS.md)（执行治理红线）· [BLUEPRINT_V3_V7.md](./BLUEPRINT_V3_V7.md)（系统架构与选型）· [architecture/ADR/README.md](./architecture/ADR/README.md)（10 字段正式 ADR）· [GATE_01_ROADMAP_ENGINEERING.md](./gate-01/GATE_01_ROADMAP_ENGINEERING.md)（DAG 拓扑分析）· [GATE_01_FINAL_REPORT.md](./gate-01/GATE_01_FINAL_REPORT.md)（总审查裁决）
 - **规模与编号原则**: 严格保留原 **5 大版本代际（v3.0.0 ～ v7.0.0）× 精确 200 个微阶段（`MS-001` ～ `MS-200`）** 编号不变；所有因 `GATE-01-A`～`E` 审查发现的安全前置、架构边界、成本事实与检测标准偏差，均已在下方《变更记录》逐条登记并在对应微阶段内修正。
 - **真实执行状态（Honest Execution Status · 严禁虚报）**:
@@ -52,6 +52,11 @@
 | **`RM-CHG-08`** | `MS-119`–`125` | `CON-06`, `CON-12`, `GATE-01-E` | 缺动态 HMAC Flag、Objective DAG、多维隐蔽分；未声明 v5.0 单 VM 信任前提 | 嵌入 `TrainingScenarioSpecV2` + 控制面独占 `serverSessionSecret` 动态 Flag + 隐蔽加权分；明确 v5.0 单 VM 仅限同组织受信任切磋，互不信任高对抗需 v6.0 双 VM `Independent VM Isolation Boundary` |
 | **`RM-CHG-09`** | `MS-126`–`135`, `MS-144`–`150`, `MS-161`–`165` | `CON-09`～`11`, `GATE-01-E` | 混淆 Sigma/Suricata 输入域与 μs 耗时；缺 `evalUnit`/去重/良性基准集/Dev-HeldOut 盲测；缺 STIX 废弃过滤与 `AGENT_COMPROMISED` 成绩作废 | 严格分清 4 引擎域 + 核验 Suricata `PROFILING`（`rule_perf.log` Ticks）+ YARA-X `yr compile`/`yr scan --profiling` + `TRAIN-V01`～`V14` + v6.0 双 VM 隔离 PoC |
 | **`RM-CHG-10`** | `MS-187`, `MS-198` | `GATE-01-E`, `GATE-01-G` | 缺托管数据库恢复演练实测；原把未核实 2,000+ HKD 赠金视作必然抵扣 | `MS-187` 补齐 `TRAIN-V14` 恢复演练实测 RPO/RTO；`MS-198` 严格按已确认 HK\$1,000 调试基线核算净开销（赠金仅在实查有效后单独列示） |
+| **`RM-CHG-11`** | `MS-004`–`011`, `MS-049`/`068`/`088`/`143`/`151`/`159` | `GATE-01-H-R2` (Req 5) | 规划 ADR 编号与 `docs/architecture/ADR/ADR-001`～`006` 碰撞 | 全仓统一非碰撞编号 **`ADR-001`～`ADR-020`**（`ADR-001`～`006` 为 GATE-01 核心决策，`ADR-007`～`020` 为各调研阶段专项记录） |
+| **`RM-CHG-12`** | `MS-013`, `MS-018`, `MS-036`, `MS-039`, `MS-040` | `GATE-01-H-R2` (问题 A/B/F + Req 8) | `MS-013` 误引 `package.json` 下界且将未跟踪本地缓存误称误提交；`MS-018` 单步过载且未区分 1 组运行时环与 6 组类型环；`MS-036` 绑死视觉/真实化阻塞 162 后代；`MS-040` 缺 6 项 v3 祖先且缺专业安全用户验收与 8h Soak Test | 按 `package-lock.json` 校准基线（`electron@34.5.8`/`vite@6.4.6`/`vitest@2.1.9`/`ts@5.9.3`）；`MS-018` 拆为 `18a/18b/18c`；`MS-036` 脱离 `MS-028`/`035` 拆为 `36a/36b`；`MS-040` 补全 39/39 v3 祖先、加入 8h 自动化 Soak Test 与精英安全团队双重验收标准 |
+| **`RM-CHG-13`** | `MS-060`, `MS-110`, `MS-113` | `GATE-01-H-R2` (问题 C/G) | `MS-110`/`113` 使用 `cp-audit-writer-sa`/`cp-kms-signer-sa` 与 `C-R3` `SEC-V22` 冲突；`MS-060` 缺持久化可移植约束 | 统一为全仓唯一权威十身份矩阵（**`cp-audit-signer`** KMS 签名、**`cp-audit-writer`** WORM GCS 写入、**`cp-checkpoint-writer`** 唯一写 `netsketch-audit-db` CAS）；`MS-060` 约束 `IRepository` 规避 Firestore 专有语义锁死 |
+| **`RM-CHG-14`** | `MS-163`, `MS-165` | `GATE-01-H-R2` (问题 E/G) | `MS-163` 严重低估 PostgreSQL/MinIO 私有化适配器与迁移工程量；`OPEN-05` 与 `MS-165` 对 `TRAIN-V14` 归属冲突 | `MS-163` 显式纳入 PG/MinIO 适配器、CAS/ACID 与 Object-Lock 语义对齐、迁移与离线恢复验证范围（按滚动规划必要时拆独立企业支线）；明确 `MS-165` 验收 `TRAIN-V01`～`V13`（13/13），`TRAIN-V14` 明确归属 v7 `MS-187` |
+| **`RM-CHG-15`** | `MS-188`–`MS-196` | `GATE-01-H-R2` (问题 D + Req 7) | 原先将 `MS-189` 官网公开上线排在 `MS-192` 锁死 `prod_auth_required`、`MS-193` SBOM 与 `MS-194` 渗透之前，存在公网暴露窗 | 重排 DAG 依赖：**强制 `MS-192` + `MS-193` + `MS-194` 在受控预发环境通过后，方可进入 `MS-188` 上线审批与 `MS-189` 公开放量**（新增不变量 `INV-11` 机检锁死） |
 
 ---
 
@@ -73,7 +78,7 @@
 #### `MS-002` · `[v3.0.0]` · 调研 Monorepo 包治理与 Electron 兼容方案（ADR-001） `[Medium]`
 - **目标（Goal）**：调研 npm workspaces / pnpm / Turborepo / Nx 与 Electron Windows ASAR 兼容实践，沉淀 ADR-001。
 - **前置依赖（Deps）**：`MS-001` ｜ **输入条件（Input）**：现有单仓 Vite + Electron 工程配置与七大能力包目标。
-- **交付物（Deliverables）**：`docs/adr/ADR-001-monorepo-oop.md` 与 `docs/adr/README.md` 索引更新。
+- **交付物（Deliverables）**：`docs/adr/ADR-001-monorepo-oop.md` 与 `docs/adr/README.md` 索引更新（已于 `GATE-01-H` 合并升级至 `docs/architecture/ADR/ADR-001-monorepo-oop-boundaries.md`）。
 - **修改范围（Scope）**：`docs/adr/ADR-001-monorepo-oop.md`, `docs/adr/README.md`。
 - **验收标准（Acceptance）**：`QA-DOC-ADR` 通过；选型具备官方依据且明确 Electron 符号链接兼容边界。
 - **测试方法（Test）**：核对官方 npm/Electron 文档引用 + 脱敏与链接扫描。
@@ -84,7 +89,7 @@
 #### `MS-003` · `[v3.0.0]` · 调研跨端身份认证与三态同步护栏方案（ADR-002） `[High]`
 - **目标（Goal）**：调研 Google Identity Platform / Firebase Auth、Web BFF、RFC 8252 Electron Loopback PKCE 与 Keycloak 集成路径，沉淀 ADR-002。
 - **前置依赖（Deps）**：`MS-001` ｜ **输入条件（Input）**：双端 Google 登录与离线优先解耦需求。
-- **交付物（Deliverables）**：`docs/adr/ADR-002-identity-auth.md`（将在 `GATE-01-H` 并入 `GATE-01-D-R2` 修订项）。
+- **交付物（Deliverables）**：`docs/adr/ADR-002-identity-auth.md`（已于 `GATE-01-H` 吸收 `GATE-01-D-R2` 修订并升级至 `docs/architecture/ADR/ADR-002-identity-auth-and-sync.md`）。
 - **修改范围（Scope）**：`docs/adr/ADR-002-identity-auth.md`, `docs/adr/README.md`。
 - **验收标准（Acceptance）**：`QA-DOC-ADR` 通过；清晰区分 Web 与 Electron 凭据生命周期且标注待验证项。
 - **测试方法（Test）**：对照 IETF RFC 8252 / Google Identity 官方文档核校 + 脱敏扫描。
@@ -92,92 +97,92 @@
 - **回滚方案（Rollback）**：修订或回退 `ADR-002-identity-auth.md`。
 - **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`IMPLEMENTED (DOC-ONLY · UNDER GATE-01 RECONCILIATION)`
 
-#### `MS-004` · `[v3.0.0]` · 调研标准 X.509 与 JWT 成熟开源库（ADR-003） `[Medium]`
-- **目标（Goal）**：对比 `@peculiar/x509` + `jose` 与 `node-forge`，验证浏览器 WebCrypto 与 Electron Node 双端兼容、包体积与许可证，沉淀 ADR-003。
+#### `MS-004` · `[v3.0.0]` · 调研标准 X.509 与 JWT 成熟开源库（`ADR-007`） `[Medium]`
+- **目标（Goal）**：对比 `@peculiar/x509` + `jose` 与 `node-forge`，验证浏览器 WebCrypto 与 Electron Node 双端兼容、包体积与许可证，沉淀 `ADR-007`。
 - **前置依赖（Deps）**：`GATE-01-APPROVAL`, `MS-001` ｜ **输入条件（Input）**：冻结后的 `GATE-01` 架构约束与 `src/engine/pkiEngine.ts` 现状。
-- **交付物（Deliverables）**：`docs/architecture/ADR/ADR-003-x509-jose.md` 与索引更新。
-- **修改范围（Scope）**：`docs/architecture/ADR/ADR-003-x509-jose.md`, `docs/architecture/ADR/README.md`。
+- **交付物（Deliverables）**：`docs/architecture/ADR/ADR-007-x509-jose.md` 与索引更新。
+- **修改范围（Scope）**：`docs/architecture/ADR/ADR-007-x509-jose.md`, `docs/architecture/ADR/README.md`。
 - **验收标准（Acceptance）**：`QA-DOC-ADR` 通过；明确算法覆盖（ECDSA P-256、Ed25519、JWT `alg:none`/弱密钥演练）、许可证与回退方案。
 - **测试方法（Test）**：核查官方包文档、许可证与 Node 24/WebCrypto 兼容性证据。
 - **失败条件（Fail）**：选用已停维护或与 AGPL/MIT 许可证冲突的库，或未核实浏览器兼容。
 - **回滚方案（Rollback）**：修改 ADR 文档，不触及源码。
 - **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
-#### `MS-005` · `[v3.0.0]` · 调研真终端、手绘原语与高密度图表组件（ADR-004） `[Low]`
-- **目标（Goal）**：调研 `@xterm/xterm`、`roughjs`、`@tanstack/react-table`、`echarts` 的性能边界、Tree-Shaking 与 60 FPS 约束，沉淀 ADR-004。
+#### `MS-005` · `[v3.0.0]` · 调研真终端、手绘原语与高密度图表组件（`ADR-008`） `[Low]`
+- **目标（Goal）**：调研 `@xterm/xterm`、`roughjs`、`@tanstack/react-table`、`echarts` 的性能边界、Tree-Shaking 与 60 FPS 约束，沉淀 `ADR-008`。
 - **前置依赖（Deps）**：`GATE-01-APPROVAL`, `MS-001` ｜ **输入条件（Input）**：手绘科技视觉基调与高密度遥测表格/终端需求。
-- **交付物（Deliverables）**：`docs/architecture/ADR/ADR-004-ui-terminal-stack.md`。
-- **修改范围（Scope）**：`docs/architecture/ADR/ADR-004-ui-terminal-stack.md`, `docs/architecture/ADR/README.md`。
+- **交付物（Deliverables）**：`docs/architecture/ADR/ADR-008-ui-terminal-stack.md`。
+- **修改范围（Scope）**：`docs/architecture/ADR/ADR-008-ui-terminal-stack.md`, `docs/architecture/ADR/README.md`。
 - **验收标准（Acceptance）**：`QA-DOC-ADR` 通过；明确 React 18.3/Vite 6 兼容性与 Canvas/SVG 性能预算。
 - **测试方法（Test）**：核验各库官方版本、peerDependencies 与许可证。
 - **失败条件（Fail）**：存在 React 18.3 不兼容风险未标 `UNVERIFIED` 或引入超重型单体依赖。
-- **回滚方案（Rollback）**：更新 ADR-004 选型结论。
+- **回滚方案（Rollback）**：更新 `ADR-008` 选型结论。
 - **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
-#### `MS-006` · `[v3.0.0]` · 调研云端权威控制面参考技术栈（ADR-005） `[Medium]`
-- **目标（Goal）**：结合 `GATE-01-D-R2` 结论，调研 NestJS + Fastify + Socket.IO + `IRealtimeBroker` + Yjs + Zod + Pino + OpenTelemetry，沉淀 ADR-005。
+#### `MS-006` · `[v3.0.0]` · 调研云端权威控制面参考技术栈（`ADR-009`） `[Medium]`
+- **目标（Goal）**：结合 `GATE-01-D-R2` 结论，调研 NestJS + Fastify + Socket.IO + `IRealtimeBroker` + Yjs + Zod + Pino + OpenTelemetry，沉淀 `ADR-009`。
 - **前置依赖（Deps）**：`GATE-01-APPROVAL`, `MS-001` ｜ **输入条件（Input）**：`GATE-01-D-R2` 权威状态、跨实例恢复与成本边界。
-- **交付物（Deliverables）**：`docs/architecture/ADR/ADR-005-cloud-control-plane.md`。
-- **修改范围（Scope）**：`docs/architecture/ADR/ADR-005-cloud-control-plane.md`, `docs/architecture/ADR/README.md`。
+- **交付物（Deliverables）**：`docs/architecture/ADR/ADR-009-cloud-control-plane-stack.md`。
+- **修改范围（Scope）**：`docs/architecture/ADR/ADR-009-cloud-control-plane-stack.md`, `docs/architecture/ADR/README.md`。
 - **验收标准（Acceptance）**：`QA-DOC-ADR` 通过；明确 `IRealtimeBroker` 延迟引入 Redis Streams、`skipMiddlewares: false` 与 3 级房间写入分类。
 - **测试方法（Test）**：核验 NestJS 11 / Socket.IO 官方文档与 `GATE-01-D-R2` 零冲突。
 - **失败条件（Fail）**：仍把 Redis Streams Adapter 描述为业务持久化权威源或未对齐 R2 约束。
-- **回滚方案（Rollback）**：修正 ADR-005。
+- **回滚方案（Rollback）**：修正 `ADR-009`。
 - **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
-#### `MS-007` · `[v3.0.0]` · 调研真实容器靶场生态与安全隔离基线（ADR-006） `[High]`
-- **目标（Goal）**：承接 `GATE-01-C-R3`，调研 Containerlab + FRR + Suricata 7 + Zeek + Samba4 AD + OWASP Juice Shop + OpenCanary + Packer 黄金镜像方案，沉淀 ADR-006。
-- **前置依赖（Deps）**：`GATE-01-APPROVAL`, `MS-001` ｜ **输入条件（Input）**：`GATE-01-C-R3` 全套隔离与 8 身份 IAM 要求。
-- **交付物（Deliverables）**：`docs/architecture/ADR/ADR-006-live-cyber-range.md`。
-- **修改范围（Scope）**：`docs/architecture/ADR/ADR-006-live-cyber-range.md`, `docs/architecture/ADR/README.md`。
+#### `MS-007` · `[v3.0.0]` · 调研真实容器靶场生态与安全隔离基线（`ADR-010`） `[High]`
+- **目标（Goal）**：承接 `GATE-01-C-R3` 与 `ADR-003`/`ADR-004`，调研 Containerlab + FRR + Suricata 7 + Zeek + Samba4 AD + OWASP Juice Shop + OpenCanary + Packer 黄金镜像细化方案，沉淀 `ADR-010`。
+- **前置依赖（Deps）**：`GATE-01-APPROVAL`, `MS-001` ｜ **输入条件（Input）**：`GATE-01-C-R3` 全套隔离与统一十身份 IAM 要求。
+- **交付物（Deliverables）**：`docs/architecture/ADR/ADR-010-live-range-oss-stack.md`。
+- **修改范围（Scope）**：`docs/architecture/ADR/ADR-010-live-range-oss-stack.md`, `docs/architecture/ADR/README.md`。
 - **验收标准（Acceptance）**：`QA-DOC-ADR` 通过；零出现“物理隔离”误称，明确 v5 单 VM 信任边界与 v6 双 VM 路线，Kata/Firecracker 标 `UNVERIFIED`。
 - **测试方法（Test）**：对照 `GATE-01-C-R3` 逐条交叉核验 + 术语扫描。
 - **失败条件（Fail）**：出现 Cloud NAT/VM SA/物理隔离等已被否决方案。
-- **回滚方案（Rollback）**：修正 ADR-006。
+- **回滚方案（Rollback）**：修正 `ADR-010`。
 - **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
-#### `MS-008` · `[v3.0.0]` · 调研蓝紫队检测工程与 ATT&CK 工具链（ADR-007） `[Medium]`
-- **目标（Goal）**：承接 `GATE-01-E`，调研 Suricata 7（`--enable-profiling`）、Zeek、`pySigma`/`sigma-cli`、YARA-X（`yr`）、`attack-stix-data` 与 SARIF 2.1.0，沉淀 ADR-007。
+#### `MS-008` · `[v3.0.0]` · 调研蓝紫队检测工程与 ATT&CK 工具链（`ADR-011`） `[Medium]`
+- **目标（Goal）**：承接 `GATE-01-E` 与 `ADR-006`，调研 Suricata 7（`--enable-profiling`）、Zeek、`pySigma`/`sigma-cli`、YARA-X（`yr`）、`attack-stix-data` 与 SARIF 2.1.0，沉淀 `ADR-011`。
 - **前置依赖（Deps）**：`GATE-01-APPROVAL`, `MS-001` ｜ **输入条件（Input）**：`GATE-01-E` 4 引擎输入域与统计基准规范。
-- **交付物（Deliverables）**：`docs/architecture/ADR/ADR-007-detection-attack.md`。
-- **修改范围（Scope）**：`docs/architecture/ADR/ADR-007-detection-attack.md`, `docs/architecture/ADR/README.md`。
+- **交付物（Deliverables）**：`docs/architecture/ADR/ADR-011-detection-toolchain.md`。
+- **修改范围（Scope）**：`docs/architecture/ADR/ADR-011-detection-toolchain.md`, `docs/architecture/ADR/README.md`。
 - **验收标准（Acceptance）**：`QA-DOC-ADR` 通过；严格区分 4 引擎输入域，正确引用 `yr compile`/`yr fmt --check`/`yr scan` 与 `sigma check`/`sigma convert`。
 - **测试方法（Test）**：核对 Suricata/SigmaHQ/YARA-X/MITRE 官方文档。
 - **失败条件（Fail）**：编造 CLI 命令（如 `yr check`）或混淆 Sigma 日志域与 PCAP 域。
-- **回滚方案（Rollback）**：修正 ADR-007。
+- **回滚方案（Rollback）**：修正 `ADR-011`。
 - **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
-#### `MS-009` · `[v3.0.0]` · 调研 GCP 托管、IaC 与成本治理选型（ADR-008） `[High]`
-- **目标（Goal）**：承接 `GATE-01-D-R2` 与 `GATE-01-G`，调研 OpenTofu/Terraform `hashicorp/google`、双命名 Firestore 计费、Active WS 计费与硬配额自动清理，沉淀 ADR-008。
+#### `MS-009` · `[v3.0.0]` · 调研 GCP 托管、IaC 与成本治理选型（`ADR-012`） `[High]`
+- **目标（Goal）**：承接 `GATE-01-D-R2`、`GATE-01-G` 与 `ADR-005`，调研 OpenTofu/Terraform `hashicorp/google` 模块落点、双命名 Firestore 计费、Active WS 计费与硬配额自动清理，沉淀 `ADR-012`。
 - **前置依赖（Deps）**：`GATE-01-APPROVAL`, `GATE-01-G-BUDGET`, `MS-001` ｜ **输入条件（Input）**：`GATE-01-G` HK\$1,000 基线预算模型与成本停止条件。
-- **交付物（Deliverables）**：`docs/architecture/ADR/ADR-008-gcp-hosting-budget.md`。
-- **修改范围（Scope）**：`docs/architecture/ADR/ADR-008-gcp-hosting-budget.md`, `docs/architecture/ADR/README.md`。
+- **交付物（Deliverables）**：`docs/architecture/ADR/ADR-012-gcp-iac-budget-guardrails.md`。
+- **修改范围（Scope）**：`docs/architecture/ADR/ADR-012-gcp-iac-budget-guardrails.md`, `docs/architecture/ADR/README.md`。
 - **验收标准（Acceptance）**：`QA-DOC-ADR` 通过；明确 Budget 告警非硬上限、双命名数据库无免费层、未核实赠金不作保底资金。
 - **测试方法（Test）**：与 `GATE-01-G` 预算表交叉校验数字一致性。
 - **失败条件（Fail）**：宣称空闲零成本或将未核实赠金计入保证预算。
-- **回滚方案（Rollback）**：修正 ADR-008。
+- **回滚方案（Rollback）**：修正 `ADR-012`。
 - **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
-#### `MS-010` · `[v3.0.0]` · 调研正规多平台桌面安装器与权限中心方案（ADR-009） `[Medium]`
-- **目标（Goal）**：调研 `electron-builder`（NSIS/DMG/`.deb`）、`electron-updater`、`safeStorage` 与代码签名流水线，沉淀 ADR-009。
+#### `MS-010` · `[v3.0.0]` · 调研正规多平台桌面安装器与权限中心方案（`ADR-013`） `[Medium]`
+- **目标（Goal）**：调研 `electron-builder`（NSIS/DMG/`.deb`）、`electron-updater`、`safeStorage` 与代码签名流水线，沉淀 `ADR-013`。
 - **前置依赖（Deps）**：`GATE-01-APPROVAL`, `MS-001` ｜ **输入条件（Input）**：`GATE-01-A` 发现的未签名构建与 `electron-builder` 缺失问题。
-- **交付物（Deliverables）**：`docs/architecture/ADR/ADR-009-desktop-packaging.md`。
-- **修改范围（Scope）**：`docs/architecture/ADR/ADR-009-desktop-packaging.md`, `docs/architecture/ADR/README.md`。
+- **交付物（Deliverables）**：`docs/architecture/ADR/ADR-013-desktop-packaging-signing.md`。
+- **修改范围（Scope）**：`docs/architecture/ADR/ADR-013-desktop-packaging-signing.md`, `docs/architecture/ADR/README.md`。
 - **验收标准（Acceptance）**：`QA-DOC-ADR` 通过；明确 `SHA-256` 清单校验、签名证书未采购前的降级提示与最小权限沙盒边界。
 - **测试方法（Test）**：核验 Electron 与 `electron-builder` 官方文档。
 - **失败条件（Fail）**：未区分未签名测试包与正式 Authenticode 签名包的安全差异。
-- **回滚方案（Rollback）**：修正 ADR-009。
+- **回滚方案（Rollback）**：修正 `ADR-013`。
 - **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
-#### `MS-011` · `[v3.0.0]` · 调研旗舰商业产品官网框架（ADR-010） `[Low]`
-- **目标（Goal）**：调研 Astro 5 + `@astrojs/starlight` + React Islands 与 Next.js 对比，确立官网性能与 SEO 基线，沉淀 ADR-010。
+#### `MS-011` · `[v3.0.0]` · 调研旗舰商业产品官网框架（`ADR-014`） `[Low]`
+- **目标（Goal）**：调研 Astro 5 + `@astrojs/starlight` + React Islands 与 Next.js 对比，确立官网性能与 SEO 基线，沉淀 `ADR-014`。
 - **前置依赖（Deps）**：`GATE-01-APPROVAL`, `MS-001` ｜ **输入条件（Input）**：v7.0 旗舰官网与多产品扩展需求。
-- **交付物（Deliverables）**：`docs/architecture/ADR/ADR-010-official-website.md`。
-- **修改范围（Scope）**：`docs/architecture/ADR/ADR-010-official-website.md`, `docs/architecture/ADR/README.md`。
+- **交付物（Deliverables）**：`docs/architecture/ADR/ADR-014-official-website-stack.md`。
+- **修改范围（Scope）**：`docs/architecture/ADR/ADR-014-official-website-stack.md`, `docs/architecture/ADR/README.md`。
 - **验收标准（Acceptance）**：`QA-DOC-ADR` 通过；明确复用 `sketch-ui-kit` 与 `net-core` 的静态/岛屿边界。
 - **测试方法（Test）**：核对 Astro 5 / Starlight 官方特性与部署模式。
 - **失败条件（Fail）**：未说明静态资源托管与动态表单后端的隔离方式。
-- **回滚方案（Rollback）**：修正 ADR-010。
+- **回滚方案（Rollback）**：修正 `ADR-014`。
 - **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
 #### `MS-012` · `[v3.0.0]` · 制定手绘科技漫绘战术蓝图设计规范书 `[Low]`
@@ -195,14 +200,14 @@
 
 ### 1B · P0 漏洞清零、供应链止血、OOP 核心真接线与去环去单例（`MS-013` ～ `MS-020`）
 
-#### `MS-013` · `[v3.0.0]` · 清理误提交缓存、升级高危依赖并收紧 Electron CSP `[P0-Critical]`
-- **目标（Goal）**：删除误提交的 `Microsoft/Windows/PowerShell/ModuleAnalysisCache`；修复 `GATE-01-A` 发现的 `electron@34.2.0` 与 `vitest`/`vite` 高危 CVE；移除 `electron/appProtocol.cjs:24` CSP 的 `'unsafe-eval'`；同步 `SECURITY.md`。
-- **前置依赖（Deps）**：`GATE-01-APPROVAL` ｜ **输入条件（Input）**：`GATE-01-A` `npm audit` 14 项漏洞清单与 CSP 审计证据。
-- **交付物（Deliverables）**：清理缓存文件、升级后的 `package.json`/`package-lock.json`、收紧的 `electron/appProtocol.cjs`、更新后的 `SECURITY.md` 与 `.gitignore`。
-- **修改范围（Scope）**：`Microsoft/`（删除）, `.gitignore`, `package.json`, `package-lock.json`, `electron/appProtocol.cjs`, `SECURITY.md`。
+#### `MS-013` · `[v3.0.0]` · 刷新供应链基线、清理本机未跟踪缓存、升级高危依赖并收紧 Electron CSP `[P0-Critical]`
+- **目标（Goal）**：基于 `package-lock.json` 真实锁定基线（`electron@34.5.8`、`vite@6.4.6`、`vitest@2.1.9`、`typescript@5.9.3`）实时复扫 `npm audit`，升级修复 High/Critical CVE（`electron`、`vitest`/`@vitest/coverage-v8`/`tinypool` 等）；清理本机工作目录未跟踪的 `Microsoft/Windows/PowerShell/ModuleAnalysisCache` 残留并加固 `.gitignore`；移除 `electron/appProtocol.cjs:24` CSP 的 `'unsafe-eval'`；同步 `SECURITY.md`。
+- **前置依赖（Deps）**：`GATE-01-APPROVAL` ｜ **输入条件（Input）**：`GATE-01-H-R2` 校准后的 `package-lock.json` 审计基线（14 项漏洞含 4 Critical / 4 High）与 CSP 审计证据。
+- **交付物（Deliverables）**：加固的 `.gitignore`、升级后的 `package.json`/`package-lock.json`、收紧的 `electron/appProtocol.cjs`、更新后的 `SECURITY.md` 与实时 `npm audit` 对比报告。
+- **修改范围（Scope）**：`.gitignore`, `package.json`, `package-lock.json`, `electron/appProtocol.cjs`, `SECURITY.md`（并清理本机未跟踪 `Microsoft/` 残留）。
 - **验收标准（Acceptance）**：`QA-DESKTOP-SEC` 通过；`npm audit` High/Critical 降为 0（或明确记录上游无补丁的 dev-only 例外）；CSP 不含 `'unsafe-eval'` 且应用启动 0 CSP 报错。
 - **测试方法（Test）**：`npm audit` + `npm run check` + `npm run build` + Electron 启动控制台 0 CSP 违规校验。
-- **失败条件（Fail）**：生产/Electron 仍留存 High/Critical CVE、移除 `'unsafe-eval'` 后渲染白屏、或垃圾缓存未从跟踪移除。
+- **失败条件（Fail）**：生产/Electron 仍留存 High/Critical CVE、移除 `'unsafe-eval'` 后渲染白屏、或未按真实锁文件基线复验。
 - **回滚方案（Rollback）**：`git revert <commit>` 恢复锁文件与 CSP，逐项定位升级兼容性后再重提。
 - **i18n 核查**：`N/A (无新增展示 UI 文案；SECURITY.md 同步双语安全边界说明)` ｜ **人工审批**：`YES (Hard Stop + P0 Security Sign-Off)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
@@ -250,20 +255,20 @@
 - **回滚方案（Rollback）**：`git revert <commit>`。
 - **i18n 核查**：`N/A (纯状态投影与视角隔离重构，无新增展示文案)` ｜ **人工审批**：`YES (Hard Stop + P0 Security Sign-Off)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
-#### `MS-018` · `[v3.0.0]` · OOP 聚合根真接线并清零引擎 7 组循环依赖、11 单例与 UI 反向泄漏 `[P0-Critical]`
-- **目标（Goal）**：将 `NetworkWorld` 与 `ComputeClusterRuntime` 正式接入 `net-sim`/`compute-grid`；**彻底打破 `src/engine/` 7 组循环依赖、切断 `src/engine/` 经 `src/i18n` 对 `react`/`useUiStore` 的反向依赖、剥离 `window.netSketchBridge`/`localStorage` 泄漏并消灭 11 个模块级可变单例**，为 `packages/net-core` 抽离扫清全部障碍。
-- **前置依赖（Deps）**：`MS-017` ｜ **输入条件（Input）**：`GATE-01-A` 与 `GATE-01-B` 实测的 7 组 Tarjan SCC、11 个可变单例与桥接泄漏清单。
-- **交付物（Deliverables）**：生产接线的 `NetworkWorld.ts`/`ComputeClusterRuntime.ts`、无环无单例的 `src/engine/*`、扩展后的 `eslint.config` 反向依赖锁与多实例并发隔离单测。
+#### `MS-018` · `[v3.0.0]` · 运行时状态唯一归属重构、OOP 聚合根真接线与去环去单例（内分 `18a/18b/18c`） `[P0-Critical]`
+- **目标（Goal）**：保留编号 `MS-018` 并在内部拆分为 3 个可独立验证子任务落实运行时状态唯一归属：① **`18a`** 优先打破 `src/engine/` 唯一真实 ESM 运行时值循环（`auditReport.ts <-> missions.ts`）、切断 `src/engine/` 经 `src/i18n` 对 React/`useUiStore` 反向依赖、剥离 `window`/`localStorage` 泄漏并整理其余 6 组类型环；② **`18b`** 消灭 11 个模块级可变单例并明确领域运行时 / Zustand UI / Platform Adapter / i18n 四界；③ **`18c`** 将 `NetworkWorld` 与 `ComputeClusterRuntime` 正式接入 `net-sim`/`compute-grid` 并补齐多实例并行隔离与 `dispose()` 单测。
+- **前置依赖（Deps）**：`MS-017` ｜ **输入条件（Input）**：`GATE-01-H-R2` 校准后的 1 组运行时值循环 + 6 组类型环 + 11 单例与跨层耦合清单。
+- **交付物（Deliverables）**：生产接线的 `NetworkWorld.ts`/`ComputeClusterRuntime.ts`、无运行时环/无单例的 `src/engine/*`、扩展后的 `eslint.config` 反向依赖锁与多实例并发隔离单测。
 - **修改范围（Scope）**：`src/core/network/*`, `src/core/compute/*`, `src/engine/*`, `src/i18n/*`, `src/workspaces/net-sim/*`, `src/workspaces/compute-grid/*`, `eslint.config.*`, `tests/unit/*`。
-- **验收标准（Acceptance）**：`QA-CORE-OOP` 通过；Tarjan SCC 循环依赖 = 0；`src/engine/` 与 `src/core/` 0 导入 `react`/`zustand`/`window`/`localStorage`；两个并行 `NetworkWorld` 实例互不污染状态且 `dispose()` 干净回收。
-- **测试方法（Test）**：`npm run check` + 静态循环依赖扫描脚本（0 SCC）+ 并行双实例状态隔离单测。
-- **失败条件（Fail）**：仍存任意循环依赖、模块级可变缓存串态或引擎反向导入 UI/浏览器全局对象。
-- **回滚方案（Rollback）**：按模块小步提交，故障时逐提交 `git revert`。
+- **验收标准（Acceptance）**：`QA-CORE-OOP` 通过；运行时值循环 = 0 且静态 SCC = 0；`src/engine/` 与 `src/core/` 0 导入 `react`/`zustand`/`window`/`localStorage`；两个并行 `NetworkWorld` 实例互不污染状态且 `dispose()` 干净回收。
+- **测试方法（Test）**：`npm run check` + 运行时/静态双模式 Tarjan SCC 扫描脚本（均为 0）+ 并行双实例状态隔离单测。
+- **失败条件（Fail）**：仍存任意运行时循环依赖、模块级可变缓存串态、组件越权直改共享拓扑态或引擎反向导入 UI/浏览器全局对象。
+- **回滚方案（Rollback）**：严格按 `18a → 18b → 18c` 分步独立提交与验证，故障时按子提交精准 `git revert`。
 - **i18n 核查**：`N/A (将引擎硬编码展示文本改为纯错误码，UI 层维持既有 EN/ZH 映射，复核双语单测 0 回归)` ｜ **人工审批**：`YES (Hard Stop + Architecture Sign-Off)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
 #### `MS-019` · `[v3.0.0]` · 升级局域网联机为真实 X.509 HTTPS 优先与安全 Cookie 认证 `[High]`
 - **目标（Goal）**：新增 `electron/lanTlsCert.cjs` 生成合规自签名 ECDSA P-256 X.509 证书与指纹展示，将 `lanArenaServer.cjs` 与 `lanNodeBridge.cjs` 升级为 HTTPS 优先 + `#t=` Fragment + `POST /api/arena/auth` 交换 `HttpOnly; Secure; SameSite=Strict` Cookie。
-- **前置依赖（Deps）**：`MS-004`, `MS-013` ｜ **输入条件（Input）**：ADR-003 证书选型与 Electron 主进程安全基线。
+- **前置依赖（Deps）**：`MS-004`, `MS-013` ｜ **输入条件（Input）**：ADR-007 证书选型与 Electron 主进程安全基线。
 - **交付物（Deliverables）**：`electron/lanTlsCert.cjs`、升级后的 `lanArenaServer.cjs`/`lanNodeBridge.cjs`、证书指纹校验弹窗文案与单测。
 - **修改范围（Scope）**：`electron/lanTlsCert.cjs`, `electron/lanArenaServer.cjs`, `electron/lanNodeBridge.cjs`, `src/components/modals/*`, `src/i18n/*`, `tests/unit/*`。
 - **验收标准（Acceptance）**：`QA-DESKTOP-SEC` 通过；Token 绝不出没在 URL Query 或服务端日志中；Cookie 含 `HttpOnly; Secure; SameSite=Strict`；证书指纹可在双端目视核对。
@@ -300,7 +305,7 @@
 
 #### `MS-022` · `[v3.0.0]` · 集成 `roughjs` 封装轻量化手绘科技矢量原语 `[Low]`
 - **目标（Goal）**：基于成熟 `roughjs` 封装工程图纸折角、微手绘分割线与战术框选边框组件，确保 60 FPS 无重绘抖动。
-- **前置依赖（Deps）**：`MS-005`, `MS-021` ｜ **输入条件（Input）**：ADR-004 与手绘科技令牌。
+- **前置依赖（Deps）**：`MS-005`, `MS-021` ｜ **输入条件（Input）**：ADR-008 与手绘科技令牌。
 - **交付物（Deliverables）**：`src/components/sketch/*` 矢量原语组件与固定种子防闪烁单测。
 - **修改范围（Scope）**：`package.json`, `src/components/sketch/*`, `tests/component/*`。
 - **验收标准（Acceptance）**：`QA-UI-BILINGUAL` 通过；组件采用确定性 `seed` 避免重渲染随机抖动，`React.memo` 隔离高频动画。
@@ -403,7 +408,7 @@
 
 #### `MS-031` · `[v3.0.0]` · 升级 SSH 鉴权、接入 `jose` 真 JWT 与 CSPRNG 会话模拟 `[High]`
 - **目标（Goal）**：改造 `terminalNetCommands.ts` 与 `httpServiceHandler.ts`：实现 SSH 22 端口+口令/私钥鉴权；引入成熟 `jose` 库重构 JWT 签发与 `alg:none`/弱密钥演练；采用 CSPRNG 128-bit Session Token 与结构化 SQL 注入模拟表。
-- **前置依赖（Deps）**：`MS-004`, `MS-029` ｜ **输入条件（Input）**：ADR-003 选定 `jose` + `HostSecurityModel`。
+- **前置依赖（Deps）**：`MS-004`, `MS-029` ｜ **输入条件（Input）**：ADR-007 选定 `jose` + `HostSecurityModel`。
 - **交付物（Deliverables）**：改造后的终端与 HTTP 服务模块、`jose` 集成、边界单测。
 - **修改范围（Scope）**：`package.json`, `src/engine/terminalNetCommands.ts`, `src/engine/pipeline/httpServiceHandler.ts`, `tests/unit/*`。
 - **验收标准（Acceptance）**：`QA-CORE-OOP` 通过；真实 JWT 签名可由外部标准库验签；弱密钥/无签名漏洞仅在显式配置靶机缺陷时触发；Session Token 由 `crypto.getRandomValues` 生成。
@@ -424,8 +429,8 @@
 - **i18n 核查**：`YES (行为告警原因与 TLS 盲区提示 EN/ZH 双语)` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
 #### `MS-033` · `[v3.0.0]` · 接入 `@peculiar/x509` 实现真实 ASN.1/PEM X.509 v3 证书链签发与验签 `[High]`
-- **目标（Goal）**：基于 ADR-003 构建 `PkiX509Authority.ts` 与 `electron/pkiX509.cjs`，签发可被 OpenSSL/浏览器识别的真实 Root → Intermediate → Leaf X.509 v3 证书链（含 SAN/CN/EKU/BasicConstraints）并执行真实密码学验签。
-- **前置依赖（Deps）**：`MS-004`, `MS-018` ｜ **输入条件（Input）**：ADR-003 选定的 `@peculiar/x509` 兼容验证。
+- **目标（Goal）**：基于 ADR-007 构建 `PkiX509Authority.ts` 与 `electron/pkiX509.cjs`，签发可被 OpenSSL/浏览器识别的真实 Root → Intermediate → Leaf X.509 v3 证书链（含 SAN/CN/EKU/BasicConstraints）并执行真实密码学验签。
+- **前置依赖（Deps）**：`MS-004`, `MS-018` ｜ **输入条件（Input）**：ADR-007 选定的 `@peculiar/x509` 兼容验证。
 - **交付物（Deliverables）**：`src/core/crypto/PkiX509Authority.ts`、`electron/pkiX509.cjs`、与 `pkiEngine.ts` 共存适配器、OpenSSL/标准向量单测。
 - **修改范围（Scope）**：`package.json`, `src/core/crypto/PkiX509Authority.ts`, `electron/pkiX509.cjs`, `src/engine/pkiEngine.ts`, `tests/unit/*`。
 - **验收标准（Acceptance）**：`QA-CORE-OOP` 通过；导出的 PEM 证书链可通过 Node `crypto.X509Certificate` 与标准链式验签，篡改任一字节验签必败。
@@ -460,20 +465,20 @@
 
 ### 1E · Monorepo 工作区启航、权限中心与正规多平台安装器（`MS-036` ～ `MS-040`）
 
-#### `MS-036` · `[v3.0.0]` · 初始化 `npm workspaces` 并抽离 `packages/sketch-ui-kit`（验证 CSS `sideEffects`） `[High]`
-- **目标（Goal）**：依据 ADR-001 启用 `npm workspaces` 与 `tsconfig.base.json`，抽离独立包 `packages/sketch-ui-kit`，**逐项核实 CSS 与模块副作用并声明 `sideEffects: ["**/*.css"]`（严禁盲设 `false`）**，扩展 ESLint 跨包单向锁。
-- **前置依赖（Deps）**：`MS-002`, `MS-021`, `MS-022`, `MS-028`, `MS-035` ｜ **输入条件（Input）**：ADR-001 + `GATE-01-B` 约束 #4。
+#### `MS-036` · `[v3.0.0]` · 启航 `npm workspaces` 工程底座与抽离 `packages/sketch-ui-kit`（内分 `36a/36b`，脱离视觉/真实化阻塞） `[High]`
+- **目标（Goal）**：闭合问题 B：依据 `ADR-001` 将基础工程迁移与视觉组件包解耦为两个内部子步——① **`36a`** 初始化 `npm workspaces`、`tsconfig.base.json` 与跨包 ESLint 单向锁（不阻塞于视觉资源或 1D 真实化）；② **`36b`** 抽离基础设计令牌与通用手绘原语至 `packages/sketch-ui-kit`，**逐项核实 CSS 副作用并声明 `sideEffects: ["**/*.css"]`（严禁盲设 `false`）**。
+- **前置依赖（Deps）**：`MS-002`, `MS-020`, `MS-021`, `MS-022` ｜ **输入条件（Input）**：`ADR-001` + `GATE-01-B` 约束 #4 + 1B P0 门禁与基础令牌原语就绪（**不再依赖 `MS-028`/`MS-035`**）。
 - **交付物（Deliverables）**：`package.json` workspaces、`tsconfig.base.json`、`packages/sketch-ui-kit/*`、跨包依赖锁测试。
 - **修改范围（Scope）**：`package.json`, `tsconfig.base.json`, `eslint.config.*`, `packages/sketch-ui-kit/*`, `src/*`。
 - **验收标准（Acceptance）**：`QA-UI-BILINGUAL` 通过；生产构建后全部手绘科技 CSS 100% 留存（零 Tree-Shaking 误删）；`sketch-ui-kit` 零反向依赖桌面业务层。
 - **测试方法（Test）**：`npm run check` + `npm run build` + 检查 `dist/` CSS 产物与双主题渲染验证。
 - **失败条件（Fail）**：生产构建样式丢失、出现跨包循环依赖或破坏 Electron 打包解析。
-- **回滚方案（Rollback）**：`git revert <commit>` 退回单包结构。
+- **回滚方案（Rollback）**：按 `36a`/`36b` 分步提交，`git revert <commit>` 退回单包结构。
 - **i18n 核查**：`YES (校验 sketch-ui-kit 内部通用组件支持注入 EN/ZH 文案无硬编码)` ｜ **人工审批**：`YES (Hard Stop + Architecture Sign-Off)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
 #### `MS-037` · `[v3.0.0]` · 构建应用内权限与隐私批准中心（Permission Center） `[High]`
 - **目标（Goal）**：新增 `electron/permissionCenter.cjs` 与 `PermissionCenterModal.tsx`，对目录访问、局域网服务、本机容器编排、云端同步实施明示授权、持久记录与随时撤销审计。
-- **前置依赖（Deps）**：`MS-010`, `MS-019`, `MS-020` ｜ **输入条件（Input）**：ADR-009 正规桌面软件权限边界要求。
+- **前置依赖（Deps）**：`MS-010`, `MS-019`, `MS-020` ｜ **输入条件（Input）**：ADR-013 正规桌面软件权限边界要求。
 - **交付物（Deliverables）**：`electron/permissionCenter.cjs`、Preload 窄 API、`PermissionCenterModal.tsx` 与原子落盘单测。
 - **修改范围（Scope）**：`electron/permissionCenter.cjs`, `electron/preload.cjs`, `src/components/modals/PermissionCenterModal.tsx`, `src/i18n/*`, `tests/unit/*`。
 - **验收标准（Acceptance）**：`QA-DESKTOP-SEC` + `QA-UI-BILINGUAL` 通过；未授权能力默认拒绝（Default Deny）；授权变更采用写临时文件+`rename` 原子落盘并记结构化日志。
@@ -484,7 +489,7 @@
 
 #### `MS-038` · `[v3.0.0]` · 封装 Electron `safeStorage` 本机加密保险箱 `[High]`
 - **目标（Goal）**：新增 `electron/secureVault.cjs` 封装操作系统级加密（Windows DPAPI / macOS Keychain / Linux Secret Service），确保认证令牌与私密配置落盘零明文，并明确标注 `safeStorage` 仅防静态盘泄漏而非整机可信边界。
-- **前置依赖（Deps）**：`MS-010`, `MS-013` ｜ **输入条件（Input）**：ADR-009 与 `GATE-01-D-R2` 设备信任边界说明。
+- **前置依赖（Deps）**：`MS-010`, `MS-013` ｜ **输入条件（Input）**：ADR-013 与 `GATE-01-D-R2` 设备信任边界说明。
 - **交付物（Deliverables）**：`electron/secureVault.cjs`、原子落盘封装与加解密/不可用降级单测。
 - **修改范围（Scope）**：`electron/secureVault.cjs`, `electron/preload.cjs`, `tests/unit/*`。
 - **验收标准（Acceptance）**：`QA-DESKTOP-SEC` 通过；硬盘密文文件不含任何可读 Token 明文；当 OS Keychain 不可用时显式告警拒绝明文落盘（除非用户明确选内存临时会话）。
@@ -495,7 +500,7 @@
 
 #### `MS-039` · `[v3.0.0]` · 配置正规多平台安装器（NSIS/DMG/`.deb`）与文件/协议关联 `[High]`
 - **目标（Goal）**：正式接入 `electron-builder` 与 `electron-updater`，配置 Windows NSIS 向导安装器、`.netsketch`/`.nschallenge` 文件关联、`netsketch://` 深度链接、macOS Entitlements 与 Linux `.deb`/AppImage 构建脚本及 `SHA256SUMS.txt` 生成。
-- **前置依赖（Deps）**：`MS-036`, `MS-037`, `MS-038` ｜ **输入条件（Input）**：ADR-009 与已验证的 workspaces 结构。
+- **前置依赖（Deps）**：`MS-028`, `MS-035`, `MS-036`, `MS-037`, `MS-038` ｜ **输入条件（Input）**：`ADR-013` 与已验证的 workspaces、视觉与真实化内核。
 - **交付物（Deliverables）**：更新的 `package.json`、`electron-builder.yml`、`build/entitlements.mac.plist`、更新清单校验逻辑与打包脚本。
 - **修改范围（Scope）**：`package.json`, `electron-builder.yml`, `build/*`, `electron/main.cjs`, `scripts/*`。
 - **验收标准（Acceptance）**：`QA-DESKTOP-SEC` 通过；本地实跑产出可用 Windows NSIS 安装器与 `SHA256SUMS.txt`；更新源强校验 `https://` 与 SHA-256；若尚未购置商业签名证书，诚实标为 `UNSIGNED-TEST-INSTALLER` 绝不伪称已签名。
@@ -504,16 +509,16 @@
 - **回滚方案（Rollback）**：`git revert <commit>`。
 - **i18n 核查**：`YES (NSIS 安装向导支持 EN/ZH 语言选择 + 深度链接弹窗双语)` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
-#### `MS-040` · `[v3.0.0]` · v3.0.0 里程碑总验收（单机/LAN 旗舰正规软件封板） `[P0-Critical]`
-- **目标（Goal）**：执行 v3.0.0 全量质量门禁、Electron 20+ 步 E2E 扩充与 Windows NSIS 安装包本机实装/文件双击/干净卸载实测，出具阶段一验收报告（严格区分实测态与设计态）。
-- **前置依赖（Deps）**：`MS-020`, `MS-028`, `MS-035`, `MS-039` ｜ **输入条件（Input）**：v3.0.0 全部 39 个前置微阶段批准通过。
-- **交付物（Deliverables）**：扩充的 Electron E2E 用例、实机安装验证证据与《v3.0.0 里程碑验收报告》。
-- **修改范围（Scope）**：`tests/e2e/*`, `docs/milestones/V3_0_0_ACCEPTANCE.md`。
-- **验收标准（Acceptance）**：**`QA-RELEASE-GATE`（9/9 零 `N/A` 豁免）** 全绿；实装软件无白屏、0 P0 缺陷、EN/ZH 彻底双语实测通过。
-- **测试方法（Test）**：全量运行 `lint`/`typecheck`/`test:coverage`/`build`/`npm audit`/Electron E2E/本机 NSIS 实装卸载测试。
-- **失败条件（Fail）**：任一 9 维门禁失败或实装版出现运行时异常。
+#### `MS-040` · `[v3.0.0]` · v3.0.0 里程碑总验收（双重标准：9 维工程门禁 + 精英安全团队产品验收 + 8h Soak Test） `[P0-Critical]`
+- **目标（Goal）**：闭合问题 A 与 Req 8：执行 v3.0.0 **双重验收标准**——① 9 维工程门禁、Electron 20+ 步 E2E、Windows NSIS 实装/文件双击/卸载实测与 **8 小时自动化 Soak Test**（监测内存泄漏、句柄增长与定时器漂移，0 崩溃）；② 按蓝图第 1.3 节验证专业安全工作台产品指标（对抗公平性 0 泄露、多实例 0 污染、X.509/JWT 标准符合性、PCAP/Wireshark/`SSLKEYLOGFILE` 互操作、内置 `BehaviorAnomalyTracker` 与 USENIX-23 内存检测基线，以及首轮精英攻防队员/安全教官试用反馈与 3 问价值门禁；未实测前均标 `DESIGNED / UNVERIFIED`）。
+- **前置依赖（Deps）**：`MS-003`, `MS-006`, `MS-007`, `MS-008`, `MS-009`, `MS-011`, `MS-020`, `MS-028`, `MS-035`, `MS-039` ｜ **输入条件（Input）**：v3.0.0 全部 `39/39` 前置微阶段（`MS-001`～`MS-039`）均在 DAG 祖先链中并获批通过。
+- **交付物（Deliverables）**：扩充的 Electron E2E、8h Soak Test 脚本与日志、实机安装证据及《v3.0.0 工程与专业产品价值双验收报告》。
+- **修改范围（Scope）**：`tests/e2e/*`, `scripts/soak-v3.mjs`, `docs/milestones/V3_0_0_ACCEPTANCE.md`。
+- **验收标准（Acceptance）**：**`QA-RELEASE-GATE`（9/9 零 `N/A` 豁免）** 全绿 + 8h Soak Test 0 崩溃 + v3 专业安全产品指标逐项留证（区分实测与待试用校准项）。
+- **测试方法（Test）**：全量运行 `lint`/`typecheck`/`test:coverage`/`build`/`npm audit`/Electron E2E/8h Soak Test/NSIS 实装卸载测试与首轮专业安全人员试用评估。
+- **失败条件（Fail）**：任一 9 维门禁失败、Soak Test 崩溃或内存持续泄漏、存在对抗信息越权泄露。
 - **回滚方案（Rollback）**：冻结 v3.0.0 Tag 发布，退回对应缺陷微阶段修复重验。
-- **i18n 核查**：`YES (9/9 全仓 EN/ZH 自动化+人工验收)` ｜ **人工审批**：`YES (Hard Stop + Milestone Release Sign-Off)` ｜ **当前状态**：`PLANNED / NOT STARTED`
+- **i18n 核查**：`YES (9/9 全仓 EN/ZH 自动化+人工验收)` ｜ **人工审批**：`YES (Hard Stop + Milestone Release & Product Value Sign-Off)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
 ---
 
@@ -524,8 +529,8 @@
 #### `MS-041` · `[v4.0.0]` · 实测验证跨端 OAuth/OIDC 与应用令牌边界规格 `[High]`
 - **目标（Goal）**：结合 `GATE-01-D-R2` 修订要求，实测对比 Firebase Auth Web SDK、`google-auth-library`、`openid-client` 与 RFC 8252 Electron Loopback PKCE，固化 **Google Provider Token 与 NetSketch Application Session Token** 边界及 Step-Up（Freshness / Assurance / Application Step-Up）接口规格。
 - **前置依赖（Deps）**：`MS-003`, `MS-040` ｜ **输入条件（Input）**：v3.0.0 封板 + `GATE-01-D-R2` 认证安全规范。
-- **交付物（Deliverables）**：`docs/architecture/ADR/ADR-002-identity-auth.md` 修订补充与验证笔记。
-- **修改范围（Scope）**：`docs/architecture/ADR/ADR-002-identity-auth.md`。
+- **交付物（Deliverables）**：`docs/architecture/ADR/ADR-002-identity-auth-and-sync.md` 修订补充与验证笔记。
+- **修改范围（Scope）**：`docs/architecture/ADR/ADR-002-identity-auth-and-sync.md`。
 - **验收标准（Acceptance）**：`QA-DOC-ADR` 通过；清晰界定 15m AT + 14d RT Family 轮换重放检测由 NetSketch 服务端签发维护，严禁与 Google Provider Token 混淆。
 - **测试方法（Test）**：核对 IETF RFC 8252 / Google Identity 官方文档与 `GATE-01-D-R2` 逐条对齐。
 - **失败条件（Fail）**：将 Google 2SV 直接等同于 NetSketch 应用级 Step-Up MFA 或混淆双方令牌生命周期。
@@ -616,17 +621,17 @@
 #### `MS-049` · `[v4.0.0]` · 调研内容寻址同步、RFC 8785 JCS 与三向语义合并模式 `[Medium]`
 - **目标（Goal）**：结合 `GATE-01-D-R2`，调研 IndexedDB (`idb`)、RFC 8785 JSON Canonicalization Scheme (JCS)、三向拓扑语义合并与基于 Schema Allowlist 的脱敏管线，沉淀设计规范。
 - **前置依赖（Deps）**：`MS-040` ｜ **输入条件（Input）**：`GATE-01-D-R2` `D-R2-08` & `D-R2-09`。
-- **交付物（Deliverables）**：`docs/architecture/ADR/ADR-012-cloud-sync-engine.md`。
-- **修改范围（Scope）**：`docs/architecture/ADR/ADR-012-cloud-sync-engine.md`, `docs/architecture/ADR/README.md`。
+- **交付物（Deliverables）**：`docs/architecture/ADR/ADR-015-sync-jcs-merge.md`。
+- **修改范围（Scope）**：`docs/architecture/ADR/ADR-015-sync-jcs-merge.md`, `docs/architecture/ADR/README.md`。
 - **验收标准（Acceptance）**：`QA-DOC-ADR` 通过；明确 SHA-256 仅作内容寻址/完整性校验（绝非加密或防篡改存储），明确 Allowlist 脱敏规则。
 - **测试方法（Test）**：核对 RFC 8785 规范与 `GATE-01-D-R2` 逐条一致。
 - **失败条件（Fail）**：采用黑名单脱敏或遗漏跨设备数字/Unicode 规范化定义。
-- **回滚方案（Rollback）**：修订 ADR-012。
+- **回滚方案（Rollback）**：修订 ADR-015。
 - **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
 #### `MS-050` · `[v4.0.0]` · 创建 Layer 0 零依赖包 `packages/cloud-sync-kit` 抽象契约 `[High]`
 - **目标（Goal）**：落实 `GATE-01-B` 约束 #3：创建独立包 `@netsketch/cloud-sync-kit`，定义 `ILocalSaveStore`、`ICloudSaveAdapter`、**极简策略接口 `ISyncAuthorizationPolicy`**（**零直接依赖 `@netsketch/auth-kit`**）、`SyncManifest` 与 `SyncConflict`。
-- **前置依赖（Deps）**：`MS-036`, `MS-049` ｜ **输入条件（Input）**：`GATE-01-B` 约束 #3 + ADR-012。
+- **前置依赖（Deps）**：`MS-036`, `MS-049` ｜ **输入条件（Input）**：`GATE-01-B` 约束 #3 + ADR-015。
 - **交付物（Deliverables）**：`packages/cloud-sync-kit/package.json`、`src/contracts/*` 与依赖边界锁检查。
 - **修改范围（Scope）**：`packages/cloud-sync-kit/*`, `eslint.config.*`。
 - **验收标准（Acceptance）**：`QA-CORE-OOP` 通过；`packages/cloud-sync-kit/package.json` 中 0 出现 `@netsketch/auth-kit`；ESLint 锁死禁止反向依赖 `auth-kit` 或 UI。
@@ -696,18 +701,18 @@
 
 #### `MS-056` · `[v4.0.0]` · 验证 NestJS 11 + Fastify + Socket.IO + Zod/Pino/OTel 兼容基线 `[Medium]`
 - **目标（Goal）**：核验 NestJS 11、`@nestjs/platform-fastify`、`socket.io`、`nestjs-zod`、`nestjs-pino`、`@nestjs/swagger`、`@opentelemetry/sdk-node` 在 Node 24 下的精确版本兼容与 ESLint 架构锁配置。
-- **前置依赖（Deps）**：`MS-006`, `MS-040` ｜ **输入条件（Input）**：ADR-005 与 v3.0.0 封板环境。
-- **交付物（Deliverables）**：更新后的 `docs/architecture/ADR/ADR-005-cloud-control-plane.md`（附实测版本锁定表）。
-- **修改范围（Scope）**：`docs/architecture/ADR/ADR-005-cloud-control-plane.md`。
+- **前置依赖（Deps）**：`MS-006`, `MS-040` ｜ **输入条件（Input）**：ADR-009 与 v3.0.0 封板环境。
+- **交付物（Deliverables）**：更新后的 `docs/architecture/ADR/ADR-009-cloud-control-plane-stack.md`（附实测版本锁定表）。
+- **修改范围（Scope）**：`docs/architecture/ADR/ADR-009-cloud-control-plane-stack.md`。
 - **验收标准（Acceptance）**：`QA-DOC-ADR` 通过；所有主依赖版本经官方文档与本地依赖树核实无 peer 冲突。
 - **测试方法（Test）**：核查官方发布记录与许可证。
 - **失败条件（Fail）**：选用已弃用或不兼容 Node 24 的插件版本。
-- **回滚方案（Rollback）**：更新 ADR-005 版本矩阵。
+- **回滚方案（Rollback）**：更新 ADR-009 版本矩阵。
 - **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
 #### `MS-057` · `[v4.0.0]` · 初始化 `cloud/control-plane/` 扁平工程骨架与健康探针 `[Medium]`
 - **目标（Goal）**：从 0 初始化 `cloud/control-plane/`（`strict + noUncheckedIndexedAccess`、ESLint 零 `any`/单向锁/≤400 行、多阶段非 root `Dockerfile`、`/healthz` `/readyz`、Pino 递归结构化脱敏日志）。
-- **前置依赖（Deps）**：`MS-056` ｜ **输入条件（Input）**：ADR-005 版本锁定表。
+- **前置依赖（Deps）**：`MS-056` ｜ **输入条件（Input）**：ADR-009 版本锁定表。
 - **交付物（Deliverables）**：`cloud/control-plane/` 骨架、`Dockerfile`、递归脱敏日志器与健康探针单测。
 - **修改范围（Scope）**：`cloud/control-plane/*`, `package.json`（workspaces 注册）。
 - **验收标准（Acceptance）**：`QA-CLOUD-API` 通过；容器镜像以非 root UID 运行；日志脱敏器通过循环引用/`BigInt`/Windows 路径/密钥字段单测。
@@ -738,9 +743,9 @@
 - **回滚方案（Rollback）**：`git revert <commit>`。
 - **i18n 核查**：`N/A (后端认证 API 返回标准错误码)` ｜ **人工审批**：`YES (Hard Stop + P0 Security Sign-Off)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
-#### `MS-060` · `[v4.0.0]` · 构建 `PersistenceModule`（双命名 Firestore 库 + 业务/WORM 分离 GCS + Blob GC） `[P0-Critical]`
-- **目标（Goal）**：承接 `CON-05` 与 `GATE-01-D-R2`：基于 `IRepository` 抽象实现 `InMemoryRepository`（测试）与生产级双命名 Firestore 适配器（业务库 `netsketch-app-db` 与审计库 `netsketch-audit-db` 物理库实例与 IAM 严格分离，且诚实记录**双命名库均无免费层**），以及分离的 GCS 业务桶（实现 `STAGED`/`COMMITTED`/`ORPHAN_CANDIDATE` 与 5 源引用检查 `cp-blob-gc-sa`）与 WORM 审计桶适配器。
-- **前置依赖（Deps）**：`MS-057` ｜ **输入条件（Input）**：`GATE-01-C-R3` 8 身份 IAM + `GATE-01-D-R2` `D-R2-01`/`D-R2-08`。
+#### `MS-060` · `[v4.0.0]` · 构建 `PersistenceModule`（可移植 `IRepository` + 双命名 Firestore + 业务/WORM 分离 GCS + Blob GC） `[P0-Critical]`
+- **目标（Goal）**：承接 `CON-05`、`GATE-01-D-R2` 与问题 C/G：基于可移植 `IRepository` 抽象（规避泄露 Firestore 专有语法，为未来企业级 PostgreSQL/MinIO 适配预留事务 CAS 契约）实现 `InMemoryRepository`（测试）与生产级双命名 Firestore 适配器（业务库 `netsketch-app-db` 归 `cp-api-sa`，审计库 `netsketch-audit-db` 仅归 **`cp-checkpoint-writer`** 写入，**双命名库均无免费层**），以及分离的 GCS 业务桶（`cp-blob-gc-sa` 5 源引用 GC）与 WORM 审计桶适配器（仅 **`cp-audit-writer`** 创建/读回，对 `netsketch-audit-db` 零写权）。
+- **前置依赖（Deps）**：`MS-057` ｜ **输入条件（Input）**：蓝图第 4.1 节统一十身份 IAM 矩阵 + `GATE-01-D-R2` `D-R2-01`/`D-R2-08`。
 - **交付物（Deliverables）**：`cloud/control-plane/src/persistence/*`、`BlobGcService.ts` 与 `CLOUD-V16` 模拟单测。
 - **修改范围（Scope）**：`cloud/control-plane/src/persistence/*`, `cloud/control-plane/tests/*`。
 - **验收标准（Acceptance）**：`QA-CLOUD-API` 通过；常规业务身份对 `netsketch-audit-db` 零写权；Blob GC 清理前强制执行 5 源引用全量核查且仅回收超宽限期孤儿候选对象。
@@ -832,13 +837,13 @@
 
 #### `MS-068` · `[v4.0.0]` · 调研 Yjs + ECharts + React Router v7 + TanStack Query Web 门户集成 `[Low]`
 - **目标（Goal）**：调研 Yjs CRDT 与权威房间状态共存边界、ECharts 手绘科技主题配置与按路由拆包策略，沉淀前端门户技术备忘。
-- **前置依赖（Deps）**：`MS-005`, `MS-040` ｜ **输入条件（Input）**：ADR-004 与 `sketch-ui-kit`。
-- **交付物（Deliverables）**：`docs/architecture/ADR/ADR-013-web-portal-stack.md`。
-- **修改范围（Scope）**：`docs/architecture/ADR/ADR-013-web-portal-stack.md`, `docs/architecture/ADR/README.md`。
+- **前置依赖（Deps）**：`MS-005`, `MS-040` ｜ **输入条件（Input）**：ADR-008 与 `sketch-ui-kit`。
+- **交付物（Deliverables）**：`docs/architecture/ADR/ADR-016-web-portal-yjs.md`。
+- **修改范围（Scope）**：`docs/architecture/ADR/ADR-016-web-portal-yjs.md`, `docs/architecture/ADR/README.md`。
 - **验收标准（Acceptance）**：`QA-DOC-ADR` 通过；明确 Yjs 仅用于同阵营草图协同标注，绝不充当竞技场权威裁判数据源。
 - **测试方法（Test）**：核验各库 React 18.3 / Vite 6 兼容性与许可证。
 - **失败条件（Fail）**：混淆 Yjs 协同层与服务端权威状态边界。
-- **回滚方案（Rollback）**：修订 ADR-013。
+- **回滚方案（Rollback）**：修订 ADR-016。
 - **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
 #### `MS-069` · `[v4.0.0]` · 初始化 `cloud/web-portal/` 独立工程骨架（全包复用 + 双语底座） `[Medium]`
@@ -897,8 +902,8 @@
 - **i18n 核查**：`YES (Pure EN 0 CJK + Geek-ZH)` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
 #### `MS-074` · `[v4.0.0]` · 集成 Yjs CRDT 同阵营协同画布标注原型 `[Medium]`
-- **目标（Goal）**：按 ADR-013 集成 Yjs CRDT，仅用于同阵营成员实时协同画布标注与草图编辑（光标同屏、协作撤销），与服务端权威裁判状态彻底解耦隔离。
-- **前置依赖（Deps）**：`MS-068`, `MS-069` ｜ **输入条件（Input）**：ADR-013 边界约定。
+- **目标（Goal）**：按 ADR-016 集成 Yjs CRDT，仅用于同阵营成员实时协同画布标注与草图编辑（光标同屏、协作撤销），与服务端权威裁判状态彻底解耦隔离。
+- **前置依赖（Deps）**：`MS-068`, `MS-069` ｜ **输入条件（Input）**：ADR-016 边界约定。
 - **交付物（Deliverables）**：`cloud/web-portal/src/collab/YjsCollabSession.ts`、同阵营隔离通道校验与协同测试。
 - **修改范围（Scope）**：`cloud/web-portal/src/collab/*`, `cloud/web-portal/tests/*`。
 - **验收标准（Acceptance）**：`QA-UI-BILINGUAL` 通过；红蓝双阵营 Yjs 房间完全隔离；协同撤销不破坏权威房间拓扑。
@@ -985,7 +990,7 @@
 
 #### `MS-081` · `[v5.0.0]` · 调研 Containerlab、Linux 网络命名空间与双栈零外泄边界 `[High]`
 - **目标（Goal）**：调研 Nokia Containerlab 拓扑规范、`veth`/netns 隔离与宿主机 IPv4/IPv6 nftables 策略（覆盖 `169.254.169.254/32` 与 `fd20:ce::254/128`），固化 GCP AUP 隔离边界与镜像供应安全清单。
-- **前置依赖（Deps）**：`MS-007`, `MS-040` ｜ **输入条件（Input）**：ADR-006 与 `GATE-01-C-R3`。
+- **前置依赖（Deps）**：`MS-007`, `MS-040` ｜ **输入条件（Input）**：ADR-010 与 `GATE-01-C-R3`。
 - **交付物（Deliverables）**：`docs/architecture/range/CONTAINERLAB_ISOLATION_SPEC.md`。
 - **修改范围（Scope）**：`docs/architecture/range/CONTAINERLAB_ISOLATION_SPEC.md`。
 - **验收标准（Acceptance）**：`QA-DOC-ADR` 通过；明确容器不挂载宿主机 Docker Socket、不享有公网出口、且单 VM 仅适用于同组织受信任切磋。
@@ -996,7 +1001,7 @@
 
 #### `MS-082` · `[v5.0.0]` · 调研 FRRouting (FRR) 官方容器镜像与 `vtysh` 接口 `[Low]`
 - **目标（Goal）**：验证 `frrouting/frr` 官方镜像的 `daemons`/`frr.conf` 挂载、BGP/OSPF/RPKI 最小权限能力集合（`CAP_NET_ADMIN`/`CAP_NET_RAW`）与 `vtysh` JSON 查询接口。
-- **前置依赖（Deps）**：`MS-007`, `MS-040` ｜ **输入条件（Input）**：ADR-006。
+- **前置依赖（Deps）**：`MS-007`, `MS-040` ｜ **输入条件（Input）**：ADR-010。
 - **交付物（Deliverables）**：`docs/architecture/range/FRR_INTEGRATION_SPEC.md`。
 - **修改范围（Scope）**：`docs/architecture/range/FRR_INTEGRATION_SPEC.md`。
 - **验收标准（Acceptance）**：`QA-DOC-ADR` 通过；记录最小 Linux Capabilities 需求与加固内核兼容待测项（关联 `RISK-C04`）。
@@ -1007,7 +1012,7 @@
 
 #### `MS-083` · `[v5.0.0]` · 调研 Suricata 7 与 Zeek 容器旁路/串联日志格式 `[Low]`
 - **目标（Goal）**：验证 Suricata 7（`eve.json` + `--enable-profiling` 检查）与 Zeek（`conn`/`dns`/`http`/`ssl`/`kerberos`/`smb` JSON 日志 + `extract_files`）在容器网桥中的部署模式与校验和设置。
-- **前置依赖（Deps）**：`MS-007`, `MS-040` ｜ **输入条件（Input）**：ADR-006 与 `GATE-01-E`。
+- **前置依赖（Deps）**：`MS-007`, `MS-040` ｜ **输入条件（Input）**：ADR-010 与 `GATE-01-E`。
 - **交付物（Deliverables）**：`docs/architecture/range/IDS_SENSOR_SPEC.md`。
 - **修改范围（Scope）**：`docs/architecture/range/IDS_SENSOR_SPEC.md`。
 - **验收标准（Acceptance）**：`QA-DOC-ADR` 通过；明确 `-k none` / `-C` 校验和配置与遥测吞吐限流策略。
@@ -1018,7 +1023,7 @@
 
 #### `MS-084` · `[v5.0.0]` · 调研 Samba 4 AD DC 精简容器化与 16GB RAM 内存预算 `[Medium]`
 - **目标（Goal）**：调研开源 Samba 4 AD DC（Kerberos/LDAP/SMB）最小化容器配置，确保可稳定部署于 16 GB RAM 靶场 VM 且明确其在非特权容器下的兼容性待验证项（关联 `RISK-C04`）。
-- **前置依赖（Deps）**：`MS-007`, `MS-040` ｜ **输入条件（Input）**：ADR-006 与 16 GB 单 VM 资源预算。
+- **前置依赖（Deps）**：`MS-007`, `MS-040` ｜ **输入条件（Input）**：ADR-010 与 16 GB 单 VM 资源预算。
 - **交付物（Deliverables）**：`docs/architecture/range/SAMBA_AD_SPEC.md`。
 - **修改范围（Scope）**：`docs/architecture/range/SAMBA_AD_SPEC.md`。
 - **验收标准（Acceptance）**：`QA-DOC-ADR` 通过；明确 Kerberos/SMB Signing/SPN 配置边界与加固内核兼容待 PoC 标记 `UNVERIFIED`。
@@ -1040,7 +1045,7 @@
 
 #### `MS-086` · `[v5.0.0]` · 调研 `@xterm/xterm` 与 WebSocket 二进制 PTY 复用及只读观战协议 `[Medium]`
 - **目标（Goal）**：参考 Kubernetes exec / ttyd 开源协议，设计双向二进制 PTY 帧格式（stdin/stdout/resize/heartbeat），重点明确**只读观战镜像流严格丢弃一切 stdin 帧**与服务端单会话并发流上限。
-- **前置依赖（Deps）**：`MS-007`, `MS-040` ｜ **输入条件（Input）**：`GATE-01-E` 观战只读要求与 ADR-004。
+- **前置依赖（Deps）**：`MS-007`, `MS-040` ｜ **输入条件（Input）**：`GATE-01-E` 观战只读要求与 ADR-008。
 - **交付物（Deliverables）**：`docs/architecture/range/PTY_MULTIPLEX_SPEC.md`。
 - **修改范围（Scope）**：`docs/architecture/range/PTY_MULTIPLEX_SPEC.md`。
 - **验收标准（Acceptance）**：`QA-DOC-ADR` 通过；含 ANSI 色彩、Resize、背压限流与只读观战强阻断契约。
@@ -1060,15 +1065,15 @@
 - **回滚方案（Rollback）**：修订抓包规格文档。
 - **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
-#### `MS-088` · `[v5.0.0]` · 冻结《混合双模数据面与真机遥测契约》（ADR-011） `[High]`
-- **目标（Goal）**：综合 `MS-081`–`MS-087` 与 `GATE-01-B`/`C-R3`/`E`，冻结 `ADR-011`：统一 `IDataPlaneDriver`（8 方法 + 3 个 ISP 扩展接口，普通用户禁调 `emergencyKill`）、`LiveTelemetryEvent`（强制透传 `attestationTier`）与生命周期/超时/释放契约。
+#### `MS-088` · `[v5.0.0]` · 冻结《混合双模数据面与真机遥测契约》（ADR-017） `[High]`
+- **目标（Goal）**：综合 `MS-081`–`MS-087` 与 `GATE-01-B`/`C-R3`/`E`，冻结 `ADR-017`：统一 `IDataPlaneDriver`（8 方法 + 3 个 ISP 扩展接口，普通用户禁调 `emergencyKill`）、`LiveTelemetryEvent`（强制透传 `attestationTier`）与生命周期/超时/释放契约。
 - **前置依赖（Deps）**：`MS-081`, `MS-082`, `MS-083`, `MS-084`, `MS-085`, `MS-086`, `MS-087` ｜ **输入条件（Input）**：3A 全部调研文档 + `GATE-01-B` 约束 #1/#2 + `GATE-01-C-R3`。
-- **交付物（Deliverables）**：`docs/architecture/ADR/ADR-011-dataplane-telemetry.md`。
-- **修改范围（Scope）**：`docs/architecture/ADR/ADR-011-dataplane-telemetry.md`, `docs/architecture/ADR/README.md`。
+- **交付物（Deliverables）**：`docs/architecture/ADR/ADR-017-dataplane-telemetry-contract.md`。
+- **修改范围（Scope）**：`docs/architecture/ADR/ADR-017-dataplane-telemetry-contract.md`, `docs/architecture/ADR/README.md`。
 - **验收标准（Acceptance）**：`QA-DOC-ADR` 通过；0 跨进程共享非序列化对象；与 `GATE-01-B`/`C-R3`/`E` 零矛盾。
 - **测试方法（Test）**：跨文档一致性逐条检查。
 - **失败条件（Fail）**：`IDataPlaneDriver` 接口数与实现不一致或遗漏 `attestationTier` 字段。
-- **回滚方案（Rollback）**：修订 ADR-011。
+- **回滚方案（Rollback）**：修订 ADR-017。
 - **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop + Architecture Sign-Off)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
 ---
@@ -1077,7 +1082,7 @@
 
 #### `MS-089` · `[v5.0.0]` · 创建独立包 `packages/dataplane-kit` 与能力分层驱动契约 `[High]`
 - **目标（Goal）**：落实 `GATE-01-B` 约束 #1/#2：创建 `@netsketch/dataplane-kit`，定义精确 8 方法基础契约 `IDataPlaneDriver` + 3 个可选 ISP 扩展接口（`IPtyCapableDriver`/`IPcapCapableDriver`/`IPrivilegedKillCapableDriver`，**将 `emergencyKill` 隔离至仅服务端特权扩展接口，普通用户客户端绝无此方法**）与 Zod DTO。
-- **前置依赖（Deps）**：`MS-036`, `MS-088` ｜ **输入条件（Input）**：ADR-011 与 `GATE-01-B` 约束 #1/#2。
+- **前置依赖（Deps）**：`MS-036`, `MS-088` ｜ **输入条件（Input）**：ADR-017 与 `GATE-01-B` 约束 #1/#2。
 - **交付物（Deliverables）**：`packages/dataplane-kit/package.json`、`src/contracts/*` 与契约单测。
 - **修改范围（Scope）**：`packages/dataplane-kit/*`, `eslint.config.*`。
 - **验收标准（Acceptance）**：`QA-CORE-OOP` 通过；所有跨边界参数均为可 JSON/Zod 校验纯 DTO；客户端 `LabDeployRequest` 不含可信 `resourceQuota`/`leaseTtlSeconds`。
@@ -1121,7 +1126,7 @@
 
 #### `MS-093` · `[v5.0.0]` · 构建 Electron 本机安全容器桥接（纯 `execFile` + 镜像白名单 + 权限锁） `[P0-Critical]`
 - **目标（Goal）**：新增 `electron/containerBridge.cjs` 与 `electron/ipcContainers.cjs`：严禁 `shell: true`，强制参数化 `execFile`、镜像 `@sha256:` 白名单、容器 ID 严格正则、`--cap-drop=ALL` 最小权限，并强绑定 `PermissionCenter` 审批门禁。
-- **前置依赖（Deps）**：`MS-037`, `MS-088` ｜ **输入条件（Input）**：`electron/permissionCenter.cjs` + ADR-011。
+- **前置依赖（Deps）**：`MS-037`, `MS-088` ｜ **输入条件（Input）**：`electron/permissionCenter.cjs` + ADR-017。
 - **交付物（Deliverables）**：`electron/containerBridge.cjs`、`electron/ipcContainers.cjs` 与命令注入/未审批拒绝负向单测。
 - **修改范围（Scope）**：`electron/containerBridge.cjs`, `electron/ipcContainers.cjs`, `electron/preload.cjs`, `tests/unit/*`。
 - **验收标准（Acceptance）**：`QA-DESKTOP-SEC` 通过；传入含 `; | $() ..` 及反引号的恶意容器名/路径 100% 拒收；未在权限中心勾选授权时 100% 拒绝执行；全仓 0 `shell: true`。
@@ -1132,7 +1137,7 @@
 
 #### `MS-094` · `[v5.0.0]` · 在 `sketch-ui-kit` 构建手绘科技黑板风 `@xterm/xterm` 真终端组件 `[Medium]`
 - **目标（Goal）**：基于成熟 `@xterm/xterm`（+ `fit`/`search`/`webgl` 插件）在 `packages/sketch-ui-kit` 构建可复用 `TacticalTerminal.tsx`，定制暗夜蓝图与手绘稿纸终端配色并支持只读观战模式锁。
-- **前置依赖（Deps）**：`MS-005`, `MS-036`, `MS-086` ｜ **输入条件（Input）**：ADR-004 + `sketch-ui-kit` + PTY 规格。
+- **前置依赖（Deps）**：`MS-005`, `MS-036`, `MS-086` ｜ **输入条件（Input）**：ADR-008 + `sketch-ui-kit` + PTY 规格。
 - **交付物（Deliverables）**：`packages/sketch-ui-kit/src/TacticalTerminal.tsx`、只读模式与 Resize 单测。
 - **修改范围（Scope）**：`packages/sketch-ui-kit/*`。
 - **验收标准（Acceptance）**：`QA-UI-BILINGUAL` 通过；只读模式下 `disableStdin: true` 且绝不触发 `onData` 回调；Resize 无崩溃且正确销毁 WebGL 上下文防内存泄漏。
@@ -1180,7 +1185,7 @@
 
 #### `MS-098` · `[v5.0.0]` · 初始化独立 OOP 工程 `cloud/range-agent/` 骨架 `[Medium]`
 - **目标（Goal）**：初始化 `cloud/range-agent/`（TS `strict + noUncheckedIndexedAccess`、ESLint 单向锁与 ≤400 行、Pino 脱敏日志、Zod 入参白名单校验、最小权限运行规范）。
-- **前置依赖（Deps）**：`MS-088` ｜ **输入条件（Input）**：ADR-011 与 `GATE-01-C-R3` Range Agent 权限模型。
+- **前置依赖（Deps）**：`MS-088` ｜ **输入条件（Input）**：ADR-017 与 `GATE-01-C-R3` Range Agent 权限模型。
 - **交付物（Deliverables）**：`cloud/range-agent/` 骨架与配置 Schema 校验单测。
 - **修改范围（Scope）**：`cloud/range-agent/*`, `package.json`。
 - **验收标准（Acceptance）**：`QA-RANGE-SEC`（骨架子集）通过；0 依赖任何 GCP SDK 凭据（Range VM 无 SA、不直连 GCP API）。
@@ -1235,7 +1240,7 @@
 
 #### `MS-103` · `[v5.0.0]` · 构建 `ContainerLabRunner`（纯参数化 `execFile` + 资源配额 + 彻底清场） `[High]`
 - **目标（Goal）**：实现 `ContainerLabRunner`，使用纯参数化 `execFile('containerlab', ...)`（禁 `shell: true`）执行部署、状态巡检与 `destroy --cleanup`，并实施单容器 CPU/Memory/PIDs 硬上限与执行超时强制中止。
-- **前置依赖（Deps）**：`MS-098` ｜ **输入条件（Input）**：ADR-011 生命周期契约。
+- **前置依赖（Deps）**：`MS-098` ｜ **输入条件（Input）**：ADR-017 生命周期契约。
 - **交付物（Deliverables）**：`cloud/range-agent/src/runtime/ContainerLabRunner.ts` 与超时/清场幂等单测。
 - **修改范围（Scope）**：`cloud/range-agent/src/runtime/*`, `cloud/range-agent/tests/*`。
 - **验收标准（Acceptance）**：`QA-RANGE-SEC` 通过；重复调用 `teardown` 100% 幂等；单进程部署超硬时限自动终止并清理残留网桥与临时目录。
@@ -1314,8 +1319,8 @@
 
 ### 3D · GCP 隔离靶场 IaC、Packer 黄金镜像与安全硬门禁（`MS-110` ～ `MS-118`）
 
-#### `MS-110` · `[v5.0.0]` · 编写隔离靶场 IaC（专用项目/Tag + 零公网/零 NAT/零 SA VPC + 9 身份 IAM） `[P0-Critical]`
-- **目标（Goal）**：落实 `CON-01` 与 `GATE-01-C-R3`：编写 `cloud/infra/live-range/` OpenTofu/Terraform 模块——专用靶场项目隔离（或待 PoC 核实的受控 Resource Manager Tag）、双栈隔离 VPC（`netsketch-range-vpc`）、**0 Cloud NAT、0 公网 IP、0 Private Google Access、VM 强制 `--no-service-account --no-scopes`**，以及 **`cp-reaper-sa` 拆分双角色**（项目级无条件只读 `list` + 条件受限 `get/delete`）、`cp-audit-writer-sa` 与 `cp-kms-signer-sa` 权限分离。
+#### `MS-110` · `[v5.0.0]` · 编写隔离靶场 IaC（专用项目/Tag + 零公网/零 NAT/零 SA VPC + 统一十身份 IAM） `[P0-Critical]`
+- **目标（Goal）**：落实 `CON-01`、`GATE-01-C-R3` 与问题 C：编写 `cloud/infra/live-range/` OpenTofu/Terraform 模块——专用靶场项目隔离（或待 PoC 核实的受控 Resource Manager Tag）、双栈隔离 VPC（`netsketch-range-vpc`）、**0 Cloud NAT、0 公网 IP、0 Private Google Access、VM 强制 `--no-service-account --no-scopes`**，以及 **`cp-reaper-sa` 拆分双角色**（项目级无条件 `list` + 条件受限 `get/delete`）与严格三权分离的 **`cp-audit-signer`**（KMS）、**`cp-audit-writer`**（WORM GCS 创建/读回）、**`cp-checkpoint-writer`**（唯一写 `netsketch-audit-db` CAS）、`cp-audit-reconciler`、`cp-audit-retention-gc`。
 - **前置依赖（Deps）**：`MS-077`, `MS-088`, `GATE-01-G-BUDGET` ｜ **输入条件（Input）**：`GATE-01-C-R3` + `GATE-01-G` 配额上限。
 - **交付物（Deliverables）**：`cloud/infra/live-range/*.tf` 与静态安全扫描报告。
 - **修改范围（Scope）**：`cloud/infra/live-range/*`。
@@ -1347,10 +1352,10 @@
 - **回滚方案（Rollback）**：`git revert <commit>`。
 - **i18n 核查**：`N/A (后端编排服务)` ｜ **人工审批**：`YES (Hard Stop + P0 Security Sign-Off)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
-#### `MS-113` · `[v5.0.0]` · 构建 `PtyProxyGateway` 与 `TelemetryDrainWorker`（12 步 GCS 412 + `netsketch-audit-db` CAS + KMS） `[P0-Critical]`
-- **目标（Goal）**：承接 `GATE-01-C-R3` `R3-01`/`02`/`03`/`07`：
+#### `MS-113` · `[v5.0.0]` · 构建 `PtyProxyGateway` 与 `TelemetryDrainWorker`（12 步 GCS 412 + `cp-checkpoint-writer` CAS + KMS） `[P0-Critical]`
+- **目标（Goal）**：承接 `GATE-01-C-R3` `R3-01`/`02`/`03`/`07` 与问题 C：
   1. `PtyProxyGateway`：经 Cloud Run Direct VPC Egress 发起双向 mTLS 透传已验权 PTY 与只读观战流；
-  2. `TelemetryDrainWorker`：拉取 Range Agent 遥测，使用 `cp-kms-signer-sa`（Cloud KMS `ECDSA_NIST_P256_SHA_256`，支持历史 `cpKeyId` 轮换验签）签发 `Control-Plane Attested Audit Record`（明确 Receipt Integrity ≠ Event Authenticity），执行 **12 步 GCS `ifGenerationMatch=0` + `412` 读回主体与 `generation`/`payloadHash`/`cpSignature` 核验** → 由专用 `cp-audit-writer-sa` 执行 **`netsketch-audit-db` 6 条不变量事务 CAS** → 失败孤儿写入 `audit_orphan_ledger`（绝不简单删除），并仅在 CAS 成功后向 Agent 返回 ACK。
+  2. `TelemetryDrainWorker`：严格遵守三权分离——由 **`cp-audit-signer`**（Cloud KMS `ECDSA_NIST_P256_SHA_256`，支持历史 `cpKeyId` 轮换验签）签发 `Control-Plane Attested Audit Record`（明确 Receipt Integrity ≠ Event Authenticity）→ 由 **`cp-audit-writer`** 执行 **12 步 GCS `ifGenerationMatch=0` + `412` 读回主体与 `generation`/`payloadHash`/`cpSignature` 核验（对 `netsketch-audit-db` 零写权）** → 由唯一授权身份 **`cp-checkpoint-writer`** 执行 **`netsketch-audit-db` 6 条不变量事务 CAS**（`SEC-V22`）并登记失败孤儿至 `audit_orphan_ledger`（绝不简单删除），仅在 CAS 成功后向 Agent 返回 ACK。
 - **前置依赖（Deps）**：`MS-080`, `MS-108`, `MS-112` ｜ **输入条件（Input）**：`GATE-01-C-R3` `SEC-V17`/`V20`～`V26` 规格。
 - **交付物（Deliverables）**：`PtyProxyGateway.ts`、`TelemetryDrainWorker.ts`、`OrphanAuditLedgerService.ts` 与全套并发/412/篡改/KMS 轮换集成单测。
 - **修改范围（Scope）**：`cloud/control-plane/src/range-gateway/*`, `cloud/control-plane/src/audit-drain/*`, `cloud/control-plane/tests/*`。
@@ -1504,13 +1509,13 @@
 
 #### `MS-126` · `[v6.0.0]` · 实测验证 4 大开源检测引擎离线执行基线与 `pySigma` 后端选型（`PoC-03`） `[High]`
 - **目标（Goal）**：承接 `CON-09` 与 `GATE-01-E`：在隔离无网 Linux 容器中实测验证 ① Suricata 7 构建开启 `--enable-profiling`（核验 `suricata --build-info` 含 `PROFILING`）与 `-k none -r`；② Zeek `-C -r` + `extract_files`；③ `sigma check`/`sigma convert` 轻量离线评估后端（对比 `pySigma-backend-sqlite`/`Zircolite`/`OpenSearch` 的字段覆盖率与许可证）；④ YARA-X 官方 `yr compile`/`yr fmt --check`/`yr scan --profiling --timeout`。
-- **前置依赖（Deps）**：`MS-008`, `MS-125` ｜ **输入条件（Input）**：ADR-007 + `GATE-01-E` 4 引擎分工规范。
-- **交付物（Deliverables）**：更新的 `ADR-007-detection-attack.md`（附实测容器镜像规格与 `pySigma` 后端定案）。
-- **修改范围（Scope）**：`docs/architecture/ADR/ADR-007-detection-attack.md`。
+- **前置依赖（Deps）**：`MS-008`, `MS-125` ｜ **输入条件（Input）**：ADR-011 + `GATE-01-E` 4 引擎分工规范。
+- **交付物（Deliverables）**：更新的 `ADR-011-detection-toolchain.md`（附实测容器镜像规格与 `pySigma` 后端定案）。
+- **修改范围（Scope）**：`docs/architecture/ADR/ADR-011-detection-toolchain.md`。
 - **验收标准（Acceptance）**：`QA-DOC-ADR` + 容器实测证据；明确 4 引擎各自输入域（禁止用 Sigma 充当原始 PCAP 引擎，禁止用 YARA-X 充当原始流引擎）。
 - **测试方法（Test）**：隔离无网容器实跑 4 引擎校验命令留证。
 - **失败条件（Fail）**：使用默认无 `PROFILING` 的 Suricata 包却宣称产出 `rule_perf.log` 或编造不存在 CLI 参数。
-- **回滚方案（Rollback）**：调整镜像构建方案并记录 ADR-007。
+- **回滚方案（Rollback）**：调整镜像构建方案并记录 ADR-011。
 - **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop + PoC-03 Sign-Off)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
 #### `MS-127` · `[v6.0.0]` · 创建独立包 `packages/detection-kit` 领域契约与严格混淆矩阵接口 `[High]`
@@ -1700,17 +1705,17 @@
 #### `MS-143` · `[v6.0.0]` · 调研官方 `attack-stix-data`、Navigator Layer `4.5` 与 Atomic Red Team 同步管线 `[Low]`
 - **目标（Goal）**：核验官方 `mitre-attack/attack-stix-data`（`attack-pattern`/`x-mitre-tactic`/`x-mitre-data-component`/`revoked`/`x_mitre_deprecated`）、ATT&CK Navigator Layer Format `4.5` 与 Atomic Red Team YAML 规范，固化零手写映射同步脚本设计。
 - **前置依赖（Deps）**：`MS-008`, `MS-125` ｜ **输入条件（Input）**：`GATE-01-E` STIX 治理规范。
-- **交付物（Deliverables）**：`docs/architecture/ADR/ADR-014-mitre-stix-purple.md`。
-- **修改范围（Scope）**：`docs/architecture/ADR/ADR-014-mitre-stix-purple.md`, `docs/architecture/ADR/README.md`。
+- **交付物（Deliverables）**：`docs/architecture/ADR/ADR-018-mitre-stix-sync.md`。
+- **修改范围（Scope）**：`docs/architecture/ADR/ADR-018-mitre-stix-sync.md`, `docs/architecture/ADR/README.md`。
 - **验收标准（Acceptance）**：`QA-DOC-ADR` 通过；明确锁定 `attackSpecVersion` 与废弃对象 `revoked_by` 历史桥接策略。
 - **测试方法（Test）**：核对官方 GitHub Schema 与 `GATE-01-E`。
 - **失败条件（Fail）**：手写硬编码静态 ATT&CK 映射表或忽略 `revoked` 过滤。
-- **回滚方案（Rollback）**：修订 ADR-014。
+- **回滚方案（Rollback）**：修订 ADR-018。
 - **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
 #### `MS-144` · `[v6.0.0]` · 构建 `MitreStixCatalog`（自动过滤废弃项 + 版本锁定 + 数据组件校验） `[High]`
 - **目标（Goal）**：承接 `CON-11`：构建 `packages/detection-kit/src/attack/MitreStixCatalog.ts`，加载官方 `enterprise-attack.json`，强制过滤 `revoked`/`x_mitre_deprecated`、维护 `revokedByMap` 兼容历史、锁定 `attackSpecVersion`，并自动校验靶场是否实际具备任务所需的 `x-mitre-data-component` 传感器。
-- **前置依赖（Deps）**：`MS-127`, `MS-143` ｜ **输入条件（Input）**：ADR-014 与官方 STIX 2.1 Bundle。
+- **前置依赖（Deps）**：`MS-127`, `MS-143` ｜ **输入条件（Input）**：ADR-018 与官方 STIX 2.1 Bundle。
 - **交付物（Deliverables）**：`MitreStixCatalog.ts`、同步脚本与跨版本（如 v15→v16）单测。
 - **修改范围（Scope）**：`packages/detection-kit/src/attack/*`, `scripts/sync-mitre-stix.ts`, `packages/detection-kit/tests/*`。
 - **验收标准（Acceptance）**：`QA-DETECTION` 通过；`TRAIN-V11` STIX 过滤与历史兼容断言 100% 通过。
@@ -1792,17 +1797,17 @@
 #### `MS-151` · `[v6.0.0]` · 调研现网配置反向解析边界（`nft -j` / FRR / Suricata / K8s NetPol） `[Low]`
 - **目标（Goal）**：调研 `nft -j list ruleset` JSON、FRR `vtysh` 配置、Suricata `.rules` 与 Kubernetes `NetworkPolicy` YAML 语法子集，诚实界定“支持无损导入的子集 vs 需降级人工提示的高级扩展”，杜绝静默丢弃规则。
 - **前置依赖（Deps）**：`MS-058`, `MS-125` ｜ **输入条件（Input）**：`net-core` 规则模型。
-- **交付物（Deliverables）**：`docs/architecture/ADR/ADR-015-config-importers.md`。
-- **修改范围（Scope）**：`docs/architecture/ADR/ADR-015-config-importers.md`, `docs/architecture/ADR/README.md`。
+- **交付物（Deliverables）**：`docs/architecture/ADR/ADR-019-config-importers.md`。
+- **修改范围（Scope）**：`docs/architecture/ADR/ADR-019-config-importers.md`, `docs/architecture/ADR/README.md`。
 - **验收标准（Acceptance）**：`QA-DOC-ADR` 通过；明确不支持的语法特性必须产出显式告警清单，绝不静默跳过导致假安全感。
 - **测试方法（Test）**：核对官方 `nftables`/FRR/K8s 文档规范。
 - **失败条件（Fail）**：未定义不支持规则的显式降级提示。
-- **回滚方案（Rollback）**：修订 ADR-015。
+- **回滚方案（Rollback）**：修订 ADR-019。
 - **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
 #### `MS-152` · `[v6.0.0]` · 构建 `NftablesImporter`（支持文本与官方 `-j` JSON 格式） `[Medium]`
 - **目标（Goal）**：实现 `packages/net-core/src/importers/NftablesImporter.ts`，反向解析现网 Linux `nftables` 防火墙/NAT 规则并输出未支持语法的显式告警列表。
-- **前置依赖（Deps）**：`MS-151` ｜ **输入条件（Input）**：ADR-015 与真实 `nft -j` 样本集。
+- **前置依赖（Deps）**：`MS-151` ｜ **输入条件（Input）**：ADR-019 与真实 `nft -j` 样本集。
 - **交付物（Deliverables）**：`NftablesImporter.ts` 与真实样本/畸形输入单测。
 - **修改范围（Scope）**：`packages/net-core/src/importers/*`, `packages/net-core/tests/*`。
 - **验收标准（Acceptance）**：`QA-CORE-OOP` 通过；畸形输入安全报错无 ReDoS；无法映射的规则 100% 进入告警列表绝不静默忽略。
@@ -1813,7 +1818,7 @@
 
 #### `MS-153` · `[v6.0.0]` · 构建 `FrrConfigImporter` 与 `SuricataRuleImporter` `[Medium]`
 - **目标（Goal）**：反向解析现网 FRR OSPF/BGP/RPKI 配置与 Suricata `.rules` 注入拓扑与规则工作台，附不支持特性显式诊断清单。
-- **前置依赖（Deps）**：`MS-151` ｜ **输入条件（Input）**：ADR-015。
+- **前置依赖（Deps）**：`MS-151` ｜ **输入条件（Input）**：ADR-019。
 - **交付物（Deliverables）**：`FrrConfigImporter.ts`、`SuricataRuleImporter.ts` 与样本单测。
 - **修改范围（Scope）**：`packages/net-core/src/importers/*`, `packages/net-core/tests/*`。
 - **验收标准（Acceptance）**：`QA-CORE-OOP` 通过；主流 BGP/OSPF/Suricata 语句解析准确率经标准样本测试通过且显式告警不支持项。
@@ -1824,7 +1829,7 @@
 
 #### `MS-154` · `[v6.0.0]` · 构建 `K8sNetPolImporter` 反向解析 Kubernetes `NetworkPolicy` YAML `[Medium]`
 - **目标（Goal）**：使用 `eemeli/yaml` + `zod` 解析真实 Kubernetes `NetworkPolicy` YAML 映射为微服务微隔离 ACL 策略，支持变更前推演隔离缺口。
-- **前置依赖（Deps）**：`MS-151` ｜ **输入条件（Input）**：ADR-015。
+- **前置依赖（Deps）**：`MS-151` ｜ **输入条件（Input）**：ADR-019。
 - **交付物（Deliverables）**：`K8sNetPolImporter.ts` 与多文档 YAML/默认拒绝语义单测。
 - **修改范围（Scope）**：`packages/net-core/src/importers/*`, `packages/net-core/tests/*`。
 - **验收标准（Acceptance）**：`QA-CORE-OOP` 通过；精确还原 K8s `podSelector`/`namespaceSelector` 白名单叠加语义与默认拒绝逻辑。
@@ -1884,17 +1889,17 @@
 #### `MS-159` · `[v6.0.0]` · 调研 Keycloak OIDC/SAML 私有化编排与 v6.0 双 VM `Independent VM Isolation Boundary` 架构 `[High]`
 - **目标（Goal）**：承接 `GATE-01-C-R3` 与 `GATE-01-E`：① 调研 Keycloak OIDC/SAML 2.0 与纯离线内网 Docker Compose/Helm 编排规范；② 完成 **v6.0 红蓝双 VM `Independent VM Isolation Boundary`**（红队独立 GCE VM + 蓝队独立 GCE VM + 独立 Guest OS/Kernel + 跨 VM 受控训练网段，明确非专用物理机）架构方案，并对 Kata/Firecracker 做客观可行性评估（未经实测保持 `UNVERIFIED`）。
 - **前置依赖（Deps）**：`MS-048`, `MS-125` ｜ **输入条件（Input）**：`GATE-01-C-R3` R3-05 术语规范 + `GATE-01-E` 企业运维规划。
-- **交付物（Deliverables）**：`docs/architecture/ADR/ADR-016-enterprise-dual-vm-keycloak.md`。
-- **修改范围（Scope）**：`docs/architecture/ADR/ADR-016-enterprise-dual-vm-keycloak.md`, `docs/architecture/ADR/README.md`。
+- **交付物（Deliverables）**：`docs/architecture/ADR/ADR-020-dual-vm-keycloak-onprem.md`。
+- **修改范围（Scope）**：`docs/architecture/ADR/ADR-020-dual-vm-keycloak-onprem.md`, `docs/architecture/ADR/README.md`。
 - **验收标准（Acceptance）**：`QA-DOC-ADR` 通过；0 出现“物理隔离/裸机隔离”误称；清晰说明双 VM 成本增幅与适用互不信任高对抗场景。
 - **测试方法（Test）**：对照 `GATE-01-C-R3`/`G` 核查安全与成本一致性。
 - **失败条件（Fail）**：夸大双 VM 为物理宿主机隔离或提前认定 Kata/Firecracker 兼容 GCE E2。
-- **回滚方案（Rollback）**：修订 ADR-016。
+- **回滚方案（Rollback）**：修订 ADR-020。
 - **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop + Architecture Sign-Off)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
 #### `MS-160` · `[v6.0.0]` · 在 `packages/auth-kit` 新增标准 `OidcSamlIdentityProvider`（对接 Keycloak/ADFS/Okta） `[High]`
 - **目标（Goal）**：基于成熟 `openid-client` 在 `@netsketch/auth-kit` 实现 `OidcSamlIdentityProvider`（零修改业务层代码即对接企业自建 Keycloak / ADFS / Okta / Azure AD），保留严格 PKCE、App Token Family 与 Step-Up 一致性。
-- **前置依赖（Deps）**：`MS-048`, `MS-159` ｜ **输入条件（Input）**：`auth-kit` 抽象契约 + ADR-016。
+- **前置依赖（Deps）**：`MS-048`, `MS-159` ｜ **输入条件（Input）**：`auth-kit` 抽象契约 + ADR-020。
 - **交付物（Deliverables）**：`packages/auth-kit/src/providers/OidcSamlIdentityProvider.ts` 与本地 Keycloak 模拟单测。
 - **修改范围（Scope）**：`packages/auth-kit/src/providers/*`, `packages/auth-kit/tests/*`。
 - **验收标准（Acceptance）**：`QA-CORE-OOP` 通过；对接 Keycloak 零修改控制面核心业务逻辑；支持组织角色 Claim 映射且由服务端二次白名单校验。
@@ -1905,7 +1910,7 @@
 
 #### `MS-161` · `[v6.0.0]` · 扩展控制面 Org/Team/Cohort 多租户 RBAC、v6.0 双 VM 编排与多实例 Broker 适配 `[P0-Critical]`
 - **目标（Goal）**：在 `cloud/control-plane` 落地完整 `Organization / Team / Cohort` 隔离模型、7 级 RBAC、课程模板与日程预约接口、**v6.0 双 VM `Independent VM Isolation Boundary` 编排模式（支持互不信任高对抗红蓝演练）**，并完成多实例 `@socket.io/redis-streams-adapter`（含 `skipMiddlewares: false` + 3 层恢复）按需切换适配。
-- **前置依赖（Deps）**：`MS-064`, `MS-112`, `MS-159` ｜ **输入条件（Input）**：ADR-016 + `GATE-01-D-R2` + `GATE-01-E`。
+- **前置依赖（Deps）**：`MS-064`, `MS-112`, `MS-159` ｜ **输入条件（Input）**：ADR-020 + `GATE-01-D-R2` + `GATE-01-E`。
 - **交付物（Deliverables）**：`OrgCohortModule`、`DualVmRangeStrategy`、`RedisStreamsBrokerAdapter` 与 `TRAIN-V12` 多租户负向集成测试。
 - **修改范围（Scope）**：`cloud/control-plane/src/*`, `cloud/control-plane/tests/*`。
 - **验收标准（Acceptance）**：`QA-CLOUD-API` + `QA-RANGE-SEC` 通过；`TRAIN-V12` 跨 `orgId` 100% 返 `403/404`；资源计量精确归集至 `orgId`/`sessionId`。
@@ -1925,16 +1930,16 @@
 - **回滚方案（Rollback）**：`git revert <commit>`。
 - **i18n 核查**：`YES (企业管理台全部文案 Pure EN 0 CJK + Geek-ZH)` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
-#### `MS-163` · `[v6.0.0]` · 构建 `cloud/onprem/` 企业纯离线内网私有化交付套件 `[High]`
-- **目标（Goal）**：编写 `cloud/onprem/` 离线一键交付栈（`docker-compose.yml` + 离线镜像/STIX/Sigma Bundle 打包脚本：Control Plane + Web Portal + Keycloak + PostgreSQL/MinIO 替换云端存储 + 本地 Range Agent），验证 **完全离线隔离（Air-Gapped 无外网内网）** 可拉起。
-- **前置依赖（Deps）**：`MS-160`, `MS-161` ｜ **输入条件（Input）**：脱云接口 `IRepository`/`IIdentityProvider`/`IRangeHostAdapter`。
-- **交付物（Deliverables）**：`cloud/onprem/docker-compose.yml`、`scripts/build-airgap-bundle.sh` 与脱网冒烟验证报告。
-- **修改范围（Scope）**：`cloud/onprem/*`, `scripts/build-airgap-bundle.sh`。
-- **验收标准（Acceptance）**：`QA-RANGE-SEC` 通过；模拟断网环境启动 0 外网依赖请求失败；所有组件经 `IRepository`/标准接口零魔改替换。
-- **测试方法（Test）**：离线 Compose 语法验证 + 模拟断网容器网络冒烟拉起测试。
-- **失败条件（Fail）**：启动时仍强制请求 Google公网 JWKS 或 CDN 字体/脚本导致白屏。
-- **回滚方案（Rollback）**：`git revert <commit>`。
-- **i18n 核查**：`DOC-BILINGUAL (离线部署脚本提示与运维手册中英双语)` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`PLANNED / NOT STARTED`
+#### `MS-163` · `[v6.0.0]` · 构建 `cloud/onprem/` 企业纯离线私有化适配器与交付套件（含 PG/MinIO 语义对齐与迁移恢复验证） `[P0-Critical]`
+- **目标（Goal）**：闭合问题 G：实现企业离线持久化适配器（**PostgreSQL 替换双命名 Firestore 的 ACID/CAS 事务等价实现与 Schema 迁移 + MinIO Object Lock 替换 GCS 业务/WORM 桶的语义对齐验证**），并组装 `cloud/onprem/` 离线一键交付栈（Control Plane + Web Portal + Keycloak + PostgreSQL + MinIO + 本地 Range Agent + 离线 STIX/Sigma/镜像打包脚本）及离线备份恢复冒烟测试（按滚动规划，若企业客户持久化需求进一步扩展，可在此处拆分为独立企业交付子支线）。
+- **前置依赖（Deps）**：`MS-060`, `MS-160`, `MS-161` ｜ **输入条件（Input）**：可移植 `IRepository`、`IIdentityProvider`、`IRangeHostAdapter` 与 `ADR-020`。
+- **交付物（Deliverables）**：`cloud/control-plane/src/persistence/postgres/*`、`cloud/control-plane/src/persistence/minio/*`、Schema 迁移脚本、`cloud/onprem/docker-compose.yml`、`scripts/build-airgap-bundle.sh` 与语义等价/离线备份恢复验证报告。
+- **修改范围（Scope）**：`cloud/control-plane/src/persistence/postgres/*`, `cloud/control-plane/src/persistence/minio/*`, `cloud/onprem/*`, `scripts/build-airgap-bundle.sh`, `cloud/control-plane/tests/*`。
+- **验收标准（Acceptance）**：`QA-RANGE-SEC` + `QA-CLOUD-API` 通过；PostgreSQL 与 MinIO 通过全部 `IRepository`/CAS/412/Object-Lock 契约回归套；模拟断网启动 0 外网依赖请求失败；离线备份与恢复演练通过。
+- **测试方法（Test）**：PG/MinIO 适配器契约单测与迁移测试 + 模拟断网容器网络冒烟拉起 + 备份恢复测试。
+- **失败条件（Fail）**：仅拼装 `docker-compose.yml` 却缺少 PG/MinIO 真实适配器或 CAS/WORM 语义回归测试，或启动时仍请求公网资源。
+- **回滚方案（Rollback）**：`git revert <commit>`（云端托管版不受影响）。
+- **i18n 核查**：`DOC-BILINGUAL (离线部署脚本提示与运维手册中英双语)` ｜ **人工审批**：`YES (Hard Stop + Enterprise Architecture Sign-Off)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
 #### `MS-164` · `[v6.0.0]` · 编写商业授权、开源协议对齐与数据擦除/WORM 合规披露指南 `[Medium]`
 - **目标（Goal）**：梳理既有 `package.json` `AGPL-3.0-only` 与企业商业授权双许可边界，编写 `docs/COMMERCIAL_LICENSE_GUIDE.md` 与私有化运维手册，并按 `GATE-01-E` `DEC-TRN-07`/`RISK-E08` 清晰披露：**业务数据合规删除 vs WORM 保留期内伪匿名安全审计不可提前删除**。
@@ -1947,12 +1952,12 @@
 - **回滚方案（Rollback）**：修订合规与运维文档。
 - **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop + Legal/Commercial Review)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
-#### `MS-165` · `[v6.0.0]` · v6.0.0 里程碑总验收（检测工程 + ATT&CK + 双 VM PoC + 私有化闭环） `[P0-Critical]`
-- **目标（Goal）**：端到端验收 v6.0.0 全链路：`TRAIN-V01`～`V13`（含双 VM 独立边界高对抗 PoC、Detection Bench 盲测、STIX 2.1 + Navigator `4.5`、`netsketch-cli` SARIF、多租户与离线私有化 Compose + Keycloak SSO）。
-- **前置依赖（Deps）**：`MS-142`, `MS-150`, `MS-158`, `MS-162`, `MS-163`, `MS-164` ｜ **输入条件（Input）**：v6.0.0 全部 39 个前置微阶段批准通过。
+#### `MS-165` · `[v6.0.0]` · v6.0.0 里程碑总验收（检测工程 + ATT&CK + 双 VM PoC + 私有化闭环：`TRAIN-V01`～`V13`） `[P0-Critical]`
+- **目标（Goal）**：端到端验收 v6.0.0 全链路与专业用户价值 3 问门禁：实测通过 **`TRAIN-V01`～`V13`（13/13；注：`TRAIN-V14` 托管库灾备演练明确归属 v7 `MS-187`）**，涵盖双 VM `Independent VM Isolation Boundary` 高对抗 PoC、Detection Bench 盲测、STIX 2.1 + Navigator `4.5`、`netsketch-cli` SARIF、多租户与离线私有化栈。
+- **前置依赖（Deps）**：`MS-142`, `MS-150`, `MS-158`, `MS-162`, `MS-163`, `MS-164` ｜ **输入条件（Input）**：v6.0.0 全部 `39/39` 前置微阶段批准通过。
 - **交付物（Deliverables）**：《v6.0.0 里程碑总验收与双 VM 隔离 PoC 报告》。
 - **修改范围（Scope）**：`docs/milestones/V6_0_0_ACCEPTANCE.md`。
-- **验收标准（Acceptance）**：**`QA-RELEASE-GATE`（9/9 零 `N/A`）** 全绿；`TRAIN-V01`～`V13` 逐项实测留证。
+- **验收标准（Acceptance）**：**`QA-RELEASE-GATE`（9/9 零 `N/A`）** 全绿；`TRAIN-V01`～`V13` 13/13 逐项实测留证。
 - **测试方法（Test）**：全仓自动化门禁 + 双 VM PoC + 离线私有化栈联调验收。
 - **失败条件（Fail）**：任一 9 维门禁或 `TRAIN-V01`～`V13` 验证失败。
 - **回滚方案（Rollback）**：冻结 v6.0.0 发布，修补失败项后复验。
@@ -1966,18 +1971,18 @@
 
 #### `MS-166` · `[v7.0.0]` · 对标一线安全官网冻结 Astro 5 + Starlight + React Islands 架构 `[Low]`
 - **目标（Goal）**：对标 Hack The Box Enterprise / Tailscale / Fly.io，验证 Astro 5 + `@astrojs/starlight` + React Islands 工程模式、Lighthouse ≥ 95 性能预算与 `www.*`/`app.*`/`api.*` 域名协同规范。
-- **前置依赖（Deps）**：`MS-011`, `MS-125` ｜ **输入条件（Input）**：ADR-010 与 v5 真实产品能力。
-- **交付物（Deliverables）**：更新的 `docs/architecture/ADR/ADR-010-official-website.md`。
-- **修改范围（Scope）**：`docs/architecture/ADR/ADR-010-official-website.md`。
+- **前置依赖（Deps）**：`MS-011`, `MS-125` ｜ **输入条件（Input）**：ADR-014 与 v5 真实产品能力。
+- **交付物（Deliverables）**：更新的 `docs/architecture/ADR/ADR-014-official-website-stack.md`。
+- **修改范围（Scope）**：`docs/architecture/ADR/ADR-014-official-website-stack.md`。
 - **验收标准（Acceptance）**：`QA-DOC-ADR` 通过；所有宣传能力点严格对齐真实已验证功能（绝不超前虚标）。
 - **测试方法（Test）**：核对 Astro 5 / Starlight 官方版本与静态托管兼容规范。
 - **失败条件（Fail）**：引入重型冗余运行时破坏首屏速度或偏离手绘科技品牌基调。
-- **回滚方案（Rollback）**：修订 ADR-010。
+- **回滚方案（Rollback）**：修订 ADR-014。
 - **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
 #### `MS-167` · `[v7.0.0]` · 设计旗舰官网信息架构与 EN/ZH 双语路由规范 `[Low]`
 - **目标（Goal）**：编写 `docs/WEBSITE_IA_SPEC.md`，规划公司首个旗舰产品叙事、多产品矩阵预留位、`/en/*` 与 `/zh/*` 完整双语路由及与 `app.*` 平台的无缝导航。
-- **前置依赖（Deps）**：`MS-166` ｜ **输入条件（Input）**：ADR-010。
+- **前置依赖（Deps）**：`MS-166` ｜ **输入条件（Input）**：ADR-014。
 - **交付物（Deliverables）**：`docs/WEBSITE_IA_SPEC.md`。
 - **修改范围（Scope）**：`docs/WEBSITE_IA_SPEC.md`。
 - **验收标准（Acceptance）**：`QA-DOC-ADR` 通过；明确每页核心转化路径与双语对称结构。
@@ -2214,42 +2219,42 @@
 - **回滚方案（Rollback）**：清理临时演练资源，修复导出/索引清单后重演。
 - **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop + Ops Sign-Off)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
-#### `MS-188` · `[v7.0.0]` · 生产上线前 `gcloud` 四步安全预演、DNS 清单与费用审批门禁 `[P0-Critical]`
-- **目标（Goal）**：执行 `gcloud` 四步安全协议（叶级 `gcloud help` 校验 → 参数确认 → `terraform plan` 预演 → 汇总生产上线变更、DNS 解析记录与月度运行成本上限呈报书面授权）。
-- **前置依赖（Deps）**：`MS-186`, `MS-187` ｜ **输入条件（Input）**：全部生产 IaC 与 DR 演练报告。
+#### `MS-188` · `[v7.0.0]` · 【公开放量前硬门禁】生产上线前 `gcloud` 四步预演、DNS 清单与费用审批 `[P0-Critical]`
+- **目标（Goal）**：闭合问题 D（Req 7）：**必须在受控预发环境完成 `MS-192`（锁死 `prod_auth_required`）、`MS-193`（SBOM 零高危）、`MS-194`（全矩阵红队渗透 + `TRAIN-V13`）与 `MS-187`（`TRAIN-V14` 灾备还原）之后**，方可执行生产公开放量前的 `gcloud` 四步安全协议（叶级 `gcloud help` 校验 → 参数确认 → `terraform plan` 预演 → 汇总 DNS 解析与生产月度 OPEX 上限呈报书面授权）。
+- **前置依赖（Deps）**：`MS-186`, `MS-187`, `MS-194` ｜ **输入条件（Input）**：全部预发安全/渗透/认证锁死/SBOM/DR 演练均已通过。
 - **交付物（Deliverables）**：`docs/milestones/GCP_PRODUCTION_LAUNCH_PLAN.md`。
 - **修改范围（Scope）**：`docs/milestones/GCP_PRODUCTION_LAUNCH_PLAN.md`。
-- **验收标准（Acceptance）**：`QA-DOC-ADR` + `gcloud` 护栏全绿；未获书面授权绝不改动生产云端或 DNS。
-- **测试方法（Test）**：只读 `gcloud help` + `terraform plan` 留证。
-- **失败条件（Fail）**：绕过授权直接变更生产云资源。
-- **回滚方案（Rollback）**：零云端副作用，直接修订方案。
+- **验收标准（Acceptance）**：`QA-DOC-ADR` + `gcloud` 护栏全绿；未获预发安全全绿与书面授权绝不开放公网流量或改动 DNS。
+- **测试方法（Test）**：只读 `gcloud help` + `terraform plan` 留证并核验 `MS-192`/`193`/`194`/`187` 签字记录。
+- **失败条件（Fail）**：在匿名同步未锁死或渗透未清零前申请公开上线授权。
+- **回滚方案（Rollback）**：零公网流量切换副作用，直接修订预发缺陷。
 - **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop + Explicit Production Launch Authorization)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
-#### `MS-189` · `[v7.0.0]` · 正式部署 `website/` 至 GCP 并打通 `www.*` ↔ `app.*` ↔ 桌面端闭环 `[High]`
-- **目标（Goal）**：获授权后上线官网并连通官网、`app.*` 云端平台与桌面端深度链接/下载中心闭环。
-- **前置依赖（Deps）**：`MS-188` ｜ **输入条件（Input）**：书面生产上线授权。
+#### `MS-189` · `[v7.0.0]` · 生产公开放量部署 `website/` 并打通 `www.*` ↔ `app.*` ↔ 桌面端闭环 `[High]`
+- **目标（Goal）**：在全部预发安全门禁通过且获 `MS-188` 书面授权后，正式向公网放量上线 `website/` 并连通 `app.*` 生产实战平台与桌面端下载闭环。
+- **前置依赖（Deps）**：`MS-188` ｜ **输入条件（Input）**：`MS-188` 书面生产放量授权（已前置完成 `MS-192`/`193`/`194`）。
 - **交付物（Deliverables）**：线上生产官网与跨端跳转连通验证记录。
 - **修改范围（Scope）**：`cloud/infra/website/*`（仅必要配置同步）, `docs/milestones/V7_PROD_DEPLOY_EVIDENCE.md`。
-- **验收标准（Acceptance）**：`QA-UI-BILINGUAL` 通过；HTTPS 证书有效、跨端跳转零 404/CORS 报错。
+- **验收标准（Acceptance）**：`QA-UI-BILINGUAL` 通过；HTTPS 证书有效、跨端跳转零 404/CORS 报错、匿名传云 100% 处于锁死态。
 - **测试方法（Test）**：公网实测访问 `/en`、`/zh`、下载页、跳转到 `app.*` 与表单限流。
 - **失败条件（Fail）**：TLS 证书异常、安全头缺失或跨端链接失效。
 - **回滚方案（Rollback）**：切回上一稳定版本或撤回 DNS 指向。
 - **i18n 核查**：`YES (线上生产官网 EN/ZH 实测通过)` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
-#### `MS-190` · `[v7.0.0]` · 建立全矩阵 CI/CD 自动化验证与发布流水线 `[High]`
-- **目标（Goal）**：构建 `.github/workflows/` 分层 CI/CD：PR 自动跑全包 `lint`/`typecheck`/`test`/`build`/`audit`/i18n 门禁；打 `v*` Tag 触发受人工审批保护（GitHub Environment Protection）的桌面安装器、Control Plane 镜像与官网产物构建与哈希清单生成。
-- **前置依赖（Deps）**：`MS-165`, `MS-184`, `MS-188` ｜ **输入条件（Input）**：全矩阵工程模块稳定。
+#### `MS-190` · `[v7.0.0]` · 建立全矩阵 CI/CD 自动化验证与受控发布流水线（预发先行） `[High]`
+- **目标（Goal）**：构建 `.github/workflows/` 分层 CI/CD：PR 自动跑全包 `lint`/`typecheck`/`test`/`build`/`audit`/i18n 门禁；预发与生产发布强绑定人工审批护栏（GitHub Environment Protection），产出桌面安装器、Control Plane 镜像、官网静态产物与 `SHA256SUMS.txt`。
+- **前置依赖（Deps）**：`MS-165`, `MS-184`, `MS-185` ｜ **输入条件（Input）**：全矩阵工程模块与部署 IaC 稳定。
 - **交付物（Deliverables）**：`.github/workflows/ci-monorepo.yml`、`release-matrix.yml`（最小 `permissions`、固定 Action SHA、零明文密钥）。
 - **修改范围（Scope）**：`.github/workflows/*`。
-- **验收标准（Acceptance）**：`QA-RELEASE-GATE`（CI 流水线实跑绿灯）通过；生产发布 Job 强绑定人工审批护栏，禁止推 `main` 无人值守自动发生产。
+- **验收标准（Acceptance）**：`QA-RELEASE-GATE`（CI 流水线实跑绿灯）通过；禁止推 `main` 无人值守自动发生产。
 - **测试方法（Test）**：实跑 CI Workflow 并验证各 Job 退出码与产物哈希。
 - **失败条件（Fail）**：使用宽泛 `write-all` 权限、跳过失败测试或缺失产物 `SHA256SUMS.txt`。
 - **回滚方案（Rollback）**：禁用或 `git revert` Workflow 文件。
 - **i18n 核查**：`YES (CI 内置 en-US 零中文残留门禁步骤)` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
-#### `MS-191` · `[v7.0.0]` · 公网 HTTPS/TLS 1.3、安全响应头与跨端跳转全量实测验收 `[High]`
-- **目标（Goal）**：对 `www.*`/`app.*`/`api.*` 执行 TLS 1.3 配置核验、安全响应头（CSP/HSTS/XFO/Referrer-Policy）实测与跨端跳转全链路验收。
-- **前置依赖（Deps）**：`MS-189`, `MS-190` ｜ **输入条件（Input）**：生产官网与全矩阵 CI 上线。
+#### `MS-191` · `[v7.0.0]` · 公网 HTTPS/TLS 1.3、安全响应头与跨端跳转放量后复验 `[High]`
+- **目标（Goal）**：在 `MS-189` 正式公开放量后，对 `www.*`/`app.*`/`api.*` 执行 TLS 1.3 配置、安全响应头（CSP/HSTS/XFO/Referrer-Policy）、匿名同步拒收复验与跨端跳转全链路实测验收。
+- **前置依赖（Deps）**：`MS-189` ｜ **输入条件（Input）**：公网生产环境已切流上线。
 - **交付物（Deliverables）**：《v7.0 公网传输安全与响应头实测报告》。
 - **修改范围（Scope）**：`docs/milestones/V7_PUBLIC_SECURITY_HEADERS.md`。
 - **验收标准（Acceptance）**：`QA-RELEASE-GATE` 传输与安全头项全部实测通过；0 弱加密套件、0 明文降级。
@@ -2260,22 +2265,24 @@
 
 ---
 
-### 5D · 正式商业化收口、安全渗透自测与终极总验收（`MS-192` ～ `MS-200`）
+### 5D · 预发布安全收口（先于公开放量）与最终商业验收（`MS-192` ～ `MS-200`）
 
-#### `MS-192` · `[v7.0.0]` · 生产环境锁死 `CLOUD_SYNC_POLICY=prod_auth_required`（关闭调试期匿名传云） `[P0-Critical]`
-- **目标（Goal）**：将生产控制面与发布默认配置正式切换为 **`CLOUD_SYNC_POLICY=prod_auth_required`**，实测验证「未登录用户 100% 不可上传云端（返 `401`）、仅 Google/SSO 登录可传云、且本地离线历史永久 100% 开放可用」。
-- **前置依赖（Deps）**：`MS-165`, `MS-191` ｜ **输入条件（Input）**：全端登录与双轨同步生产上线。
-- **交付物（Deliverables）**：生产配置变更与双轨策略切换实测证据。
+> **顺序说明（闭合问题 D · 保留原始编号）**：在 DAG 依赖中，`MS-192`、`MS-193`、`MS-194` 属于**受控预发布（Staging）安全门禁，严格先于 `MS-188`（上线授权）与 `MS-189`（公开放量）**；`MS-195`～`MS-200` 在公开放量复验（`MS-191`）后完成最终安装包、公开文档、全仓门禁、账单审计与商业交付。
+
+#### `MS-192` · `[v7.0.0]` · 【预发先于放量】锁死生产配置 `CLOUD_SYNC_POLICY=prod_auth_required`（关闭匿名传云） `[P0-Critical]`
+- **目标（Goal）**：在公开切流前的受控预发/生产待放量环境中，将控制面与发布默认配置正式切换为 **`CLOUD_SYNC_POLICY=prod_auth_required`**，实测验证「未登录用户 100% 不可上传云端（返 `401`）、仅 Google/SSO 登录可传云、且本地离线历史永久 100% 开放可用」（满足 `RISK-D07`）。
+- **前置依赖（Deps）**：`MS-165`, `MS-186`, `MS-187`, `MS-190` ｜ **输入条件（Input）**：预发全端与 WAF/CI 就绪（**严格在 `MS-188`/`189` 公开放量之前执行**）。
+- **交付物（Deliverables）**：生产配置变更与双轨策略切换预发实测证据。
 - **修改范围（Scope）**：`cloud/infra/control-plane/*`（仅环境变量配置）, `docs/milestones/V7_PROD_AUTH_LOCK_EVIDENCE.md`。
 - **验收标准（Acceptance）**：`QA-CLOUD-API` + `QA-UI-BILINGUAL` 通过；匿名上传 100% 返 `401`；断网本地读写 100% 正常；UI 明确提示“需登录传云/本地永久可用”。
-- **测试方法（Test）**：生产/预发实测匿名传云拒收 + 登录传云成功 + 断网本地保存回读。
+- **测试方法（Test）**：预发实测匿名传云拒收 + 登录传云成功 + 断网本地保存回读。
 - **失败条件（Fail）**：匿名请求仍可写入云端或锁死离线本地存档。
-- **回滚方案（Rollback）**：仅限紧急故障经书面授权切回预发排查，绝不在正式生产开放匿名传云。
+- **回滚方案（Rollback）**：阻断进入 `MS-188` 上线授权，在预发根治后复测。
 - **i18n 核查**：`YES (登录引导与离线可用提示 Pure EN 0 CJK + Geek-ZH)` ｜ **人工审批**：`YES (Hard Stop + P0 Security Sign-Off)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
-#### `MS-193` · `[v7.0.0]` · 全仓依赖审计、CycloneDX SBOM 生成与许可证合规清零 `[High]`
-- **目标（Goal）**：对全部工作区（桌面 + 7 大包 + 控制面 + Web + Range Agent + 官网）执行 `npm audit`、容器镜像漏洞扫描、CycloneDX SBOM 生成与开源许可证矩阵核查，清零所有 High/Critical 可修复漏洞。
-- **前置依赖（Deps）**：`MS-190`, `MS-191` ｜ **输入条件（Input）**：全矩阵代码冻结候选版。
+#### `MS-193` · `[v7.0.0]` · 【预发先于放量】全仓依赖审计、CycloneDX SBOM 生成与许可证合规清零 `[High]`
+- **目标（Goal）**：在公开放量前，对全部工作区（桌面 + 7 大包 + 控制面 + Web + Range Agent + 官网）执行 `npm audit`、容器镜像漏洞扫描、CycloneDX SBOM 生成与开源许可证矩阵核查，清零所有 High/Critical 可修复漏洞。
+- **前置依赖（Deps）**：`MS-190` ｜ **输入条件（Input）**：CI 产出的全矩阵发布候选包（**严格在 `MS-188`/`189` 公开放量之前执行**）。
 - **交付物（Deliverables）**：`sbom/netsketch-v7.cdx.json`、许可证清单与零高危审计报告。
 - **修改范围（Scope）**：`package.json`/`package-lock.json`（仅安全补丁升级）, `docs/milestones/V7_SBOM_AUDIT.md`。
 - **验收标准（Acceptance）**：`QA-RELEASE-GATE`（`DepAudit` + `Security`）通过；生产运行时 0 High/Critical CVE；每个第三方依赖许可证清晰在册。
@@ -2284,20 +2291,20 @@
 - **回滚方案（Rollback）**：按依赖逐项升级修复后重跑全量测试。
 - **i18n 核查**：`N/A (供应链安全与 SBOM 清单)` ｜ **人工审批**：`YES (Hard Stop + Security Sign-Off)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
-#### `MS-194` · `[v7.0.0]` · 全矩阵红队黑盒+白盒综合渗透审计与 `TRAIN-V13` 合规擦除复验 `[P0-Critical]`
-- **目标（Goal）**：对自家全矩阵（Electron 桌面 + Cloud Control Plane + Web Portal + Range Agent + 官网）执行完整黑盒+白盒红队渗透复测，并实跑 `TRAIN-V13`（租户业务数据擦除与 Locked WORM 审计保留期零冲突），发现任何中/高危问题当场根治复测。
-- **前置依赖（Deps）**：`MS-192`, `MS-193` ｜ **输入条件（Input）**：生产锁死与 SBOM 清零后的候选全矩阵。
-- **交付物（Deliverables）**：《v7.0 全矩阵红队自测渗透审计与 `TRAIN-V13` 复验报告》（含发现、修复提交与复测闭环）。
+#### `MS-194` · `[v7.0.0]` · 【预发先于放量】受控预发环境全矩阵红队综合渗透审计与 `TRAIN-V13` 合规擦除复验 `[P0-Critical]`
+- **目标（Goal）**：在**公开放量前的受控预发环境**对全矩阵（Electron 桌面 + Cloud Control Plane + Web Portal + Range Agent + 官网）执行完整黑盒+白盒红队渗透审计，并实跑 `TRAIN-V13`（租户业务数据擦除与 Locked WORM 审计保留期零冲突），发现任何中/高危问题当场根治复测，**未清零绝不解锁 `MS-188`/`189` 公开上线**。
+- **前置依赖（Deps）**：`MS-192`, `MS-193` ｜ **输入条件（Input）**：预发认证锁死与 SBOM 清零后的候选全矩阵。
+- **交付物（Deliverables）**：《v7.0 受控预发红队渗透审计与 `TRAIN-V13` 复验报告》（含发现、修复提交与复测闭环）。
 - **修改范围（Scope）**：`docs/milestones/V7_PENTEST_AUDIT.md`（及漏洞修复涉及的最小必要代码范围）。
 - **验收标准（Acceptance）**：`QA-RELEASE-GATE` 通过；0 未闭环 Critical/High 漏洞；`TRAIN-V13` 证实业务可彻底擦除且 WORM 审计对象 0 冗余 PII、0 误删异常。
 - **测试方法（Test）**：OWASP ASVS/Electron/GCP 靶场专项红队渗透清单逐项实测 + `TRAIN-V13` 实跑。
 - **失败条件（Fail）**：存在未修复越权、逃逸、注入、CSRF 或数据泄露隐患。
-- **回滚方案（Rollback）**：阻断商业发布，彻底修复后二次复审。
-- **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop + P0 Security Sign-Off)` ｜ **当前状态**：`PLANNED / NOT STARTED`
+- **回滚方案（Rollback）**：绝对阻断 `MS-188` 公开放量，彻底修复后二次复审。
+- **i18n 核查**：`DOC-BILINGUAL` ｜ **人工审批**：`YES (Hard Stop + P0 Security Sign-Off — Unlocks MS-188)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
 #### `MS-195` · `[v7.0.0]` · 生成并实机验收多平台正式签名安装包与 `SHA256SUMS.txt` `[High]`
 - **目标（Goal）**：产出最终正式版 Windows NSIS（实机全新安装/文件双击打开/`netsketch://` 唤醒/更新源哈希校验/干净卸载）与 macOS DMG / Linux `.deb` & AppImage 产物及 `SHA256SUMS.txt`（若某平台证书待购，诚实标注实际签名状态绝不虚标）。
-- **前置依赖（Deps）**：`MS-190`, `MS-194` ｜ **输入条件（Input）**：渗透清零后的最终代码。
+- **前置依赖（Deps）**：`MS-190`, `MS-191` ｜ **输入条件（Input）**：渗透清零且公开放量验证通过后的最终代码。
 - **交付物（Deliverables）**：各平台安装产物、`SHA256SUMS.txt` 与实机安装卸载验收记录。
 - **修改范围（Scope）**：`docs/milestones/V7_INSTALLER_VERIFICATION.md`（产物不入 Git，归档至 Release）。
 - **验收标准（Acceptance）**：`QA-DESKTOP-SEC` 全绿；Windows 实机安装运行卸载全流程 0 报错且校验和 100% 匹配。
@@ -2308,7 +2315,7 @@
 
 #### `MS-196` · `[v7.0.0]` · 全面刷新根文档（`README`/`ARCHITECTURE`/`CHANGELOG`）确保 100% 实事求是 `[Medium]`
 - **目标（Goal）**：更新根 `README.md`、`README_zh.md`、`docs/ARCHITECTURE.md`、`CHANGELOG.md` 至 `v7.0.0`，逐条对照实测证据确保每一项功能声明、成熟度状态与架构图 **100% 实事求是零虚标**。
-- **前置依赖（Deps）**：`MS-194`, `MS-195` ｜ **输入条件（Input）**：全部实测与打包验收证据。
+- **前置依赖（Deps）**：`MS-191`, `MS-195` ｜ **输入条件（Input）**：全部实测与打包验收证据。
 - **交付物（Deliverables）**：刷新后的 4 份顶层公开文档。
 - **修改范围（Scope）**：`README.md`, `README_zh.md`, `docs/ARCHITECTURE.md`, `CHANGELOG.md`。
 - **验收标准（Acceptance）**：`QA-DOC-ADR` 通过；0 死链、0 脱敏泄漏、0 未实现功能虚吹。
