@@ -19,7 +19,7 @@
 
 | ADR 编号 | 对应微阶段 | 目标文件名 | 调研/决策主题 | 状态 |
 | :---: | :---: | :--- | :--- | :---: |
-| **`ADR-007`** | `MS-004` | `ADR-007-x509-jose.md` | 标准 X.509 (`@peculiar/x509`) 与 JWT (`jose`) 选型 | `PLANNED` |
+| [**`ADR-007`**](./ADR-007-x509-jose.md) | `MS-004` | [ADR-007-x509-jose.md](./ADR-007-x509-jose.md) | 标准 X.509 v3 (`@peculiar/x509@3.1.0`，回退 `pkijs@4.0.1`) 与 JWT/JOSE (`jose@6.3.1`) 选型、Ed25519 双端边界与攻防演练隔离 | `DESIGNED / UNVERIFIED`（`MS-004` 文档完成待人工审批） |
 | **`ADR-008`** | `MS-005` | `ADR-008-ui-terminal-stack.md` | 真终端 (`@xterm/xterm`)、手绘原语 (`roughjs`) 与 ECharts/TanStack 选型 | `PLANNED` |
 | **`ADR-009`** | `MS-006` | `ADR-009-cloud-control-plane-stack.md` | NestJS 11 + Fastify + Socket.IO + Zod/Pino/OTel 实测兼容基线 | `PLANNED` |
 | **`ADR-010`** | `MS-007` | `ADR-010-live-range-oss-stack.md` | Containerlab + FRR + Suricata 7 + Zeek + Samba4 AD + Packer 细节 | `PLANNED` |
