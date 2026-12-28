@@ -4,8 +4,8 @@
 - **审查程序（Review Program）**: `GATE-01` — NetSketch Arena v3.0.0 → v7.0.0 独立架构复核与工程治理升级（`GATE-01-A` ～ `GATE-01-H-R2`）
 - **修订基线（Base Commit）**: `63e0be4`（响应独立技术审查方 Codex 提出的 A～G 七项整改与 10 项终版收口要求）
 - **日期（Date）**: 2026-12-28
-- **最终裁决结论（Final Verdict）**: **`CONDITIONAL PASS`（有条件通过 · 当前仍未解锁 `GATE-01-APPROVAL`）**
-  - **本轮 `H-R2` 放行状态**：**`DOCUMENTATION REVISION ONLY` — 暂不解锁 `GATE-01-APPROVAL`，暂不启动 `MS-004`、`MS-013` 或任何后续业务代码实施，创建 `0` 个云端资源**；等待独立审查方复核与项目负责人终审批准后再行解锁 v3.0.0 本地阶段（`MS-004` ～ `MS-040`，`HK$0` 云开销）。
+- **最终裁决结论（Final Verdict）**: **`CONDITIONAL PASS`（有条件通过 · `GATE-01-APPROVAL` 已于 2026-12-28 正式批准有条件解锁 v3.0.0 本地工程）**
+  - **正式审批状态（基于 commit `e113b59` 的 Codex 独立复核与项目负责人授权令）**：正式关闭 `GATE-01` 架构规划审查阶段，**有条件解锁 v3.0.0 本地工程实施（云端开销严格保持 `HK$0`，全 200 阶段维持强制单步 Hard Stop，Codex 继续担任独立技术审查方）**；独立复核提出的 **`R-01` ～ `R-06`** 已正式登记至本文档第四节整改台账，其中 **`R-01`、`R-02` 已于本次小范围治理勘误闭合**（清零 `MS-013` 前置障碍，仍待项目负责人单独审批后方可启动 `MS-013`）。
   - **后续分阶段解锁红线**：即便 v3.0.0 获准启动，**v4+ 控制面上云（`MS-079`）仍受 `COST-V01` + `MS-078` 阻断；v5+ 靶场 VM（`MS-117`）仍受 `MS-116` 阻断；v5+ 真实演练（`MS-119`～`125`）仍受 `MS-118`（26/26 `SEC-V01`～`V26`）绝对阻断；v7 生产公开放量（`MS-189`）严格受受控预发门禁（`MS-192`/`193`/`194`/`187` → `MS-188`）阻断；严禁执行任何不可逆生产 Bucket Lock**。
 
 ---
@@ -32,7 +32,7 @@
 1. **原有架构哪些部分值得保留？**  
    强静态护栏（`strict` + `noUncheckedIndexedAccess` + ESLint 隔离锁 + 27/27 测试文件 204/204 绿灯 + Vite 6 生产构建）、Electron `sandbox: true`/`app://` 与原子落盘底座、USENIX-23 纯字节态 DPI 与 BGP/OSPF/RPKI 控制面算法、真密码学原语（`@noble/*`/`sm-crypto`），以及七大独立能力包矩阵与手绘工程工具美学基因。
 2. **哪些部分需要修改？**  
-   - 现行 v2 源码止血（`MS-013`–`020`）：修复 `electron@34.5.8`/`vitest@2.1.9` 等 14 项 `npm audit` 漏洞、移除 `appProtocol.cjs` `'unsafe-eval'` CSP、清理本机未跟踪缓存、根治 4 项 P0 功能/安全缺陷、切断 `auditReport.ts <-> missions.ts` 运行时循环与 `src/engine/` 经 `src/i18n` 对 React/Store 的反向依赖、清零 11 个单例并落地 6 类运行时状态唯一归属；
+   - 现行 v2 源码止血（`MS-013`–`020`）：修复 `electron@34.5.8`/`vitest@2.1.9` 等 14 项 `npm audit` 受影响包告警条目（4 Critical / 4 High / 6 Moderate，非 14 个独立 CVE）、分阶段移除两处 `'unsafe-eval'` CSP（`electron/appProtocol.cjs:23` 归 `MS-013`、`electron/lanNodeBridge.cjs:43` 归 `MS-019`、`MS-020` 联合回归）、清理本机未跟踪缓存、根治 4 项 P0 功能/安全缺陷、切断 `auditReport.ts <-> missions.ts` 运行时循环与 `src/engine/` 经 `src/i18n` 对 React/Store 的反向依赖、清零 11 个单例并落地 6 类运行时状态唯一归属；
    - 架构与路线图已在本轮 `GATE-01`（含 `H-R2`）完成全部 7 项纠偏（A～G）与精英安全团队双重验收体系升级。
 3. **哪些技术方案存在重大风险？**  
    ① 宿主机 root 失陷后的 Tier 2 事件真实性边界（`RISK-C01`，Receipt Integrity ≠ Event Authenticity）；② v5 单 VM 不可用于互不信任红蓝对抗、v6 双 VM 待 PoC、Kata/Firecracker 在 GCE E2 硬件不兼容（`RISK-C06`）；③ Cloud Run Direct VPC Egress 长连稳定性、GCE Resource Manager Tags 支持度、加固内核下 Samba4/FRR/Suricata 兼容性、Packer 镜像体积与冷启耗时均未实测（`RISK-C02`～`C05`）；④ GCP Budget 告警非硬上限且存在上报延迟，24×7 忘关 VM/WS 可击穿 `HK$1,000` 调试预算（`RISK-G01`～`G06`）；⑤ 高质量良性+恶意基准 PCAP 建设、`pySigma` 离线后端覆盖率与恶意规则 DoS 隔离（`RISK-E01`～`E03`）；⑥ v6 离线私有化 PG/MinIO 存储语义等价工程量与 `AGPL-3.0-only` 商业双许可法务边界（`RISK-F06`/问题 G）。
@@ -47,7 +47,7 @@
    - `PoC-04`（`MS-159`–`165`, `MS-187`）：v6 双 VM `Independent VM Isolation Boundary`、PG/MinIO 离线私有化与 v7 `TRAIN-V14` 灾备恢复演练（RPO/RTO 实测）；
    - **产品价值试训验证**：v3.0 8h 自动化 Soak Test 与首轮专业网络安全团队真实试用留存指标（`DESIGNED / UNVERIFIED`）。
 6. **当前项目真实完成度如何？**  
-   v2.0.0 单机仿真基线带已知 P0 缺陷与 14 项依赖漏洞；v3–v7 工程与产品架构规划经 `GATE-01-A`～`H-R2` 深度打磨收口，但 **v3–v7 业务实现代码量 = `0%`，66 项验证 + 12 项产品指标全部 `NOT EXECUTED`**。
+   v2.0.0 单机仿真基线带已知 P0 缺陷与 14 项 `npm audit` 受影响包告警条目；v3–v7 工程与产品架构规划经 `GATE-01-A`～`H-R2` 深度打磨并获 `GATE-01-APPROVAL` 有条件解锁 v3 本地工程，但 **v3–v7 业务实现代码量仍 = `0%`，66 项验证 + 12 项产品指标全部 `NOT EXECUTED`**。
 7. **200 个微阶段是否具备工程可执行性？**  
    在静态规划、依赖完备性与验收门禁层面上已具备高度可执行性（`3,000/3,000` 字段、`435` 边无环、`5/5` 累计里程碑、`12/12` 不变量），且通过滚动规划与 `MS-018`/`MS-036` 内部分解降低了过早锁死与单步过载风险；后续仍受 v5/v6 Linux 容器环境准备（`RISK-F05`）与 4 项 PoC 实测结果约束。
 8. **GCP 预算是否合理？**  
@@ -63,7 +63,7 @@
 
 | 优先级 | 编号 | 未解决问题 | 责任阶段 / 阻塞范围 | 关闭判据 |
 | :---: | :--- | :--- | :--- | :--- |
-| **`P0`** | `OPEN-01` | 仓库现存 `electron@34.5.8` / `vitest@2.1.9` 等 14 项 CVE、`appProtocol.cjs` `'unsafe-eval'` CSP、4 项 P0 缺陷、1 组运行时值循环 + 6 组类型环、11 单例与跨层状态耦合 | `MS-013` ～ `MS-020`（阻塞 `MS-058`） | `MS-020` 实跑全绿、0 High/Crit CVE、0 运行时/静态环、0 状态串污染 |
+| **`P0`** | `OPEN-01` | 仓库现存 `electron@34.5.8` / `vitest@2.1.9` 等 14 项 `npm audit` 受影响包告警条目（4 Crit / 4 High / 6 Mod）、两处 `'unsafe-eval'` CSP（`appProtocol.cjs:23` + `lanNodeBridge.cjs:43`）、4 项 P0 缺陷、1 组运行时值循环 + 6 组类型环、11 单例与跨层状态耦合 | `MS-013` ～ `MS-020`（阻塞 `MS-058`） | `MS-020` 实跑全绿、0 High/Crit 受影响包告警、`electron/` 0 `'unsafe-eval'`、0 运行时/静态环、0 状态串污染 |
 | **`P0`** | `OPEN-02` | `SEC-V01` ～ `SEC-V26` 全部 26 项 Live Cyber Range 安全边界与 `PoC-01/02` 尚未在真实 GCP 实测 | `MS-117` ～ `MS-118`（**绝对阻塞 `MS-119`–`125`**） | 26/26 实机渗透、抓包、nft 计数与 `cp-checkpoint-writer`/`cp-reaper-sa` 负向拒绝全绿 |
 | **`P0`** | `OPEN-03` | `CLOUD-V01` ～ `CLOUD-V18` 认证/CSRF/Socket 恢复重验/双命名库真实计费/Allowlist 脱敏尚未实测 | `MS-059` ～ `MS-080`（阻塞 v4 封板） | 18/18 集成与云端实测通过并归档账单 |
 | **`P0`** | `OPEN-04` | `HK$2,000+` 赠金余额/有效期/适用 SKU 未核实；`COST-V01`～`V08` 五道真实止损机制未在沙箱实测 | `MS-078` 前 & `MS-116`（阻塞一切云部署） | 只读 Billing 核实快照 + `COST-V01`～`V08` 实测通过 |
@@ -77,6 +77,23 @@
 
 ---
 
+---
+
+## 四、Codex 独立复核（基线 `e113b59`）后续整改台账（`R-01` ～ `R-06`）
+
+遵照项目负责人 `GATE-01-APPROVAL` 正式授权令，将独立技术审查方（Codex）在 `e113b59` 复核中发现的 6 项跨文档/治理剩余问题正式登记入库并按责任阶段逐项闭合：
+
+| 整改编号 | 级别 | 问题描述（Codex 独立实证） | 最迟闭合门禁 | 整改方案与落实落点 | 当前状态 |
+| :---: | :---: | :--- | :---: | :--- | :---: |
+| **`R-01`** | **P0** | `ROADMAP` `QA-DESKTOP-SEC` 在 `MS-013` 引入对 `MS-038`（`safeStorage`）与 `MS-039`（安装器）的隐性验收循环；且存在两处 `'unsafe-eval'` CSP（`electron/appProtocol.cjs:23` 与 `electron/lanNodeBridge.cjs:43`）未完整拆分归属 | **`MS-013` 开工前** | 已在 `ROADMAP v2.2`（`RM-CHG-16`）明确 `QA-DESKTOP-SEC` 分阶段适用：`MS-013` 验 `appProtocol.cjs:23` + 供应链、`MS-019` 验 `lanNodeBridge.cjs:43`、`MS-020` 联合回归两处、`MS-038` 验 `safeStorage`、`MS-039`/`040` 验安装器，未达子项标 `NOT EXECUTED` | **`CLOSED (DOC ERRATA · 2026-12-28)`** |
+| **`R-02`** | **P1** | `ROADMAP` 统一 DoD 仍对全部文件套用 400 行红线（`package-lock.json` 7,357 行），且 `MS-022`/`031`/`033`/`036`/`039` 改 `package.json` 未列入 `package-lock.json`；另 `QA-DETECTION` 未标按阶段适用且 `npm audit` 14 项需校准为受影响包条目 | **`MS-013` 开工前** | 已在 `ROADMAP v2.2`（`0.1`/`0.2`/`RM-CHG-16`）、`BLUEPRINT`（`ERR-009`）、`GATE_01_REPOSITORY_AUDIT` 与本报告统一对齐 `AGENTS.md`（400 行仅限手写业务源码模块），为 5 阶段补列 `package-lock.json`，并完成 `QA-DETECTION` 分阶段适用与 `npm audit` 术语校准 | **`CLOSED (DOC ERRATA · 2026-12-28)`** |
+| **`R-03`** | **P1** | `cp-blob-gc-sa` 存在跨文档冲突（`BLUEPRINT:140` 禁访审计库 vs `GATE_01_CLOUD_IDENTITY_SYNC.md:164` 允许只读核对审计引用）；且各文档/门禁身份验收名单口径不一（`BLUEPRINT` 10 SA+0-SA VM / `D-R2` 9 类 / `SEC-V22` 8 类 / `MS-110` 10 / `MS-117` 9） | **`MS-060` 之前**（不阻塞 v3） | 维持蓝图最小权限原则（`cp-blob-gc-sa` 零审计库访问，由授权服务提供引用核验且任一来源无法核查时 Fail-Closed 禁删），并统一显式列明各阶段具名身份覆盖子集 | **`OPEN`** |
+| **`R-04`** | **P1** | `MS-078` 仍写 `HK$1,000` 阶段预算上限，未与蓝图最小云控制面分期上限 `HK$150` 对齐；`OPEN-04` 未区分上云前只读账单核查与部署后沙箱实际成本验证 | **`MS-078` 之前**（不阻塞 v3） | 修订 `MS-078` 为「全调试周期总上限 `HK$1,000` + 当前控制面阶段上限 `HK$150`」，并在 `OPEN-04` 明确拆分上云前只读核查与部署后实测成本验证 | **`OPEN`** |
+| **`R-05`** | **P2** | 蓝图 1.3 节 10 行复合指标需拆分为独立可追踪项；8h Soak Test 需提前定义量化失败判据 | **`MS-040` 验收前** | 拆分为独立编号 `PROD-V01`～`PROD-V12`（含样本/口径/自动化证据/实测值/未达标处置/是否阻断发布），并为 8h Soak Test 锁定内存持续增长、句柄增长与定时器漂移失败判据 | **`OPEN`** |
+| **`R-06`** | **P2** | `MS-185`/`186`/`187`/`192` 预发布独立操作授权与清理流程待细化；`MS-189` 官网放量下载闭环早于 `MS-195` 安装包验收 | **v7 实施前**（不阻塞 v3） | 补齐预发布环境独立操作授权与清理流程，并明确 `MS-189` 放量时提供的已验收基线安装包版本 | **`OPEN`** |
+
+---
+
 > [!IMPORTANT]
-> **HARD STOP（`GATE-01-H-R2` 文档终版收口完成）**：  
-> 本轮严格限定为 `DOCUMENTATION REVISION ONLY`：未解锁 `GATE-01-APPROVAL`，未修改 `src/`/`electron/`/`tests/`/`package.json`，未启动 `MS-004` 或 `MS-013`，未创建任何云端资源。请独立技术审查方（Codex）与项目负责人复核本轮变更与 Git 提交后，再作最终放行裁决。
+> **治理边界声明（`GATE-01-APPROVAL` · 有条件解锁 v3.0.0 本地工程）**：  
+> `R-01` 与 `R-02` 的小范围文档治理勘误已闭合，`R-03`～`R-06` 保留 `OPEN` 按对应责任阶段前闭合。**未获项目负责人单步明确批准前，严禁擅自启动 `MS-013` 或其他微阶段，严禁创建任何云端资源（`HK$0`）**。

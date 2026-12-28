@@ -1,7 +1,7 @@
 # NetSketch Arena 长期工程实施总纲（v3.0.0 → v7.0.0 · 200 个可验收微阶段 DAG 规范）
 # NetSketch Arena Master Engineering Roadmap (v3.0.0 → v7.0.0 · 200-Microstage Verifiable DAG)
 
-- **文档版本（Revision）**: `v2.1 (GATE-01-H-R2 Charter Closure · 2026-12-28)`
+- **文档版本（Revision）**: `v2.2 (GATE-01-APPROVAL Conditional Unlock · R-01/R-02 Governance Errata Closure · 2026-12-28)`
 - **配套权威文档**: [AGENTS.md](../AGENTS.md)（执行治理红线）· [BLUEPRINT_V3_V7.md](./BLUEPRINT_V3_V7.md)（系统架构与选型）· [architecture/ADR/README.md](./architecture/ADR/README.md)（10 字段正式 ADR）· [GATE_01_ROADMAP_ENGINEERING.md](./gate-01/GATE_01_ROADMAP_ENGINEERING.md)（DAG 拓扑分析）· [GATE_01_FINAL_REPORT.md](./gate-01/GATE_01_FINAL_REPORT.md)（总审查裁决）
 - **规模与编号原则**: 严格保留原 **5 大版本代际（v3.0.0 ～ v7.0.0）× 精确 200 个微阶段（`MS-001` ～ `MS-200`）** 编号不变；所有因 `GATE-01-A`～`E` 审查发现的安全前置、架构边界、成本事实与检测标准偏差，均已在下方《变更记录》逐条登记并在对应微阶段内修正。
 - **真实执行状态（Honest Execution Status · 严禁虚报）**:
@@ -21,20 +21,20 @@
 | **`QA-DOC-ADR`** | `N/A`（纯文档无编译产物） | `N/A`（无业务代码） | `N/A`（无运行时服务） | `N/A`（无界面流程） | `N/A`（无 TS 源码） | `REQUIRED`（断链/术语/格式扫） | `N/A`（未改依赖清单） | `DOC-BILINGUAL`（中英技术规范） | `REQUIRED`（0 脱敏泄漏 + 严守 5 级成熟度标签） |
 | **`QA-CORE-OOP`** | `REQUIRED` | `REQUIRED`（Vitest 全量+新增） | `N/A`（纯领域包；跨模块接线时改 `REQUIRED`） | `N/A`（由阶段里程碑覆盖） | `REQUIRED`（`strict` + `noUncheckedIndexedAccess`） | `REQUIRED`（0 `any` + 单向锁 + ≤400行） | `REQUIRED`（改依赖时 0 新 High/Crit） | `N/A`（纯逻辑无 UI；含错误码时 `REQUIRED`） | `REQUIRED`（输入校验/边界或专项安全单测） |
 | **`QA-UI-BILINGUAL`** | `REQUIRED` | `REQUIRED`（RTL 组件单测） | `REQUIRED`（Store/Hook 接线） | `REQUIRED`（核心交互或里程碑 Playwright） | `REQUIRED` | `REQUIRED` | `REQUIRED`（改 UI 依赖时） | `REQUIRED`（`en-US` 0 CJK + `zh-CN` 极客友好） | `REQUIRED`（防 XSS/脱敏显示/无敏感硬编码） |
-| **`QA-DESKTOP-SEC`** | `REQUIRED` | `REQUIRED`（主进程/IPC 单测） | `REQUIRED`（Preload 隔离验证） | `REQUIRED`（Electron E2E / 安装器） | `REQUIRED` | `REQUIRED` | `REQUIRED`（含 Electron CVE） | `REQUIRED`（涉及权限弹窗/提示时） | `REQUIRED`（`sandbox`+禁 `shell:true`+CSP+`safeStorage`） |
+| **`QA-DESKTOP-SEC`** | `REQUIRED` | `REQUIRED`（主进程/IPC 单测） | `REQUIRED`（Preload 隔离验证） | `REQUIRED`（按阶段适用：`MS-013`/`019` 验启动/集成，安装器 E2E 归属 `MS-039`/`040`，未达阶段标 `NOT EXECUTED`） | `REQUIRED` | `REQUIRED` | `REQUIRED`（含 Electron 供应链审计） | `REQUIRED`（涉及权限弹窗/提示时） | `REQUIRED`（`sandbox`+禁 `shell:true`+分阶段 CSP：`MS-013` 验 `appProtocol.cjs:23`、`MS-019` 验 `lanNodeBridge.cjs:43`、`MS-020` 回归两处；`safeStorage` 归属 `MS-038`，未达阶段标 `NOT EXECUTED`） |
 | **`QA-CLOUD-API`** | `REQUIRED`（TS+容器镜像） | `REQUIRED` | `REQUIRED`（Supertest/Socket.IO/双库） | `N/A`（单模块开发；里程碑 `REQUIRED`） | `REQUIRED` | `REQUIRED` | `REQUIRED` | `N/A`（纯后端 API 仅返回可本地化错误码） | `REQUIRED`（对应 `CLOUD-V01`～`V18` 负向验证） |
 | **`QA-RANGE-SEC`** | `REQUIRED`（Agent/Packer/TF） | `REQUIRED` | `REQUIRED`（mTLS/412/CAS/沙箱） | `REQUIRED`（PoC 与 `MS-118`/`123`–`125`） | `REQUIRED`（TS/HCL/YAML 校验） | `REQUIRED`（ESLint/tflint/shellcheck） | `REQUIRED`（含镜像/包漏洞扫） | `N/A`（宿主机底层无 UI；控制台见 UI 阶段） | `REQUIRED`（对应 `SEC-V01`～`V26` 强门禁） |
-| **`QA-DETECTION`** | `REQUIRED` | `REQUIRED`（混淆矩阵/STIX 单测） | `REQUIRED`（隔离无网容器回放 PCAP） | `REQUIRED`（Bench/CLI 回归） | `REQUIRED` | `REQUIRED` | `REQUIRED` | `N/A`（纯底层引擎；工作台 UI 见 UI 阶段） | `REQUIRED`（对应 `TRAIN-V01`～`V14` + 防 ReDoS） |
+| **`QA-DETECTION`** | `REQUIRED` | `REQUIRED`（混淆矩阵/STIX 单测） | `REQUIRED`（隔离无网容器回放 PCAP） | `REQUIRED`（Bench/CLI 回归） | `REQUIRED` | `REQUIRED` | `REQUIRED` | `N/A`（纯底层引擎；工作台 UI 见 UI 阶段） | `REQUIRED`（按阶段适用：v6 对应 `TRAIN-V01`～`V13`，v7 `MS-187` 对应 `TRAIN-V14` + 防 ReDoS） |
 | **`QA-RELEASE-GATE`** | **`REQUIRED`** | **`REQUIRED`** | **`REQUIRED`** | **`REQUIRED`** | **`REQUIRED`** | **`REQUIRED`** | **`REQUIRED`** | **`REQUIRED`** | **`REQUIRED`**（9/9 零 `N/A` 豁免） |
 
 ### 0.2 统一阶段完成定义（Strict Definition of Done · DoD）
 严禁仅因“代码已写”“界面能显示”或“AI 主观认为完成”即标记阶段完成。任意微阶段标记完成必须同时满足 7 条硬判据：
-1. **交付物落盘可查**：声明的全部文件在仓库中实际存在且符合 `≤400 行`、零 `any`、ESLint 单向依赖锁；
+1. **交付物落盘可查**：声明的全部文件在仓库中实际存在；**手写业务源码模块符合 `≤400 行`红线**（自动生成文件、`package-lock.json` 等锁文件、纯声明式静态目录表与总纲规范文档除外，与 `AGENTS.md` 保持一致）、零 `any`、ESLint 单向依赖锁；
 2. **自动化测试实跑取证**：按所绑 `QA-*` 配置逐项实跑并保留原始退出码与测试计数；未执行项必须显式标 `NOT EXECUTED`；
 3. **五级成熟度严格标注**：明确标出 `DESIGNED` / `IMPLEMENTED` / `TESTED` / `POC-VERIFIED` / `PRODUCTION-VERIFIED`，严禁越级；
 4. **双语化实测通过**：凡涉及 UI/面向用户文案，实跑 `en-US` 零 CJK 字符扫描与 `zh-CN` 完整性校验；
 5. **全仓脱敏零泄漏**：确认 `0` 私人路径、邮箱、密钥、Token、内部对话 ID 混入变更；
-6. **无跨阶段越界修改**：`git diff --stat` 严格限定在该微阶段 `修改范围` 内；
+6. **无跨阶段越界修改**：`git diff --stat` 严格限定在该微阶段 `修改范围` 内（凡变更 `package.json` 依赖或 `workspaces` 配置的微阶段，允许同步更新对应 `package-lock.json`）；
 7. **Hard Stop 与人工审批记录**：每完成 1 个微阶段立即停止，呈报标准验收报告，获得项目负责人书面批准后方可解锁后续 DAG 节点。
 
 ### 0.3 `GATE-01-F` 路线图修订变更记录（Roadmap Revision Change Log）
@@ -57,6 +57,7 @@
 | **`RM-CHG-13`** | `MS-060`, `MS-110`, `MS-113` | `GATE-01-H-R2` (问题 C/G) | `MS-110`/`113` 使用 `cp-audit-writer-sa`/`cp-kms-signer-sa` 与 `C-R3` `SEC-V22` 冲突；`MS-060` 缺持久化可移植约束 | 统一为全仓唯一权威十身份矩阵（**`cp-audit-signer`** KMS 签名、**`cp-audit-writer`** WORM GCS 写入、**`cp-checkpoint-writer`** 唯一写 `netsketch-audit-db` CAS）；`MS-060` 约束 `IRepository` 规避 Firestore 专有语义锁死 |
 | **`RM-CHG-14`** | `MS-163`, `MS-165` | `GATE-01-H-R2` (问题 E/G) | `MS-163` 严重低估 PostgreSQL/MinIO 私有化适配器与迁移工程量；`OPEN-05` 与 `MS-165` 对 `TRAIN-V14` 归属冲突 | `MS-163` 显式纳入 PG/MinIO 适配器、CAS/ACID 与 Object-Lock 语义对齐、迁移与离线恢复验证范围（按滚动规划必要时拆独立企业支线）；明确 `MS-165` 验收 `TRAIN-V01`～`V13`（13/13），`TRAIN-V14` 明确归属 v7 `MS-187` |
 | **`RM-CHG-15`** | `MS-188`–`MS-196` | `GATE-01-H-R2` (问题 D + Req 7) | 原先将 `MS-189` 官网公开上线排在 `MS-192` 锁死 `prod_auth_required`、`MS-193` SBOM 与 `MS-194` 渗透之前，存在公网暴露窗 | 重排 DAG 依赖：**强制 `MS-192` + `MS-193` + `MS-194` 在受控预发环境通过后，方可进入 `MS-188` 上线审批与 `MS-189` 公开放量**（新增不变量 `INV-11` 机检锁死） |
+| **`RM-CHG-16`** | `0.1`/`0.2`, `MS-013`/`019`/`020`, `MS-022`/`031`/`033`/`036`/`038`/`039` | Codex 独立复核 `R-01`/`R-02`（`e113b59`） | `QA-DESKTOP-SEC` 在 `MS-013` 引入对 `MS-038`/`039` 的隐性验收循环且漏拆分 `lanNodeBridge.cjs:43` `'unsafe-eval'`；DoD 400 行红线与 `package-lock.json` 范围冲突；`QA-DETECTION` 未标按阶段适用；`npm audit` 14 项误称独立 CVE | **闭合 `R-01`**：明确 `QA-DESKTOP-SEC` 分阶段适用（`MS-013` 验 `appProtocol.cjs:23`、`MS-019` 验 `lanNodeBridge.cjs:43`、`MS-020` 联合回归两处、`MS-038` 验 `safeStorage`、`MS-039`/`040` 验安装器，未达子项标 `NOT EXECUTED`）；**闭合 `R-02`**：对齐 `AGENTS.md` 400 行仅约束手写业务源码、在 `MS-022`/`031`/`033`/`036`/`039` 补列 `package-lock.json` 并校准 `QA-DETECTION` 与 `npm audit` 14 项受影响包告警条目术语 |
 
 ---
 
@@ -200,14 +201,14 @@
 
 ### 1B · P0 漏洞清零、供应链止血、OOP 核心真接线与去环去单例（`MS-013` ～ `MS-020`）
 
-#### `MS-013` · `[v3.0.0]` · 刷新供应链基线、清理本机未跟踪缓存、升级高危依赖并收紧 Electron CSP `[P0-Critical]`
-- **目标（Goal）**：基于 `package-lock.json` 真实锁定基线（`electron@34.5.8`、`vite@6.4.6`、`vitest@2.1.9`、`typescript@5.9.3`）实时复扫 `npm audit`，升级修复 High/Critical CVE（`electron`、`vitest`/`@vitest/coverage-v8`/`tinypool` 等）；清理本机工作目录未跟踪的 `Microsoft/Windows/PowerShell/ModuleAnalysisCache` 残留并加固 `.gitignore`；移除 `electron/appProtocol.cjs:24` CSP 的 `'unsafe-eval'`；同步 `SECURITY.md`。
-- **前置依赖（Deps）**：`GATE-01-APPROVAL` ｜ **输入条件（Input）**：`GATE-01-H-R2` 校准后的 `package-lock.json` 审计基线（14 项漏洞含 4 Critical / 4 High）与 CSP 审计证据。
+#### `MS-013` · `[v3.0.0]` · 刷新供应链基线、清理本机未跟踪缓存、升级高危依赖并收紧主应用 Electron CSP `[P0-Critical]`
+- **目标（Goal）**：基于 `package-lock.json` 真实锁定基线（`electron@34.5.8`、`vite@6.4.6`、`vitest@2.1.9`、`typescript@5.9.3`）实时复扫 `npm audit`，升级修复 High/Critical 供应链告警（`electron`、`vitest`/`@vitest/coverage-v8`/`tinypool` 等）；清理本机工作目录未跟踪的 `Microsoft/Windows/PowerShell/ModuleAnalysisCache` 残留并加固 `.gitignore`；移除主应用协议层 **`electron/appProtocol.cjs:23`** CSP 中的 `'unsafe-eval'`（注：`electron/lanNodeBridge.cjs:43` 的 CSP 收紧归属 `MS-019`，两处联合回归归属 `MS-020`）；同步 `SECURITY.md`。
+- **前置依赖（Deps）**：`GATE-01-APPROVAL` ｜ **输入条件（Input）**：`GATE-01-H-R2` 校准后的 `package-lock.json` 审计基线（`npm audit` 共 14 项受影响包告警条目：4 Critical / 4 High / 6 Moderate，非 14 个独立 CVE）、`R-01`/`R-02` 闭合完成与 CSP 审计证据。
 - **交付物（Deliverables）**：加固的 `.gitignore`、升级后的 `package.json`/`package-lock.json`、收紧的 `electron/appProtocol.cjs`、更新后的 `SECURITY.md` 与实时 `npm audit` 对比报告。
 - **修改范围（Scope）**：`.gitignore`, `package.json`, `package-lock.json`, `electron/appProtocol.cjs`, `SECURITY.md`（并清理本机未跟踪 `Microsoft/` 残留）。
-- **验收标准（Acceptance）**：`QA-DESKTOP-SEC` 通过；`npm audit` High/Critical 降为 0（或明确记录上游无补丁的 dev-only 例外）；CSP 不含 `'unsafe-eval'` 且应用启动 0 CSP 报错。
+- **验收标准（Acceptance）**：`QA-DESKTOP-SEC` 本阶段适用项全绿（`npm audit` High/Critical 受影响包告警降为 0 或明确记录上游无补丁的 dev-only 例外；`electron/appProtocol.cjs:23` 不含 `'unsafe-eval'` 且应用启动 0 CSP 报错；`MS-019` LAN Bridge CSP、`MS-038` `safeStorage`、`MS-039`/`040` 安装器验证在报告中显式标记 `NOT EXECUTED`）。
 - **测试方法（Test）**：`npm audit` + `npm run check` + `npm run build` + Electron 启动控制台 0 CSP 违规校验。
-- **失败条件（Fail）**：生产/Electron 仍留存 High/Critical CVE、移除 `'unsafe-eval'` 后渲染白屏、或未按真实锁文件基线复验。
+- **失败条件（Fail）**：生产/Electron 仍留存 High/Critical 高危包告警、`appProtocol.cjs` 移除 `'unsafe-eval'` 后渲染白屏、或未按真实锁文件基线复验。
 - **回滚方案（Rollback）**：`git revert <commit>` 恢复锁文件与 CSP，逐项定位升级兼容性后再重提。
 - **i18n 核查**：`N/A (无新增展示 UI 文案；SECURITY.md 同步双语安全边界说明)` ｜ **人工审批**：`YES (Hard Stop + P0 Security Sign-Off)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
@@ -266,23 +267,23 @@
 - **回滚方案（Rollback）**：严格按 `18a → 18b → 18c` 分步独立提交与验证，故障时按子提交精准 `git revert`。
 - **i18n 核查**：`N/A (将引擎硬编码展示文本改为纯错误码，UI 层维持既有 EN/ZH 映射，复核双语单测 0 回归)` ｜ **人工审批**：`YES (Hard Stop + Architecture Sign-Off)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
-#### `MS-019` · `[v3.0.0]` · 升级局域网联机为真实 X.509 HTTPS 优先与安全 Cookie 认证 `[High]`
-- **目标（Goal）**：新增 `electron/lanTlsCert.cjs` 生成合规自签名 ECDSA P-256 X.509 证书与指纹展示，将 `lanArenaServer.cjs` 与 `lanNodeBridge.cjs` 升级为 HTTPS 优先 + `#t=` Fragment + `POST /api/arena/auth` 交换 `HttpOnly; Secure; SameSite=Strict` Cookie。
-- **前置依赖（Deps）**：`MS-004`, `MS-013` ｜ **输入条件（Input）**：ADR-007 证书选型与 Electron 主进程安全基线。
-- **交付物（Deliverables）**：`electron/lanTlsCert.cjs`、升级后的 `lanArenaServer.cjs`/`lanNodeBridge.cjs`、证书指纹校验弹窗文案与单测。
+#### `MS-019` · `[v3.0.0]` · 升级局域网联机为真实 X.509 HTTPS 优先、收紧 LAN Bridge CSP 与安全 Cookie 认证 `[High]`
+- **目标（Goal）**：新增 `electron/lanTlsCert.cjs` 生成合规自签名 ECDSA P-256 X.509 证书与指纹展示，将 `lanArenaServer.cjs` 与 `lanNodeBridge.cjs` 升级为 HTTPS 优先 + `#t=` Fragment + `POST /api/arena/auth` 交换 `HttpOnly; Secure; SameSite=Strict` Cookie，并同步收紧 **`electron/lanNodeBridge.cjs:43` 的 `BRIDGE_SEC_HEADERS` CSP（移除 `'unsafe-eval'`）**。
+- **前置依赖（Deps）**：`MS-004`, `MS-013` ｜ **输入条件（Input）**：ADR-007 证书选型、`R-01` 双处 CSP 责任拆分与 Electron 主进程安全基线。
+- **交付物（Deliverables）**：`electron/lanTlsCert.cjs`、升级并收紧 CSP 后的 `lanArenaServer.cjs`/`lanNodeBridge.cjs`、证书指纹校验弹窗文案与单测。
 - **修改范围（Scope）**：`electron/lanTlsCert.cjs`, `electron/lanArenaServer.cjs`, `electron/lanNodeBridge.cjs`, `src/components/modals/*`, `src/i18n/*`, `tests/unit/*`。
-- **验收标准（Acceptance）**：`QA-DESKTOP-SEC` 通过；Token 绝不出没在 URL Query 或服务端日志中；Cookie 含 `HttpOnly; Secure; SameSite=Strict`；证书指纹可在双端目视核对。
-- **测试方法（Test）**：`npm run check` + 本地 HTTPS 握手/Cookie 属性/防 URL Query 泄漏集成单测。
-- **失败条件（Fail）**：Token 仍经 `?token=` 传输、Cookie 缺 `HttpOnly`/`SameSite=Strict` 或自签证书格式不合法。
+- **验收标准（Acceptance）**：`QA-DESKTOP-SEC` 本阶段适用项全绿；Token 绝不出没在 URL Query 或服务端日志中；Cookie 含 `HttpOnly; Secure; SameSite=Strict`；`electron/lanNodeBridge.cjs` CSP 不含 `'unsafe-eval'`；证书指纹可在双端目视核对（`safeStorage` 与安装器验证标 `NOT EXECUTED`）。
+- **测试方法（Test）**：`npm run check` + 本地 HTTPS 握手/Cookie 属性/`lanNodeBridge.cjs` CSP 响应头/防 URL Query 泄漏集成单测。
+- **失败条件（Fail）**：Token 仍经 `?token=` 传输、Cookie 缺 `HttpOnly`/`SameSite=Strict`、`lanNodeBridge.cjs` 仍残留 `'unsafe-eval'` 或自签证书格式不合法。
 - **回滚方案（Rollback）**：`git revert <commit>`（保留清晰安全告警提示）。
 - **i18n 核查**：`YES (HTTPS 证书指纹核验与安全提示 EN/ZH 双语)` ｜ **人工审批**：`YES (Hard Stop)` ｜ **当前状态**：`PLANNED / NOT STARTED`
 
-#### `MS-020` · `[v3.0.0]` · 批次 1B P0 安全与 OOP 架构回归验收门禁 `[High]`
-- **目标（Goal）**：编写 `tests/unit/m3.p0.security.test.ts` 全量锁定 1B 全部 P0 修复、双世界防透视、0 循环依赖、多实例隔离与 LAN HTTPS 回归。
+#### `MS-020` · `[v3.0.0]` · 批次 1B P0 安全、双处 CSP 联合回归与 OOP 架构验收门禁 `[High]`
+- **目标（Goal）**：编写 `tests/unit/m3.p0.security.test.ts` 全量锁定 1B 全部 P0 修复、双世界防透视、0 循环依赖、多实例隔离、LAN HTTPS 与**两处 Electron CSP（`electron/appProtocol.cjs:23` 与 `electron/lanNodeBridge.cjs:43` 均 0 `'unsafe-eval'`）联合回归**。
 - **前置依赖（Deps）**：`MS-014`, `MS-015`, `MS-016`, `MS-017`, `MS-018`, `MS-019` ｜ **输入条件（Input）**：1B 全部代码变更合入。
 - **交付物（Deliverables）**：`tests/unit/m3.p0.security.test.ts` 与阶段实跑验收证据。
 - **修改范围（Scope）**：`tests/unit/m3.p0.security.test.ts`。
-- **验收标准（Acceptance）**：`QA-RELEASE-GATE`（除 Electron 安装器打包项外全跑，并注明安装器在 `MS-039`/`040` 验证）；`npm run check`、`npm run test:coverage`、`npm run build` 100% 绿灯。
+- **验收标准（Acceptance）**：`QA-RELEASE-GATE`（除 `MS-038` `safeStorage` 与 `MS-039`/`040` 安装器打包外全跑，未达项显式标 `NOT EXECUTED`）；`electron/` 全目录 0 `'unsafe-eval'`；`npm run check`、`npm run test:coverage`、`npm run build` 100% 绿灯。
 - **测试方法（Test）**：全量运行 `npm run lint`、`npm run typecheck`、`npm run test:coverage`、`npm run build`、`npm audit`。
 - **失败条件（Fail）**：任一 P0 负向断言失败、覆盖率下降或引入新静态告警。
 - **回滚方案（Rollback）**：禁止推进 1D 真实化重构，定位并修复失败项后重跑。
@@ -307,7 +308,7 @@
 - **目标（Goal）**：基于成熟 `roughjs` 封装工程图纸折角、微手绘分割线与战术框选边框组件，确保 60 FPS 无重绘抖动。
 - **前置依赖（Deps）**：`MS-005`, `MS-021` ｜ **输入条件（Input）**：ADR-008 与手绘科技令牌。
 - **交付物（Deliverables）**：`src/components/sketch/*` 矢量原语组件与固定种子防闪烁单测。
-- **修改范围（Scope）**：`package.json`, `src/components/sketch/*`, `tests/component/*`。
+- **修改范围（Scope）**：`package.json`, `package-lock.json`, `src/components/sketch/*`, `tests/component/*`。
 - **验收标准（Acceptance）**：`QA-UI-BILINGUAL` 通过；组件采用确定性 `seed` 避免重渲染随机抖动，`React.memo` 隔离高频动画。
 - **测试方法（Test）**：`npm run check` + RTL 渲染快照稳定断言。
 - **失败条件（Fail）**：每次重渲染手绘线随机跳动或引入明显帧率掉帧。
@@ -410,7 +411,7 @@
 - **目标（Goal）**：改造 `terminalNetCommands.ts` 与 `httpServiceHandler.ts`：实现 SSH 22 端口+口令/私钥鉴权；引入成熟 `jose` 库重构 JWT 签发与 `alg:none`/弱密钥演练；采用 CSPRNG 128-bit Session Token 与结构化 SQL 注入模拟表。
 - **前置依赖（Deps）**：`MS-004`, `MS-029` ｜ **输入条件（Input）**：ADR-007 选定 `jose` + `HostSecurityModel`。
 - **交付物（Deliverables）**：改造后的终端与 HTTP 服务模块、`jose` 集成、边界单测。
-- **修改范围（Scope）**：`package.json`, `src/engine/terminalNetCommands.ts`, `src/engine/pipeline/httpServiceHandler.ts`, `tests/unit/*`。
+- **修改范围（Scope）**：`package.json`, `package-lock.json`, `src/engine/terminalNetCommands.ts`, `src/engine/pipeline/httpServiceHandler.ts`, `tests/unit/*`。
 - **验收标准（Acceptance）**：`QA-CORE-OOP` 通过；真实 JWT 签名可由外部标准库验签；弱密钥/无签名漏洞仅在显式配置靶机缺陷时触发；Session Token 由 `crypto.getRandomValues` 生成。
 - **测试方法（Test）**：`npm run check` + `jose` 标准向量验签与 SSH 锁死负向单测。
 - **失败条件（Fail）**：继续使用伪造 Base64 字符串充当 JWT 或 `Math.random` 生成 Token。
@@ -432,7 +433,7 @@
 - **目标（Goal）**：基于 ADR-007 构建 `PkiX509Authority.ts` 与 `electron/pkiX509.cjs`，签发可被 OpenSSL/浏览器识别的真实 Root → Intermediate → Leaf X.509 v3 证书链（含 SAN/CN/EKU/BasicConstraints）并执行真实密码学验签。
 - **前置依赖（Deps）**：`MS-004`, `MS-018` ｜ **输入条件（Input）**：ADR-007 选定的 `@peculiar/x509` 兼容验证。
 - **交付物（Deliverables）**：`src/core/crypto/PkiX509Authority.ts`、`electron/pkiX509.cjs`、与 `pkiEngine.ts` 共存适配器、OpenSSL/标准向量单测。
-- **修改范围（Scope）**：`package.json`, `src/core/crypto/PkiX509Authority.ts`, `electron/pkiX509.cjs`, `src/engine/pkiEngine.ts`, `tests/unit/*`。
+- **修改范围（Scope）**：`package.json`, `package-lock.json`, `src/core/crypto/PkiX509Authority.ts`, `electron/pkiX509.cjs`, `src/engine/pkiEngine.ts`, `tests/unit/*`。
 - **验收标准（Acceptance）**：`QA-CORE-OOP` 通过；导出的 PEM 证书链可通过 Node `crypto.X509Certificate` 与标准链式验签，篡改任一字节验签必败。
 - **测试方法（Test）**：`npm run check` + Node `X509Certificate` 真解析与篡改拒签单测。
 - **失败条件（Fail）**：导出伪造 JSON 证书或忽略日期/SAN/签名校验。
@@ -469,7 +470,7 @@
 - **目标（Goal）**：闭合问题 B：依据 `ADR-001` 将基础工程迁移与视觉组件包解耦为两个内部子步——① **`36a`** 初始化 `npm workspaces`、`tsconfig.base.json` 与跨包 ESLint 单向锁（不阻塞于视觉资源或 1D 真实化）；② **`36b`** 抽离基础设计令牌与通用手绘原语至 `packages/sketch-ui-kit`，**逐项核实 CSS 副作用并声明 `sideEffects: ["**/*.css"]`（严禁盲设 `false`）**。
 - **前置依赖（Deps）**：`MS-002`, `MS-020`, `MS-021`, `MS-022` ｜ **输入条件（Input）**：`ADR-001` + `GATE-01-B` 约束 #4 + 1B P0 门禁与基础令牌原语就绪（**不再依赖 `MS-028`/`MS-035`**）。
 - **交付物（Deliverables）**：`package.json` workspaces、`tsconfig.base.json`、`packages/sketch-ui-kit/*`、跨包依赖锁测试。
-- **修改范围（Scope）**：`package.json`, `tsconfig.base.json`, `eslint.config.*`, `packages/sketch-ui-kit/*`, `src/*`。
+- **修改范围（Scope）**：`package.json`, `package-lock.json`, `tsconfig.base.json`, `eslint.config.*`, `packages/sketch-ui-kit/*`, `src/*`。
 - **验收标准（Acceptance）**：`QA-UI-BILINGUAL` 通过；生产构建后全部手绘科技 CSS 100% 留存（零 Tree-Shaking 误删）；`sketch-ui-kit` 零反向依赖桌面业务层。
 - **测试方法（Test）**：`npm run check` + `npm run build` + 检查 `dist/` CSS 产物与双主题渲染验证。
 - **失败条件（Fail）**：生产构建样式丢失、出现跨包循环依赖或破坏 Electron 打包解析。
@@ -492,7 +493,7 @@
 - **前置依赖（Deps）**：`MS-010`, `MS-013` ｜ **输入条件（Input）**：ADR-013 与 `GATE-01-D-R2` 设备信任边界说明。
 - **交付物（Deliverables）**：`electron/secureVault.cjs`、原子落盘封装与加解密/不可用降级单测。
 - **修改范围（Scope）**：`electron/secureVault.cjs`, `electron/preload.cjs`, `tests/unit/*`。
-- **验收标准（Acceptance）**：`QA-DESKTOP-SEC` 通过；硬盘密文文件不含任何可读 Token 明文；当 OS Keychain 不可用时显式告警拒绝明文落盘（除非用户明确选内存临时会话）。
+- **验收标准（Acceptance）**：`QA-DESKTOP-SEC` 本阶段适用项全绿（承接 `safeStorage` 静态加密专项验收，安装器验证归属 `MS-039`/`040` 标 `NOT EXECUTED`）；硬盘密文文件不含任何可读 Token 明文；当 OS Keychain 不可用时显式告警拒绝明文落盘（除非用户明确选内存临时会话）。
 - **测试方法（Test）**：`npm run check` + 密文盘内容扫描单测 + 降级分支单测。
 - **失败条件（Fail）**：静默降级为明文 JSON 写入磁盘。
 - **回滚方案（Rollback）**：`git revert <commit>`。
@@ -502,8 +503,8 @@
 - **目标（Goal）**：正式接入 `electron-builder` 与 `electron-updater`，配置 Windows NSIS 向导安装器、`.netsketch`/`.nschallenge` 文件关联、`netsketch://` 深度链接、macOS Entitlements 与 Linux `.deb`/AppImage 构建脚本及 `SHA256SUMS.txt` 生成。
 - **前置依赖（Deps）**：`MS-028`, `MS-035`, `MS-036`, `MS-037`, `MS-038` ｜ **输入条件（Input）**：`ADR-013` 与已验证的 workspaces、视觉与真实化内核。
 - **交付物（Deliverables）**：更新的 `package.json`、`electron-builder.yml`、`build/entitlements.mac.plist`、更新清单校验逻辑与打包脚本。
-- **修改范围（Scope）**：`package.json`, `electron-builder.yml`, `build/*`, `electron/main.cjs`, `scripts/*`。
-- **验收标准（Acceptance）**：`QA-DESKTOP-SEC` 通过；本地实跑产出可用 Windows NSIS 安装器与 `SHA256SUMS.txt`；更新源强校验 `https://` 与 SHA-256；若尚未购置商业签名证书，诚实标为 `UNSIGNED-TEST-INSTALLER` 绝不伪称已签名。
+- **修改范围（Scope）**：`package.json`, `package-lock.json`, `electron-builder.yml`, `build/*`, `electron/main.cjs`, `scripts/*`。
+- **验收标准（Acceptance）**：`QA-DESKTOP-SEC` 全量通过（承接正规多平台安装器打包与深度链接验证，完整 9/9 实装 E2E 归属 `MS-040`）；本地实跑产出可用 Windows NSIS 安装器与 `SHA256SUMS.txt`；更新源强校验 `https://` 与 SHA-256；若尚未购置商业签名证书，诚实标为 `UNSIGNED-TEST-INSTALLER` 绝不伪称已签名。
 - **测试方法（Test）**：实跑构建安装器命令 + 校验安装包与哈希清单 + 深度链接参数安全过滤单测。
 - **失败条件（Fail）**：ASAR 缺失 workspace 依赖导致安装后白屏或 `netsketch://` 存在参数注入。
 - **回滚方案（Rollback）**：`git revert <commit>`。

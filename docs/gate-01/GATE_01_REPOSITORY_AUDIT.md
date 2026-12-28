@@ -7,7 +7,7 @@
 - **审计环境（Observed Toolchain）**: Node `v24.18.0` · npm `11.16.0` · Windows · 本机可用 CLI：`gcloud`, `gh`；本机缺失：`docker`, `containerlab`, `tshark`
 - **证据纪律（Evidence Discipline）**: 本报告所有结论均来自对源码文件、依赖清单、静态导入图分析与实测命令的直接取证；任何未实跑或缺乏实证的项目均严格标记为 `UNVERIFIED`，严禁将规划文档中的目标描述为已实现能力。
 
-> **基线校准提示（`GATE-01-H-R2` · 2026-12-28）**：本报告第一至八节保留 `GATE-01-A` 原始审计记录；关于 `package-lock.json` 实际解析版本（`electron@34.5.8`、`vite@6.4.6`、`vitest@2.1.9`、`typescript@5.9.3`）、实时 `npm audit` 14 项漏洞、`src/engine/` 精确静态/运行时循环依赖拆解（1 组真实运行时值环 + 6 组纯类型环）以及 `Microsoft/Windows/PowerShell/ModuleAnalysisCache` 实为未跟踪本地工作区残留（非 Git 误提交）的最新校准结论，请以文末 **第九节（`GATE-01-H-R2` 校准附注）** 为准。
+> **基线校准提示（`GATE-01-H-R2` & `R-01`/`R-02` 勘误 · 2026-12-28）**：本报告第一至八节保留 `GATE-01-A` 原始审计记录；关于 `package-lock.json` 实际解析版本（`electron@34.5.8`、`vite@6.4.6`、`vitest@2.1.9`、`typescript@5.9.3`）、实时 `npm audit` **14 项受影响包告警条目**（4 Critical / 4 High / 6 Moderate，非 14 个独立 CVE）、两处 `'unsafe-eval'` CSP 责任拆分（`electron/appProtocol.cjs:23` 归 `MS-013`、`electron/lanNodeBridge.cjs:43` 归 `MS-019`、`MS-020` 联合回归）、`src/engine/` 精确静态/运行时循环依赖拆解（1 组真实运行时值环 + 6 组纯类型环）以及 `Microsoft/Windows/PowerShell/ModuleAnalysisCache` 实为未跟踪本地工作区残留（非 Git 误提交）的最新校准结论，请以文末 **第九节（校准附注）** 为准。
 
 ---
 
@@ -168,6 +168,6 @@ NetSketch Arena 当前（`v2.0.0`）是一款**工程卫生度较高、密码学
 ## 九、`GATE-01-H-R2` 实态基线校准补充（2026-12-28 · 闭合独立审查问题 F）
 
 在 `GATE-01-H-R2` 中依据独立审查（基线 `63e0be4`）重新实测校准了以下 3 项统计口径（保留上文原始审计记录，以下为精确校准基线）：
-1. **锁文件实际解析版本（`package-lock.json`，优于此前误引的 `package.json` 范围下界）**：`electron@34.5.8`（`<=42.11.15` High CVE）、`vite@6.4.6`、`vitest@2.1.9`（Critical）、`@vitest/coverage-v8@2.1.9`（Critical）、`typescript@5.9.3`、`react@18.3.1`、`zustand@5.1.0`、`eslint@10.17.0`；实时 `npm audit --json` 汇总：`total: 14`（`critical: 4`、`high: 4`、`moderate: 6`；含 `electron`、`extract-zip`、`jsdom`、`parse5`、`tinypool`、`vite` 传递依赖、`vitest`、`@vitest/coverage-v8`）。`MS-013` 动工前将再次实跑刷新补丁目标。
+1. **锁文件实际解析版本（`package-lock.json`，优于此前误引的 `package.json` 范围下界）**：`electron@34.5.8`（`<=42.11.15` High 告警）、`vite@6.4.6`、`vitest@2.1.9`（Critical）、`@vitest/coverage-v8@2.1.9`（Critical）、`typescript@5.9.3`、`react@18.3.1`、`zustand@5.1.0`、`eslint@10.17.0`；实时 `npm audit --json` 汇总：`total: 14` **项受影响包告警条目**（`critical: 4`、`high: 4`、`moderate: 6`，系受影响包条目数而非 14 个独立 CVE；含 `electron`、`extract-zip`、`jsdom`、`parse5`、`tinypool`、`vite` 传递依赖、`vitest`、`@vitest/coverage-v8`）。`MS-013` 动工前将再次实跑刷新补丁目标；同时确认现行仓库两处 `'unsafe-eval'` CSP（`electron/appProtocol.cjs:23` 与 `electron/lanNodeBridge.cjs:43`）分别由 `MS-013` 与 `MS-019` 清理并在 `MS-020` 联合回归。
 2. **静态循环依赖 vs TypeScript 类型擦除后的真实运行时循环**：`src/engine/` 静态导入图共 `7` 组 Tarjan SCC，剔除纯 `import type` 后**仅 `1` 组构成真实 ESM 运行时值循环**（`src/engine/auditReport.ts <-> src/engine/missions.ts`），其余 `6` 组为类型引用环。`MS-018` 按先断运行时值循环与 UI 反向泄漏、再整理类型环的优先级拆分执行。
 3. **`Microsoft/Windows/PowerShell/ModuleAnalysisCache` 跟踪状态校准**：`git ls-files Microsoft` 输出为空（**未被 Git 跟踪提交至远端**），仅作为本机工作目录未跟踪残留文件存在；`MS-013` 将其从本机清理并加固 `.gitignore`。
