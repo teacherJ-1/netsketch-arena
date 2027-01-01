@@ -3,9 +3,9 @@
 
 - **审查程序（Review Program）**: `GATE-01` — NetSketch Arena v3.0.0 → v7.0.0 独立架构复核与工程治理升级（`GATE-01-A` ～ `GATE-01-H-R2`）
 - **修订基线（Base Commit）**: `63e0be4`（响应独立技术审查方 Codex 提出的 A～G 七项整改与 10 项终版收口要求）
-- **日期（Date）**: 2026-12-28
-- **最终裁决结论（Final Verdict）**: **`CONDITIONAL PASS`（有条件通过 · `GATE-01-APPROVAL` 已于 2026-12-28 正式批准有条件解锁 v3.0.0 本地工程）**
-  - **正式审批状态（基于 commit `e113b59` 的 Codex 独立复核与项目负责人授权令）**：正式关闭 `GATE-01` 架构规划审查阶段，**有条件解锁 v3.0.0 本地工程实施（云端开销严格保持 `HK$0`，全 200 阶段维持强制单步 Hard Stop，Codex 继续担任独立技术审查方）**；独立复核提出的 **`R-01` ～ `R-06`** 已正式登记至本文档第四节整改台账，其中 **`R-01`、`R-02` 已于本次小范围治理勘误闭合**（清零 `MS-013` 前置障碍，仍待项目负责人单独审批后方可启动 `MS-013`）。
+- **日期（Date）**: 2027-01-01（`MS-013` 签收封存同步更新；原 `GATE-01-H-R2` 终版日期 `2026-12-28`）
+- **最终裁决结论（Final Verdict）**: **`CONDITIONAL PASS`（有条件通过 · `MS-013` 已于 2027-01-01 封存为 `ACCEPTED · TESTED · 1b6854d` · `MS-014` 及后续阶段战略冻结）**
+  - **正式审批状态（基于 commit `e113b59` 的 Codex 独立复核与 `2027-01-01` `MS-013` 签收令）**：`GATE-01` 已关闭；`MS-001`～`004` 为 `ACCEPTED · DOC-ONLY`；**`MS-013` 经 Codex 独立复核 `PASS · TESTED` 及项目负责人书面追认 `tests/unit/ms013.security.test.ts` 单次范围例外后，正式登记为 `ACCEPTED · TESTED · 1b6854d`（见 [MS_013_SIGNOFF_AND_EVIDENCE_INDEX.md](./MS_013_SIGNOFF_AND_EVIDENCE_INDEX.md)）**；独立复核 `R-01`、`R-02` 已闭合，`R-03`～`R-06` 保留 `OPEN`；**`MS-014` 不予授权启动，旧路线图其余未启动微阶段进入战略冻结状态（Hard Stop）**。
   - **后续分阶段解锁红线**：即便 v3.0.0 获准启动，**v4+ 控制面上云（`MS-079`）仍受 `COST-V01` + `MS-078` 阻断；v5+ 靶场 VM（`MS-117`）仍受 `MS-116` 阻断；v5+ 真实演练（`MS-119`～`125`）仍受 `MS-118`（26/26 `SEC-V01`～`V26`）绝对阻断；v7 生产公开放量（`MS-189`）严格受受控预发门禁（`MS-192`/`193`/`194`/`187` → `MS-188`）阻断；严禁执行任何不可逆生产 Bucket Lock**。
 
 ---
@@ -47,7 +47,7 @@
    - `PoC-04`（`MS-159`–`165`, `MS-187`）：v6 双 VM `Independent VM Isolation Boundary`、PG/MinIO 离线私有化与 v7 `TRAIN-V14` 灾备恢复演练（RPO/RTO 实测）；
    - **产品价值试训验证**：v3.0 8h 自动化 Soak Test 与首轮专业网络安全团队真实试用留存指标（`DESIGNED / UNVERIFIED`）。
 6. **当前项目真实完成度如何？**  
-   v2.0.0 单机仿真基线带已知 P0 缺陷与 14 项 `npm audit` 受影响包告警条目；v3–v7 工程与产品架构规划经 `GATE-01-A`～`H-R2` 深度打磨并获 `GATE-01-APPROVAL` 有条件解锁 v3 本地工程，但 **v3–v7 业务实现代码量仍 = `0%`，66 项验证 + 12 项产品指标全部 `NOT EXECUTED`**。
+   v2.0.0 基线已完成 `MS-013`（`ACCEPTED · TESTED · 1b6854d`：`electron@45.8.2`、主应用去 `'unsafe-eval'` CSP、全量审计 `0 Critical / 0 High / 2 Moderate`、`--omit=dev: 0`）；但其余已知 P0 缺陷（`MS-014`～`020`）尚未处理，v3–v7 业务扩展与全部 66 项验证 + 12 项产品指标仍为 `NOT EXECUTED`（`MS-014` 及后续旧路线图已战略冻结）。
 7. **200 个微阶段是否具备工程可执行性？**  
    在静态规划、依赖完备性与验收门禁层面上已具备高度可执行性（`3,000/3,000` 字段、`435` 边无环、`5/5` 累计里程碑、`12/12` 不变量），且通过滚动规划与 `MS-018`/`MS-036` 内部分解降低了过早锁死与单步过载风险；后续仍受 v5/v6 Linux 容器环境准备（`RISK-F05`）与 4 项 PoC 实测结果约束。
 8. **GCP 预算是否合理？**  
@@ -56,8 +56,8 @@
    架构与权限模型已彻底闭合（含 `H-R2` 修复后的 `cp-audit-signer` / `cp-audit-writer` / `cp-checkpoint-writer` 严格三权分离与预发门禁先于公开放量），但全部 26 项安全测试尚未实跑，受 `MS-118` 绝对阻断。
 10. **是否具备启动 v3.0.0 实施阶段的条件？（三维度统一状态）**  
     - **总门禁状态**：项目负责人已于 2026-12-28 正式批准 **`GATE-01-APPROVAL`**（接受 Codex 对 `e113b59` 的 `CONDITIONAL PASS`），正式关闭 `GATE-01` 架构规划审查，有条件解锁 **v3.0.0 本地工程实施（云端开销严格保持 `HK$0`，全 200 阶段维持单步 Hard Stop）**；
-    - **微阶段交付状态**：`MS-001`～`004`（含 `ADR-007`）已正式签收接纳（`ACCEPTED · DOC-ONLY`）；`MS-013` 已获单步授权启动，`MS-005`～`MS-012` 与 `MS-014`～`MS-200` 均为 `PLANNED / NOT STARTED`，须逐一获单独批准后启动；
-    - **技术能力成熟度**：v3–v7 全部技术架构与工程/产品验证仍严格处于 **`DESIGNED / UNVERIFIED (NOT EXECUTED)`**（新增业务代码 0 行）。
+    - **微阶段交付状态**：`MS-001`～`004`（含 `ADR-007`）已正式签收接纳（`ACCEPTED · DOC-ONLY`）；**`MS-013` 已于 `2027-01-01` 正式签收封存（`ACCEPTED · TESTED · 1b6854d`，详见 [MS_013_SIGNOFF_AND_EVIDENCE_INDEX.md](./MS_013_SIGNOFF_AND_EVIDENCE_INDEX.md)）**；**`MS-014` 不予授权启动，旧路线图其余未启动阶段（`MS-005`～`012`、`MS-014`～`200`）全部保持战略冻结（`FROZEN / HARD STOP`）**；
+    - **技术能力成熟度**：`MS-013` 范围项（`electron@45.8.2`、`appProtocol.cjs` CSP、供应链高危清零）为 **`TESTED`（`1b6854d`）**；`MS-019`/`020`/`038`/`039`/`040` 与其余 v3～v7 全部技术架构及工程/产品验证仍严格处于 **`DESIGNED / UNVERIFIED (NOT EXECUTED)`**。
 
 ---
 
@@ -65,7 +65,7 @@
 
 | 优先级 | 编号 | 未解决问题 | 责任阶段 / 阻塞范围 | 关闭判据 |
 | :---: | :--- | :--- | :--- | :--- |
-| **`P0`** | `OPEN-01` | 仓库现存 `electron@34.5.8` / `vitest@2.1.9` 等 14 项 `npm audit` 受影响包告警条目（4 Crit / 4 High / 6 Mod）、两处 `'unsafe-eval'` CSP（`appProtocol.cjs:23` 归 `MS-013` + `lanNodeBridge.cjs:43` 归 `MS-019`；**已登记功能回归风险**：独立 Chromium 156 离线实测显示仅移除 `lanNodeBridge.cjs` `'unsafe-eval'` 会导致 `electron/lanNodePage.cjs:40` 普通节点初始化由 `3/3` 跌至 `0/3`，须在 `MS-019` 同步改造 `lanNodePage.cjs` 并做真实浏览器回归，不阻塞 `MS-013`**）、4 项 P0 缺陷、1 组运行时值循环 + 6 组类型环、11 单例与跨层状态耦合 | `MS-013` ～ `MS-020`（阻塞 `MS-058`） | `MS-020` 实跑全绿、0 High/Crit 受影响包告警、`electron/` 0 `'unsafe-eval'`、真实浏览器 LAN 节点初始化回归全绿、0 运行时/静态环、0 状态串污染 |
+| **`P0`** | `OPEN-01` | **`MS-013` 已封存（`ACCEPTED · TESTED · 1b6854d`）**：已升级 `electron@45.8.2`、`vitest@5.1.2`、`jsdom@31.3.0`（顶层 `vite@6.4.6` 锁定未变，移除两份嵌套 `vite@5.4.21`），`2027-01-01` 复扫旧锁 `15`（4C/4H/7M）→ 新锁 **`2`（0C/0H/2M，ESLint 工具链 `minimatch@11.0.21` 与 `@isaacs/nonrecursive-glob-match@1.1.9`）**，生产依赖 `0`，`electron/appProtocol.cjs:23` 已移除 `'unsafe-eval'`，并书面追认 `tests/unit/ms013.security.test.ts` 单次范围例外（4 安全 + 4 工具/仿真测试，`84.17% → 85.28%`）。**`OPEN-01` 整体保持 `OPEN`**：尚余 `MS-014`～`020`（含 `lanNodeBridge.cjs:43` & `lanNodePage.cjs:40` CSP/回归、`MS-020` 双 CSP 联合回归、4 项 P0 缺陷、1 运行时值环 + 6 类型环、11 单例与跨层状态耦合）；另登记非阻塞维护项（`ci.yml` 显式 `npm run audit`、固定 `tsx`、v4 Actions Node 20 弃用警告、`SECURITY.md` 中文细化及 TShark 帧协议识别断言范围） | `MS-014` ～ `MS-020`（当前战略冻结；`MS-019`/`020`/`038`/`039`/`040` 保持 `NOT EXECUTED`） | `MS-020` 实跑全绿、0 High/Crit 受影响包告警、`electron/` 0 `'unsafe-eval'`、真实浏览器 LAN 节点初始化回归全绿、0 运行时/静态环、0 状态串污染 |
 | **`P0`** | `OPEN-02` | `SEC-V01` ～ `SEC-V26` 全部 26 项 Live Cyber Range 安全边界与 `PoC-01/02` 尚未在真实 GCP 实测 | `MS-117` ～ `MS-118`（**绝对阻塞 `MS-119`–`125`**） | 26/26 实机渗透、抓包、nft 计数与 `cp-checkpoint-writer`/`cp-reaper-sa` 负向拒绝全绿 |
 | **`P0`** | `OPEN-03` | `CLOUD-V01` ～ `CLOUD-V18` 认证/CSRF/Socket 恢复重验/双命名库真实计费/Allowlist 脱敏尚未实测 | `MS-059` ～ `MS-080`（阻塞 v4 封板） | 18/18 集成与云端实测通过并归档账单 |
 | **`P0`** | `OPEN-04` | `HK$2,000+` 赠金余额/有效期/适用 SKU 未核实；`COST-V01`～`V08` 五道真实止损机制未在沙箱实测 | `MS-078` 前 & `MS-116`（阻塞一切云部署） | 只读 Billing 核实快照 + `COST-V01`～`V08` 实测通过 |
@@ -95,5 +95,5 @@
 ---
 
 > [!IMPORTANT]
-> **治理边界声明（`GATE-01-APPROVAL` · 有条件解锁 v3.0.0 本地工程）**：  
-> `R-01` 与 `R-02` 的小范围文档治理勘误已闭合，`R-03`～`R-06` 保留 `OPEN` 按对应责任阶段前闭合。**未获项目负责人单步明确批准前，严禁擅自启动 `MS-013` 或其他微阶段，严禁创建任何云端资源（`HK$0`）**。
+> **战略冻结边界声明（`2027-01-01` · `MS-013` 已封存，旧路线图继续冻结）**：
+> `MS-013` 已登记为 **`ACCEPTED · TESTED · 1b6854d`**，脱敏验收索引与 SHA-256 清单见 [MS_013_SIGNOFF_AND_EVIDENCE_INDEX.md](./MS_013_SIGNOFF_AND_EVIDENCE_INDEX.md)；`R-01` 与 `R-02` 已闭合，`R-03`～`R-06` 保留 `OPEN`。**`MS-014` 不予授权启动，旧路线图其余未启动微阶段保持严格冻结（Hard Stop）**；下一阶段仅在项目负责人另行授权后开展**真实多 OS、独立桌面、分布式协同及开源组件解耦战略**的架构评审，严禁擅自开展工程实施或创建任何云端资源（`HK$0`）。
